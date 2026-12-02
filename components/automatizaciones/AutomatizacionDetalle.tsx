@@ -45,7 +45,7 @@ const RESULTADO_ICONO: Record<ResultadoEjecucion, React.ReactNode> = {
 };
 
 const PRIORIDAD_LABEL: Record<string, string> = {
-  ninguna: "Ninguna", baja: "Baja", media: "Media", alta: "Alta", urgente: "Urgente",
+  ninguna: "Ninguna", baja: "Baja", media: "Media", alta: "Alta", urgente: "Emergencia",
 };
 
 /** Los estados de un activo, en castellano. Mismos rótulos que /activos. */

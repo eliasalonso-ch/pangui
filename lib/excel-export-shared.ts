@@ -148,7 +148,7 @@ const ESTADO_LABEL: Record<string, string> = {
   completado: "Completado",
 };
 const PRIORIDAD_LABEL: Record<string, string> = {
-  urgente: "Urgente", alta: "Alta", media: "Media", baja: "Baja", ninguna: "—",
+  urgente: "Emergencia", alta: "Alta", media: "Media", baja: "Baja", ninguna: "—",
 };
 const TIPO_LABEL: Record<string, string> = {
   reactiva: "Reactiva", preventiva: "Preventiva",
@@ -561,7 +561,7 @@ export function buildOrdenesWorkbook(opts: BuildWorkbookOptions): Uint8Array {
       ["En espera", enEspera],
       ["", ""],
       ["ALERTAS", ""],
-      ["Urgentes", urgentes],
+      ["Emergencias", urgentes],
       ["Vencidas (sin completar)", vencidas],
       ["Sin asignar", sinAsignar],
       ["", ""],

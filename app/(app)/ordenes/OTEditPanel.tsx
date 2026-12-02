@@ -71,13 +71,12 @@ const PRIORIDADES: { value: Prioridad; label: string; activeColor: string }[] = 
   { value: "baja",    label: "Baja",    activeColor: "var(--fg-3)" },
   { value: "media",   label: "Media",   activeColor: "var(--brand)" },
   { value: "alta",    label: "Alta",    activeColor: "var(--warning)" },
-  { value: "urgente", label: "Urgente", activeColor: "var(--danger)" },
+  { value: "urgente", label: "Emergencia", activeColor: "var(--danger)" },
 ];
 
 const TIPOS: { value: TipoTrabajo; label: string }[] = [
   { value: "reactiva",      label: "Reactiva" },
   { value: "preventiva",    label: "Preventiva" },
-  { value: "emergencia",    label: "Emergencia" },
   { value: "presupuesto",   label: "Presupuesto" },
   { value: "levantamiento", label: "Levantamiento" },
 ];
@@ -758,7 +757,11 @@ export default function OTEditPanel({
               placeholder="Sin tipo"
               value={form.tipo_trabajo}
               onChange={v => setF("tipo_trabajo", v)}
-              opciones={TIPOS}
+              // El tipo emergencia ya no se ofrece (ahora es una prioridad), pero
+              // una OT antigua que lo tiene debe poder editarse sin perderlo.
+              opciones={orden.tipo_trabajo === "emergencia"
+                ? [...TIPOS, { value: "emergencia" as const, label: "Emergencia (tipo antiguo)" }]
+                : TIPOS}
             />
           </FieldRow>
 

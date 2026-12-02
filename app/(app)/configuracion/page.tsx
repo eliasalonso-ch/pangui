@@ -1292,7 +1292,7 @@ function NotificacionesTab() {
             "Se te asigna una orden de trabajo",
             "Una orden que te asignaron cambia de estado",
             "Hay comentarios en tus órdenes",
-            "Se crea una orden urgente en el workspace",
+            "Se crea una orden de emergencia en el workspace",
           ].map((label) => (
             <div key={label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "11px 20px", borderBottom: "1px solid #F8FAFC" }}>
               <p style={{ fontSize: 14, color: "var(--fg-1)", margin: 0 }}>{label}</p>

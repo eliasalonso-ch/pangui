@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backlogPorAntiguedad, buildFlowSeries, completedAt, planificadoVsNo, type FlowOT } from "../lib/ot-flow";
+import { backlogPorAntiguedad, buildFlowSeries, completedAt, esEmergencia, planificadoVsNo, type FlowOT } from "../lib/ot-flow";
 
 const NOW = new Date("2026-09-01T12:00:00");
 
@@ -64,6 +64,15 @@ describe("buildFlowSeries", () => {
   it("agrupa por semana cuando step es 7", () => {
     const rows = buildFlowSeries([], 28, 7, NOW);
     expect(rows.length).toBeLessThanOrEqual(5);
+  });
+});
+
+describe("esEmergencia", () => {
+  it("es la prioridad urgente, o el tipo antiguo", () => {
+    expect(esEmergencia({ prioridad: "urgente", tipo_trabajo: "reactiva" })).toBe(true);
+    expect(esEmergencia({ prioridad: "media", tipo_trabajo: "emergencia" })).toBe(true);
+    expect(esEmergencia({ prioridad: "alta", tipo_trabajo: "reactiva" })).toBe(false);
+    expect(esEmergencia({})).toBe(false);
   });
 });
 

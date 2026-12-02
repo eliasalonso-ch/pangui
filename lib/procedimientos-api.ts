@@ -20,8 +20,23 @@ const PASO_SELECT = `
   peso, condicion_paso_id, condicion_operador, condicion_valor,
   requiere_nota_si, requiere_foto_si, foto_requerida,
   genera_correctiva, correctiva_plantilla,
-  medidor_id, sub_procedimiento_id, multimedia_url
+  medidor_id, sub_procedimiento_id, multimedia_url, created_at
 `;
+
+/**
+ * Una ejecución completada muestra solo los pasos que existían al completarla
+ * (más los que igual se respondieron): agregar un paso al procedimiento no debe
+ * dejar un paso vacío en el historial. created_at "-infinity" o ausente → NaN → se muestra.
+ */
+export function pasosDeEjecucion<P extends Pick<ProcedimientoPaso, "id" | "created_at">>(
+  pasos: P[],
+  ejec: { estado: string; completado_at?: string | null; respuestas?: { paso_id: string }[] } | null | undefined,
+): P[] {
+  const fin = ejec?.estado === "completado" ? Date.parse(ejec.completado_at ?? "") : NaN;
+  if (Number.isNaN(fin)) return pasos;
+  const respondidos = new Set((ejec?.respuestas ?? []).map(r => r.paso_id));
+  return pasos.filter(p => !(Date.parse(p.created_at ?? "") > fin) || respondidos.has(p.id));
+}
 
 // Disambiguation: procedimiento_pasos has two FKs to procedimientos
 // (procedimiento_id for "I belong to this proc" and sub_procedimiento_id for
@@ -393,10 +408,16 @@ export async function getOTProcedimientos(ordenId: string): Promise<OTProcedimie
     ejecByProc[e.procedimiento_id] = e as ProcedimientoEjecucion;
   }
 
-  return base.map((row: OTProcedimiento) => ({
-    ...row,
-    ejecucion: ejecByProc[row.procedimiento_id] ?? null,
-  }));
+  return base.map((row: OTProcedimiento) => {
+    const ejecucion = ejecByProc[row.procedimiento_id] ?? null;
+    return {
+      ...row,
+      procedimiento: row.procedimiento
+        ? { ...row.procedimiento, pasos: pasosDeEjecucion(row.procedimiento.pasos ?? [], ejecucion) }
+        : null,
+      ejecucion,
+    };
+  });
 }
 
 export async function attachProcedimiento(

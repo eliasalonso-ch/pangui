@@ -1,10 +1,10 @@
 /**
  * Presets de apariencia de categorías.
  *
- * Copiados tal cual de la app móvil (`app/(stack)/nueva-categoria.tsx`) para que
- * una categoría creada en la web se vea idéntica en el teléfono. Si se agrega
- * un ícono acá, hay que agregarlo allá y en `components/ordenes/categoria-icon.tsx`,
- * que es quien traduce el nombre Ionicon al equivalente lucide en la web.
+ * Los 16 íconos originales, guardados con su nombre Ionicons (así los dibuja
+ * la app móvil). Siguen siendo los primeros del selector, pero ya no son el
+ * límite: `IconoPicker` ofrece además todo Lucide (ver `lib/iconos-lucide.ts`).
+ * No agregar íconos acá; un ícono nuevo se elige del catálogo completo.
  */
 
 export const PRESET_ICONOS: { ionicon: string; label: string }[] = [

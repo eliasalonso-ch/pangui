@@ -1023,7 +1023,7 @@ export async function updateOrden(
 
   if (payload.prioridad !== undefined) {
     const PRIORIDAD_LABELS: Record<Prioridad, string> = {
-      ninguna: "Sin prioridad", baja: "Baja", media: "Media", alta: "Alta", urgente: "Urgente",
+      ninguna: "Sin prioridad", baja: "Baja", media: "Media", alta: "Alta", urgente: "Emergencia",
     };
     await insertActividad(id, userId, "prioridad_cambiada", PRIORIDAD_LABELS[payload.prioridad]);
   }
@@ -1200,7 +1200,7 @@ export async function updateOrdenPrioridad(id: string, prioridad: Prioridad, use
     baja:    "Baja",
     media:   "Media",
     alta:    "Alta",
-    urgente: "Urgente",
+    urgente: "Emergencia",
   };
   const sb = createClient();
   const { error } = await sb.from("ordenes_trabajo").update({ prioridad }).eq("id", id);

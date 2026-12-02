@@ -81,6 +81,8 @@ export interface ProcedimientoPaso {
   id: string;
   procedimiento_id: string;
   orden: number;
+  /** "-infinity" en los pasos anteriores a la columna (2026-11-09). */
+  created_at?: string;
   tipo: TipoPasoProc;
   titulo: string;
   descripcion: string | null;

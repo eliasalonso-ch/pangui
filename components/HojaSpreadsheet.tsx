@@ -1232,7 +1232,8 @@ export default function HojaSpreadsheet({
             </div>
             <div style={{ padding: 18, display: "grid", gap: 10 }}>
               <p style={{ margin: "0 0 2px", fontSize: 14, color: "var(--fg-3)" }}>Selecciona la plantilla que necesitas. Podrás renombrarla después.</p>
-              {SHEET_TYPES.filter(o => o.tipo !== "cobro" || tieneCobros(workspaceId)).map(option => (
+              {/* Electrilam (el único con cobros) ya no usa la hoja general: hh y personas van en materiales usados. */}
+              {SHEET_TYPES.filter(o => tieneCobros(workspaceId) ? o.tipo !== "general" : o.tipo !== "cobro").map(option => (
                 <button key={option.tipo} type="button" disabled={creating} onClick={() => handleCreateSheet(option.tipo)} style={{ padding: "14px 16px", border: "1px solid var(--border)", borderRadius: "var(--r-lg)", background: "var(--surface-1)", textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
                   <span style={{ display: "block", fontSize: 14, fontWeight: 400, color: "var(--fg-1)" }}>{option.title}</span>
                   <span style={{ display: "block", marginTop: 3, fontSize: 14, color: "var(--fg-3)" }}>{option.description}</span>

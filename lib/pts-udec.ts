@@ -10,6 +10,7 @@
  * (AllowPrefill=false), así que por ahora esto es para copiar y marcar a mano.
  */
 import { numeroOtCliente } from "@/lib/cobro-export";
+import { esEmergencia } from "@/lib/ot-flow";
 
 export const PTS_FORM_URL =
   "https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=nitYViSI0EmmZc0yjA4ASgRntBPucYBJnzYP0UmA3ohUNEVaMFlHU1o2NlVRNVpBN1o2UldZVTJYWSQlQCN0PWcu";
@@ -155,10 +156,10 @@ export function armarFichaPts(
     return Array.isArray(c) ? c.map(String) : [];
   };
 
-  const sf = numeroOtCliente(ot.n_serie, ot.numero_meconecta, ot.descripcion, ot.titulo, ot.observacion);
+  const sf = numeroOtCliente(ot.n_serie, ot.numero_meconecta);
   // Regla de Electrilam (igual que cobros): con N° SF es CON OT (Me-Conecta);
   // sin SF es SIN OT, que en la práctica son los llamados de emergencia.
-  const emergencia = !sf || ot.tipo_trabajo === "emergencia" || ot.prioridad === "urgente";
+  const emergencia = !sf || esEmergencia(ot);
 
   const lugar = [ot.ubicaciones?.edificio, ot.ubicaciones?.detalle, ot.lugar?.nombre]
     .map(s => (s ?? "").trim()).filter(Boolean).join(" · ");

@@ -132,6 +132,53 @@ export interface OtCreada {
   existente: boolean;
   /** Lo que un admin debe completar a mano ("sin ITO", …), para el aviso. */
   pendientes: string[];
+  /** OT existente a la que recién se le sumó el PDF (botón de imprimir). */
+  pdfAgregado?: boolean;
+  /** OT existente a la que recién se le sumaron las fotos del portal. */
+  fotosAgregadas?: number;
+}
+
+type Link = { url: string; nombre: string; tipo: "archivo"; origen: "creacion" };
+
+/**
+ * Adjuntos "Archivo N" del portal: imágenes al grupo de fotos de referencia
+ * "Fotos MeConecta", el resto como links (que el caller guarda en la OT). Un
+ * adjunto que falla no tumba nada: se cuenta para el aviso.
+ */
+async function copiarAdjuntos(supabase: Supabase, cookie: string, otId: string, d: SolicitudDetalle, soloFotos: boolean) {
+  let fallidos = 0;
+  let fotos = 0;
+  let grupoId: string | null = null;
+  const links: Link[] = [];
+  for (const [i, url] of d.archivos.entries()) {
+    const tipo = tipoAdjunto(url);
+    if (soloFotos && !tipo?.imagen) continue;
+    try {
+      if (!tipo) throw new Error("extensión no soportada");
+      const bytes = await descargarArchivo(cookie, url);
+      const objeto = `${Date.now()}_${crypto.randomUUID().slice(0, 12)}.${tipo.ext}`;
+      if (tipo.imagen) {
+        if (!grupoId) {
+          const { data: g, error: gErr } = await supabase.from("foto_grupos").insert({
+            orden_id: otId, workspace_id: ELECTRILAM_WS, titulo: "Fotos MeConecta", tipo: "referencia", orden_display: 0,
+          }).select("id").single();
+          if (gErr) throw new Error(`grupo: ${gErr.message}`);
+          grupoId = g.id as string;
+        }
+        const publica = await subirR2(`ordenes/${otId}/grupos/${grupoId}/${objeto}`, bytes, tipo.mime);
+        const { error: iErr } = await supabase.from("foto_grupo_items").insert({ grupo_id: grupoId, url: publica, orden_display: i });
+        if (iErr) throw new Error(`foto: ${iErr.message}`);
+        fotos += 1;
+      } else {
+        const publica = await subirR2(`ordenes/${otId}/adjuntos/${objeto}`, bytes, tipo.mime);
+        links.push({ url: publica, nombre: decodeURIComponent(url.split("/").pop() ?? `Archivo ${i + 1}`), tipo: "archivo", origen: "creacion" });
+      }
+    } catch (e) {
+      fallidos += 1;
+      console.error(`[meconecta-ot] ${d.folio} adjunto ${url}:`, e);
+    }
+  }
+  return { links, fallidos, fotos };
 }
 
 /** PDF "Solicitud de Mantención" del portal, con el nombre que usaba Electrilam a mano. */
@@ -139,6 +186,14 @@ async function copiarPdfSolicitud(cookie: string, idExterno: number, folio: stri
   const bytes = await descargarPdfSolicitud(cookie, idExterno);
   const url = await subirR2(`${carpeta}/${Date.now()}_${crypto.randomUUID().slice(0, 12)}.pdf`, bytes, "application/pdf");
   return { url, nombre: `Solicitud_${folio}.pdf`, tipo: "archivo" as const, origen: "creacion" as const, bytes: bytes.byteLength };
+}
+
+/** Copia el PDF y lo registra en ot_impresiones: eso hace aparecer el botón de imprimir en la card. */
+async function registrarPdf(supabase: Supabase, cookie: string, otId: string, idExterno: number, folio: string) {
+  const { bytes: _b, ...pdf } = await copiarPdfSolicitud(cookie, idExterno, folio, `ordenes/${otId}/adjuntos`);
+  const { error } = await supabase.from("ot_impresiones").insert({ orden_id: otId, workspace_id: ELECTRILAM_WS, pdf_url: pdf.url });
+  if (error) console.error(`[meconecta-ot] ${folio} ot_impresiones:`, error.message);
+  return pdf;
 }
 
 /**
@@ -154,10 +209,36 @@ export async function crearOtDesdeSolicitud(
 ): Promise<OtCreada> {
   const ws = ELECTRILAM_WS;
 
-  // Folio ya cargado (a mano o por una corrida anterior): no se duplica.
+  // Folio ya cargado (a mano o por una corrida anterior): no se duplica, pero
+  // se le suma lo que le falte del portal: el PDF (botón de imprimir) y las
+  // fotos de referencia. La fila de la OT no se toca (links mueve updated_at,
+  // el token de concurrencia v1), así que los adjuntos que no son imagen no van.
   const { data: previa } = await supabase.from("ordenes_trabajo")
     .select("id, numero").eq("workspace_id", ws).ilike("n_serie", d.folio).is("deleted_at", null).limit(1).maybeSingle();
-  if (previa) return { id: previa.id as string, numero: previa.numero as number, existente: true, pendientes: [] };
+  if (previa) {
+    const res: OtCreada = { id: previa.id as string, numero: previa.numero as number, existente: true, pendientes: [] };
+    const [{ data: imp }, { data: ref }] = await Promise.all([
+      supabase.from("ot_impresiones").select("orden_id").eq("orden_id", res.id).maybeSingle(),
+      supabase.from("foto_grupos").select("id").eq("orden_id", res.id).eq("tipo", "referencia").limit(1).maybeSingle(),
+    ]);
+    if (!imp) {
+      try {
+        await registrarPdf(supabase, cookie, res.id, idExterno, d.folio);
+        res.pdfAgregado = true;
+      } catch (e) {
+        console.error(`[meconecta-ot] ${d.folio} PDF:`, e);
+        res.pendientes.push("sin PDF de la solicitud");
+      }
+    }
+    // Con fotos de referencia ya puestas (a mano o por una corrida anterior)
+    // no se agregan: serían las mismas del portal, duplicadas.
+    if (!ref) {
+      const { fallidos, fotos } = await copiarAdjuntos(supabase, cookie, res.id, d, true);
+      if (fotos > 0) res.fotosAgregadas = fotos;
+      if (fallidos > 0) res.pendientes.push(`${fallidos} adjunto(s) sin copiar`);
+    }
+    return res;
+  }
 
   const { fila, lugarNuevo, pendientes } = await resolverOt(supabase, d, fecha);
 
@@ -183,49 +264,17 @@ export async function crearOtDesdeSolicitud(
   if (error) throw new Error(`OT: ${error.message}`);
   const otId = ot.id as string;
 
-  // Adjuntos del portal: imágenes al grupo de fotos de referencia, el resto a
-  // los adjuntos de la OT. Un adjunto que falla no tumba la OT ya creada: se
-  // cuenta y se avisa en la notificación.
-  let archivosFallidos = 0;
-  let grupoId: string | null = null;
-  const links: { url: string; nombre: string; tipo: "archivo"; origen: "creacion" }[] = [];
-  // El PDF de la solicitud va primero, y queda registrado en ot_impresiones:
-  // eso es lo que hace aparecer el botón de imprimir en la card.
+  // El PDF de la solicitud va primero en los links; después los adjuntos.
+  const links: Link[] = [];
   try {
-    const { bytes: _b, ...pdf } = await copiarPdfSolicitud(cookie, idExterno, d.folio, `ordenes/${otId}/adjuntos`);
-    links.push(pdf);
-    const { error: impErr } = await supabase.from("ot_impresiones").insert({ orden_id: otId, workspace_id: ws, pdf_url: pdf.url });
-    if (impErr) console.error(`[meconecta-ot] ${d.folio} ot_impresiones:`, impErr.message);
+    links.push(await registrarPdf(supabase, cookie, otId, idExterno, d.folio));
   } catch (e) {
     pendientes.push("sin PDF de la solicitud");
     console.error(`[meconecta-ot] ${d.folio} PDF:`, e);
   }
-  for (const [i, url] of d.archivos.entries()) {
-    try {
-      const tipo = tipoAdjunto(url);
-      if (!tipo) throw new Error("extensión no soportada");
-      const bytes = await descargarArchivo(cookie, url);
-      const objeto = `${Date.now()}_${crypto.randomUUID().slice(0, 12)}.${tipo.ext}`;
-      if (tipo.imagen) {
-        if (!grupoId) {
-          const { data: g, error: gErr } = await supabase.from("foto_grupos").insert({
-            orden_id: otId, workspace_id: ws, titulo: "Fotos MeConecta", tipo: "referencia", orden_display: 0,
-          }).select("id").single();
-          if (gErr) throw new Error(`grupo: ${gErr.message}`);
-          grupoId = g.id as string;
-        }
-        const publica = await subirR2(`ordenes/${otId}/grupos/${grupoId}/${objeto}`, bytes, tipo.mime);
-        const { error: iErr } = await supabase.from("foto_grupo_items").insert({ grupo_id: grupoId, url: publica, orden_display: i });
-        if (iErr) throw new Error(`foto: ${iErr.message}`);
-      } else {
-        const publica = await subirR2(`ordenes/${otId}/adjuntos/${objeto}`, bytes, tipo.mime);
-        links.push({ url: publica, nombre: decodeURIComponent(url.split("/").pop() ?? `Archivo ${i + 1}`), tipo: "archivo", origen: "creacion" });
-      }
-    } catch (e) {
-      archivosFallidos += 1;
-      console.error(`[meconecta-ot] ${d.folio} adjunto ${url}:`, e);
-    }
-  }
+  const adjuntos = await copiarAdjuntos(supabase, cookie, otId, d, false);
+  links.push(...adjuntos.links);
+  let archivosFallidos = adjuntos.fallidos;
   if (links.length > 0) {
     const { error: lErr } = await supabase.from("ordenes_trabajo").update({ links }).eq("id", otId);
     if (lErr) { archivosFallidos += links.length; console.error(`[meconecta-ot] ${d.folio} links:`, lErr.message); }

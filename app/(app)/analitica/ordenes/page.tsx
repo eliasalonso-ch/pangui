@@ -164,7 +164,7 @@ function StatCard({
 
 function PriorityBadge({ p }: { p: string }) {
   const map: Record<string, { bg: string; color: string; label: string }> = {
-    urgente: { bg: C.dangerBg, color: C.danger, label: "Urgente" },
+    urgente: { bg: C.dangerBg, color: C.danger, label: "Emergencia" },
     alta: { bg: C.warningBg, color: C.warning, label: "Alta" },
     media: { bg: C.infoBg, color: C.info, label: "Media" },
     baja: { bg: C.bg, color: C.text3, label: "Baja" },

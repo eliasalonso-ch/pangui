@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CategoriaIcon } from "@/components/ordenes/categoria-icon";
-import { PRESET_ICONOS, PRESET_COLORES } from "./catalogo-presets";
+import { PRESET_COLORES } from "./catalogo-presets";
+import IconoPicker from "./IconoPicker";
 import { ICONO_POR_DEFECTO } from "@/lib/categorias-api";
 import { PanelCatalogo, FieldRow, tituloInputStyle } from "./PanelCatalogo";
 
@@ -56,30 +56,7 @@ export default function CategoriaForm({ inicial, guardando, error, onCancel, onS
           color de la categoría sobre un disco del mismo color atenuado. Así lo
           que se elige acá es literalmente lo que se verá después. */}
       <FieldRow label="Ícono">
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-          {PRESET_ICONOS.map(i => {
-            const sel = icono === i.ionicon;
-            return (
-              <button
-                key={i.ionicon}
-                type="button"
-                onClick={() => setIcono(i.ionicon)}
-                title={i.label}
-                aria-label={i.label}
-                aria-pressed={sel}
-                style={{
-                  width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center",
-                  borderRadius: "50%", cursor: "pointer", padding: 0,
-                  background: color + "22",
-                  border: sel ? `2px solid ${color}` : "2px solid transparent",
-                  transition: "border-color var(--dur-fast) var(--ease)",
-                }}
-              >
-                <CategoriaIcon icono={i.ionicon} size={18} color={color} />
-              </button>
-            );
-          })}
-        </div>
+        <IconoPicker value={icono} color={color} onChange={setIcono} />
       </FieldRow>
 
       <FieldRow label="Color">

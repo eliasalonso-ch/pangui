@@ -126,8 +126,8 @@ const RULE_META: Record<string, RuleMeta> = {
     preferredUnit: "horas",
   },
   ot_urgente_sin_asignar: {
-    label: "OT urgente sin asignar",
-    description: "Escala una OT urgente que todavía no tiene responsable.",
+    label: "OT de emergencia sin asignar",
+    description: "Escala una OT de emergencia que todavía no tiene responsable.",
     icon: Flame,
     color: "var(--danger)",
     preferredUnit: "horas",

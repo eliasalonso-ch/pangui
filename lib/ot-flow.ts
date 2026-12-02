@@ -147,3 +147,13 @@ export function backlogPorAntiguedad(
     { label: "> 14 días", tone: "bad",  count: abiertas.filter(o => dias(o.created_at) >= 14).length },
   ];
 }
+
+/**
+ * ¿La OT es una emergencia? Desde 2026-11 la emergencia es la prioridad más
+ * alta (`urgente` en la base, "Emergencia" en pantalla). El tipo de trabajo
+ * `emergencia` ya no se ofrece, pero las OTs antiguas lo conservan, así que
+ * cuenta igual. Única regla: cobros, PTS y lo que venga preguntan acá.
+ */
+export function esEmergencia(ot: { prioridad?: string | null; tipo_trabajo?: string | null }): boolean {
+  return ot.prioridad === "urgente" || ot.tipo_trabajo === "emergencia";
+}

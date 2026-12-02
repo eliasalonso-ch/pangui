@@ -77,7 +77,7 @@ const ESTADO_FG: Record<string, string> = {
 };
 
 const PRIO_LABEL: Record<string, string> = {
-  urgente: "Urgente",
+  urgente: "Emergencia",
   alta:    "Alta",
   media:   "Media",
   baja:    "Baja",

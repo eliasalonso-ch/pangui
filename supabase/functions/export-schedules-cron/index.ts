@@ -324,7 +324,7 @@ function renderEmailHtml(opts: {
     pendientes: "Pendientes y en espera",
     sin_asignar: "Sin asignar",
     en_curso: "En curso",
-    urgentes: "Urgentes",
+    urgentes: "Emergencias",
     completadas: "Completadas",
     levantamientos: "Levantamientos",
   };

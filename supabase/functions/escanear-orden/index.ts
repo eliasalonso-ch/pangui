@@ -86,8 +86,8 @@ Devuelve SOLO un JSON válido con esta forma exacta (sin markdown, sin explicaci
   "solicitante_telefono": "Anexo/teléfono de la persona de contacto o null",
   "solicitante_email": "Email de la persona de contacto o null",
   "descripcion": "detalle completo del trabajo o null",
-  "prioridad":   "urgente | alta | media | baja | ninguna",
-  "tipo_trabajo": "reactiva | preventiva | emergencia | levantamiento | presupuesto | ''",
+  "prioridad":   "urgente | alta | media | baja | ninguna; usa urgente para emergencias",
+  "tipo_trabajo": "reactiva | preventiva | levantamiento | presupuesto | ''; una emergencia es reactiva con prioridad urgente",
   "fecha_inicio": "YYYY-MM-DD o null",
   "fecha_termino": "YYYY-MM-DD o null; no inventes un plazo si no fue indicado",
   "numero_serie": "serie, folio interno o null",
@@ -223,8 +223,10 @@ Deno.serve(async (req: Request) => {
       solicitante_telefono: typeof parsed.solicitante_telefono === "string" && parsed.solicitante_telefono.trim() ? parsed.solicitante_telefono.trim() : null,
       solicitante_email:    typeof parsed.solicitante_email === "string" && parsed.solicitante_email.trim() ? parsed.solicitante_email.trim() : null,
       descripcion:   typeof parsed.descripcion === "string" ? parsed.descripcion : null,
-      prioridad:     VALID_PRIOS.has(parsed.prioridad) ? parsed.prioridad : "ninguna",
-      tipo_trabajo:  VALID_TIPOS.has(parsed.tipo_trabajo) ? parsed.tipo_trabajo : "",
+      // Emergencia es una prioridad, no un tipo: si el modelo igual la devuelve
+      // como tipo, queda reactiva + urgente.
+      prioridad:     parsed.tipo_trabajo === "emergencia" ? "urgente" : VALID_PRIOS.has(parsed.prioridad) ? parsed.prioridad : "ninguna",
+      tipo_trabajo:  parsed.tipo_trabajo === "emergencia" ? "reactiva" : VALID_TIPOS.has(parsed.tipo_trabajo) ? parsed.tipo_trabajo : "",
       fecha_inicio:  typeof parsed.fecha_inicio === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.fecha_inicio) ? parsed.fecha_inicio : null,
       fecha_termino: typeof parsed.fecha_termino === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.fecha_termino) ? parsed.fecha_termino : null,
       numero_serie: typeof parsed.numero_serie === "string" && parsed.numero_serie.trim() ? parsed.numero_serie.trim() : null,

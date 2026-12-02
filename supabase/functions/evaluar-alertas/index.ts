@@ -239,7 +239,7 @@ function buildNotificationContent(
     case "ot_urgente_sin_asignar":
     case "ot_alta_prioridad_abierta":
       return {
-        titulo: "OT urgente sin asignar",
+        titulo: "OT de emergencia sin asignar",
         mensaje: `"${orden.titulo}" es urgente y lleva más de ${horas}h sin asignarse.`,
       };
     case "ot_abierta_sin_progreso":

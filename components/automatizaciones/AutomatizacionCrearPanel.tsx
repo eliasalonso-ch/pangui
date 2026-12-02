@@ -62,7 +62,6 @@ import type { AssetCriticality, AssetStatus, CategoriaOT, OTLink, Usuario } from
 const TIPOS_TRABAJO: { value: string; label: string }[] = [
   { value: "reactiva",      label: "Reactiva" },
   { value: "preventiva",    label: "Preventiva" },
-  { value: "emergencia",    label: "Emergencia" },
   { value: "presupuesto",   label: "Presupuesto" },
   { value: "levantamiento", label: "Levantamiento" },
 ];
@@ -73,7 +72,7 @@ const PRIORIDADES: { value: string; label: string; activeColor: string }[] = [
   { value: "baja",    label: "Baja",    activeColor: "var(--fg-3)" },
   { value: "media",   label: "Media",   activeColor: "var(--brand)" },
   { value: "alta",    label: "Alta",    activeColor: "var(--warning)" },
-  { value: "urgente", label: "Urgente", activeColor: "var(--danger)" },
+  { value: "urgente", label: "Emergencia", activeColor: "var(--danger)" },
 ];
 
 /**

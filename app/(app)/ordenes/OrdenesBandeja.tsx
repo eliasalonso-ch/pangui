@@ -393,7 +393,7 @@ export default function OrdenesBandeja({
   const EXPORT_FILTER_TIPOS: { value: TipoTrabajo; label: string }[] = [
     { value: "reactiva",     label: "Reactiva" },
     { value: "preventiva",   label: "Preventiva" },
-    { value: "emergencia",   label: "Emergencia" },
+    { value: "emergencia",   label: "Emergencia (tipo antiguo)" },
     { value: "presupuesto",  label: "Presupuesto" },
     { value: "levantamiento",label: "Levantamiento" },
   ];
