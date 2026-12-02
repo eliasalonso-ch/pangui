@@ -1897,7 +1897,7 @@ export default function OTDetail({
         workspaceId: wsId,
         asignadosIds: orden.asignados_ids ?? [],
       } : undefined, forceClose);
-      onOrdenUpdated({ estado: newEstado });
+      onOrdenUpdated(newEstado === "en_curso" ? { estado: newEstado } : { estado: newEstado, en_ejecucion: false });
       return true;
     } catch (err) {
       if (rethrow) throw err;

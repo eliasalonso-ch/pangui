@@ -340,6 +340,21 @@ describe("updateOrdenEstado", () => {
     mockFrom.mockReturnValue(chain(() => ({ error: new Error("Update failed") })));
     await expect(updateOrdenEstado("ot-1", "completado", "user-1")).rejects.toThrow("Update failed");
   });
+
+  // Regresión: el cierre forzado desde web dejaba OTs completadas con el
+  // cronómetro corriendo (en_ejecucion = true).
+  it("completar con el cronómetro corriendo lo apaga y guarda lo corrido", async () => {
+    const iniciado = new Date(Date.now() - 600_000).toISOString();
+    mockFrom.mockReturnValue(chain(() => ({
+      data: { en_ejecucion: true, iniciado_at: iniciado, tiempo_total_segundos: 100 },
+      error: null,
+    })));
+    await updateOrdenEstado("ot-1", "completado", "user-1", undefined, { reason: "sin fotos" });
+    const patch = mockUpdate.mock.calls.at(-1)![0];
+    expect(patch).toMatchObject({ estado: "completado", en_ejecucion: false, pausado_at: null, cierre_forzado: true });
+    expect(patch.tiempo_total_segundos).toBeGreaterThanOrEqual(700);
+    expect(patch.tiempo_total_segundos).toBeLessThan(710);
+  });
 });
 
 // ── updateOrdenPrioridad ──────────────────────────────────────────────────────

@@ -1151,10 +1151,31 @@ export async function updateOrdenEstado(
       }
     }
   }
+  // Salir de "en curso" con el cronómetro corriendo lo apaga y guarda lo
+  // corrido, igual que transition_work_order_v1 (v_elapsed) y que mobile. Sin
+  // esto el cierre forzado dejaba OTs completadas con en_ejecucion = true.
+  const timerPatch: { en_ejecucion?: boolean; pausado_at?: string | null; tiempo_total_segundos?: number } = {};
+  if (estado !== "en_curso") {
+    const { data: cur, error: curError } = await sb
+      .from("ordenes_trabajo")
+      .select("en_ejecucion,iniciado_at,tiempo_total_segundos")
+      .eq("id", id)
+      .single();
+    if (curError) throw curError;
+    if (cur?.en_ejecucion) {
+      timerPatch.en_ejecucion = false;
+      timerPatch.pausado_at = estado === "en_espera" ? new Date().toISOString() : null;
+      if (cur.iniciado_at) {
+        const corrido = Math.max(Math.floor((Date.now() - new Date(cur.iniciado_at).getTime()) / 1000), 0);
+        timerPatch.tiempo_total_segundos = Math.max(cur.tiempo_total_segundos ?? 0, 0) + corrido;
+      }
+    }
+  }
   const { error } = await sb
     .from("ordenes_trabajo")
     .update({
       estado,
+      ...timerPatch,
       ...(estado === "completado" ? forceCloseColumns(userId, forceClose) : {}),
     })
     .eq("id", id);
