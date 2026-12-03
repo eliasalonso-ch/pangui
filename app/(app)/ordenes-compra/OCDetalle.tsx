@@ -4,13 +4,18 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Pencil, Check, X, Send, PackageCheck, Loader2, FileDown, Truck,
-  AlertTriangle, CalendarDays, DollarSign, FileText, UserRound,
+  AlertTriangle, CalendarDays, DollarSign, FileText, UserRound, MessageCircle, Copy, Ban,
 } from "lucide-react";
 import { formatearCLP } from "@/lib/tributario";
 import {
-  listLineas, listRecepciones, aprobarOC, rechazarOC, enviarAAprobacion,
+  listLineas, listRecepciones, aprobarOC, rechazarOC,
   registrarRecepcion, descargarPDF, enviarAlProveedor, confirmarPrecios,
+  marcarEnviada, cerrarConPendientes,
 } from "@/lib/ordenes-compra-api";
+import { textoWhatsAppOC } from "@/lib/oc-whatsapp";
+import { quedanPendientes, plazoReclamo } from "@/lib/oc-recepcion";
+import { uploadToR2 } from "@/lib/r2";
+import { createClient } from "@/lib/supabase";
 import AuditFooter from "@/components/catalogo/AuditFooter";
 import {
   btnSecundario as btn, btnPrimarioDetalle as btnPrimario, seccionDetalle,
@@ -40,6 +45,10 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
   const [recibiendo, setRecibiendo] = useState(false);
   const [porRecibir, setPorRecibir] = useState<Record<string, number>>({});
   const [notaRecepcion, setNotaRecepcion] = useState("");
+  const [guia, setGuia] = useState("");
+  const [factura, setFactura] = useState("");
+  const [documento, setDocumento] = useState<File | null>(null);
+  const [copiado, setCopiado] = useState(false);
 
   /**
    * Lineas de la orden, cacheadas.
@@ -81,16 +90,22 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
     finally { setOcupado(false); }
   }
 
+  function limpiarRecepcion() {
+    setRecibiendo(false); setPorRecibir({}); setNotaRecepcion("");
+    setGuia(""); setFactura(""); setDocumento(null);
+  }
+
   async function confirmarRecepcion() {
     const items = Object.entries(porRecibir)
       .map(([linea_id, cantidad]) => ({ linea_id, cantidad: Number(cantidad) }))
       .filter(r => r.cantidad > 0);
     if (items.length === 0) return;
     await accion(async () => {
-      await registrarRecepcion(oc.id, items, notaRecepcion);
-      setRecibiendo(false);
-      setPorRecibir({});
-      setNotaRecepcion("");
+      // La foto sube primero: si falla, no queda una recepción sin respaldo
+      // que después nadie completa.
+      const documentoUrl = documento ? await uploadToR2(documento, "adjuntos") : null;
+      await registrarRecepcion(oc.id, items, notaRecepcion, { guia, factura, documentoUrl });
+      limpiarRecepcion();
       // Recibir cambia las cantidades recibidas de cada linea: se invalida el
       // cache en vez de re-pedirlas a mano, para que sea la misma consulta.
       await queryClient.invalidateQueries({ queryKey: ["oc-lineas", oc.id] });
@@ -98,8 +113,31 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
     });
   }
 
+  async function copiarWhatsApp() {
+    setError(null);
+    try {
+      // El emisor sale del workspace igual que en el PDF; si no tiene razón
+      // social, el texto va con el nombre en vez de inventar uno.
+      const { data: ws } = await createClient()
+        .from("workspaces").select("razon_social, nombre").eq("id", oc.workspace_id).maybeSingle();
+      await navigator.clipboard.writeText(
+        textoWhatsAppOC(oc, lineas, ws?.razon_social || ws?.nombre || null),
+      );
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2000);
+    } catch (e) {
+      setError((e as Error).message || "No se pudo copiar.");
+    }
+  }
+
   const editable = oc.estado === "borrador" || oc.estado === "pendiente_aprobacion";
   const recibible = oc.estado === "enviada" || oc.estado === "recibida_parcial";
+  const incompleta = recibiendo && quedanPendientes(lineas, porRecibir);
+  const botonCopiar = (
+    <button onClick={copiarWhatsApp} disabled={cargando} style={btn}>
+      <Copy size={14} /> {copiado ? "Copiado" : "Copiar para WhatsApp"}
+    </button>
+  );
   const numero = oc.numero_manual || (oc.numero != null ? `#${oc.numero}` : "—");
 
   return (
@@ -150,8 +188,16 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
               <button onClick={onEdit} style={btnPrimario}><Pencil size={14} /> Editar</button>
             )}
             {oc.estado === "borrador" && (
-              <button onClick={() => accion(() => enviarAAprobacion(oc.id))} disabled={ocupado} style={btn}>
-                Enviar a aprobación
+              // Quien arma la OC es admin: pasar por "pendiente de aprobación"
+              // para aprobársela a sí mismo eran dos clics sin sentido. El
+              // bloqueo de precios sin confirmar se mantiene.
+              <button
+                onClick={() => accion(() => aprobarOC(oc.id))}
+                disabled={ocupado || !oc.precios_confirmados}
+                title={oc.precios_confirmados ? undefined : "Confirma los precios antes de aprobar"}
+                style={{ ...btnPrimario, opacity: oc.precios_confirmados ? 1 : 0.5 }}
+              >
+                <Check size={14} /> Aprobar
               </button>
             )}
             {oc.estado === "pendiente_aprobacion" && (
@@ -180,6 +226,18 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
               </>
             )}
             {oc.estado === "aprobada" && (
+              <>
+              {botonCopiar}
+              <button
+                onClick={() => {
+                  if (!confirm("¿La orden ya se mandó al proveedor por WhatsApp? Quedará como enviada.")) return;
+                  accion(() => marcarEnviada(oc.id, "whatsapp"));
+                }}
+                disabled={ocupado}
+                style={btnPrimario}
+              >
+                <MessageCircle size={14} /> Marcar enviada por WhatsApp
+              </button>
               <button
                 onClick={() => {
                   // Mismo criterio que /api/email-oc: la persona de "Atención" y el proveedor.
@@ -192,14 +250,33 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
                   accion(async () => { await enviarAlProveedor(oc.id); });
                 }}
                 disabled={ocupado}
-                style={btnPrimario}
+                // WhatsApp es el camino principal de Electrilam; el correo
+                // queda como alternativa.
+                style={btn}
               >
-                <Send size={14} /> Enviar al proveedor
+                <Send size={14} /> Enviar por correo
               </button>
+              </>
             )}
             {recibible && (
-              <button onClick={() => setRecibiendo(v => !v)} style={btn}>
-                <PackageCheck size={14} /> Registrar recepción
+              <>
+                <button onClick={() => setRecibiendo(v => !v)} style={btn}>
+                  <PackageCheck size={14} /> Registrar recepción
+                </button>
+                {/* Para reenviar la OC al reclamar lo que falta. */}
+                {botonCopiar}
+              </>
+            )}
+            {oc.estado === "recibida_parcial" && (
+              <button
+                onClick={() => {
+                  const motivo = prompt("¿Por qué se cierra con material sin llegar? (ej. el proveedor no tenía stock)");
+                  if (motivo != null) accion(() => cerrarConPendientes(oc.id, motivo));
+                }}
+                disabled={ocupado}
+                style={btn}
+              >
+                <Ban size={14} /> Cerrar con pendientes
               </button>
             )}
             <button
@@ -274,7 +351,19 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
           <Dato icon={<FileText size={16} />} label="Cotización"
             valor={`N° ${oc.cotizacion_numero}${oc.cotizacion_fecha ? ` · ${fechaCorta(oc.cotizacion_fecha)}` : ""}`} />
         )}
+        {oc.enviada_at && (
+          <Dato icon={<Send size={16} />} label="Enviada"
+            valor={`${fechaCorta(oc.enviada_at.slice(0, 10))} · ${
+              oc.enviada_via === "whatsapp" ? "por WhatsApp"
+                : oc.enviada_a_email ? `a ${oc.enviada_a_email}` : "por correo"}`} />
+        )}
       </div>
+
+      {oc.cierre_motivo && (
+        <div style={{ fontSize: 14, background: "var(--surface-1)", color: "var(--fg-2)", padding: "16px 18px", borderRadius: "var(--r-md)", marginBottom: 16, border: "1px solid var(--border)" }}>
+          Cerrada con pendientes: {oc.cierre_motivo}
+        </div>
+      )}
 
       {oc.rechazada_motivo && (
         <div style={{ fontSize: 14, background: "var(--surface-1)", color: "var(--danger)", padding: "16px 18px", borderRadius: "var(--r-md)", marginBottom: 16, border: "1px solid var(--border)" }}>
@@ -333,24 +422,44 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
       )}
 
       {recibiendo && (
-        <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-          <input
-            value={notaRecepcion}
-            onChange={e => setNotaRecepcion(e.target.value)}
-            placeholder="Nota de la entrega (opcional)"
-            style={{
-              flex: 1, height: 32, padding: "0 8px", fontSize: 14,
-              border: "1px solid var(--border)", borderRadius: "var(--r-sm)",
-              background: "var(--surface-1)", color: "var(--fg-1)",
-              outline: "none", fontFamily: "inherit",
-            }}
-            aria-label="Nota de la entrega"
-          />
-          <button onClick={confirmarRecepcion} disabled={ocupado} style={btnPrimario}>
-            {ocupado ? <Loader2 size={14} className="animate-spin" /> : <PackageCheck size={14} />}
-            Confirmar recepción
-          </button>
-          <button onClick={() => { setRecibiendo(false); setPorRecibir({}); setNotaRecepcion(""); }} style={btn}>Cancelar</button>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
+          {incompleta && (
+            // Firmar la factura es el acuse de recibo (Ley 19.983). Si se firma
+            // "conforme" con material faltante, después cuesta reclamar.
+            <div style={{
+              display: "flex", gap: 10, fontSize: 14, padding: "12px 14px",
+              border: "1px solid var(--border)", borderRadius: "var(--r-md)", background: "var(--surface-1)",
+            }}>
+              <AlertTriangle size={16} style={{ color: "var(--warning)", flexShrink: 0, marginTop: 1 }} />
+              <span style={{ color: "var(--fg-1)" }}>
+                Llegó incompleto. No firmes conforme: anota en la guía lo que faltó.
+                <span style={{ display: "block", color: "var(--fg-3)" }}>
+                  Si la factura cobra lo que no llegó, hay 8 días para reclamarla en el SII.
+                </span>
+              </span>
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input value={guia} onChange={e => setGuia(e.target.value)} placeholder="N° guía"
+              style={campoRecepcion} aria-label="Número de guía de despacho" />
+            <input value={factura} onChange={e => setFactura(e.target.value)} placeholder="N° factura"
+              style={campoRecepcion} aria-label="Número de factura" />
+            <label style={{ ...btn, cursor: "pointer" }}>
+              <FileText size={14} /> {documento ? documento.name : "Foto de la guía/factura"}
+              <input type="file" accept="image/*,application/pdf" hidden
+                onChange={e => setDocumento(e.target.files?.[0] ?? null)} />
+            </label>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input value={notaRecepcion} onChange={e => setNotaRecepcion(e.target.value)}
+              placeholder="Nota de la entrega (opcional)" style={{ ...campoRecepcion, flex: 1 }}
+              aria-label="Nota de la entrega" />
+            <button onClick={confirmarRecepcion} disabled={ocupado} style={btnPrimario}>
+              {ocupado ? <Loader2 size={14} className="animate-spin" /> : <PackageCheck size={14} />}
+              Confirmar recepción
+            </button>
+            <button onClick={limpiarRecepcion} style={btn}>Cancelar</button>
+          </div>
         </div>
       )}
 
@@ -382,8 +491,21 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
                   <span style={{ display: "block", fontSize: 14, color: "var(--fg-3)" }}>
                     {fechaCorta(r.created_at.slice(0, 10))}
                     {r.receptor?.nombre ? ` · ${r.receptor.nombre}` : ""}
+                    {r.guia_numero ? ` · Guía ${r.guia_numero}` : ""}
+                    {r.factura_numero ? ` · Factura ${r.factura_numero}` : ""}
                     {r.nota ? ` · ${r.nota}` : ""}
                   </span>
+                  {r.documento_url && (
+                    <a href={r.documento_url} target="_blank" rel="noreferrer"
+                      style={{ display: "block", fontSize: 14, color: "var(--brand-fg)", textDecoration: "none" }}>
+                      Ver documento
+                    </a>
+                  )}
+                  {r.quedaron_pendientes && r.factura_numero && (
+                    <span style={{ display: "block", fontSize: 14, color: "var(--warning)" }}>
+                      Llegó incompleto · reclamar factura hasta aprox. {fechaCorta(plazoReclamo(r.created_at))}
+                    </span>
+                  )}
                 </span>
                 <span style={{ fontSize: 14, color: "var(--fg-1)", width: 110, textAlign: "right" }}>
                   {formatearCLP(r.valor)}
@@ -432,6 +554,12 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
     </div>
   );
 }
+
+const campoRecepcion: React.CSSProperties = {
+  height: 32, padding: "0 8px", fontSize: 14, minWidth: 140,
+  border: "1px solid var(--border)", borderRadius: "var(--r-sm)",
+  background: "var(--surface-1)", color: "var(--fg-1)", outline: "none", fontFamily: "inherit",
+};
 
 function Total({ label, valor, fuerte }: { label: string; valor: number; fuerte?: boolean }) {
   return (
