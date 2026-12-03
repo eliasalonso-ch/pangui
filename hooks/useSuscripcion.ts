@@ -1,6 +1,9 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
+
+const sinSuscripcion = () => () => {};
 
 export interface CuotaItem { usado: number; limite: number; permitido: boolean }
 export interface SuscripcionStatus {
@@ -52,9 +55,17 @@ export function useSuscripcion(full = false) {
     refetchOnWindowFocus: false,
   });
 
+  // Durante la hidratación se reporta "cargando", igual que el HTML del
+  // servidor (que nunca tiene la suscripción). Si el primer render del cliente
+  // usara la caché, las páginas que muestran un spinner mientras carga
+  // (/ordenes-compra, /partes, /medidores…) no calzarían con el servidor y
+  // React tiraría "Hydration failed". useSyncExternalStore usa el snapshot del
+  // servidor (false) solo al hidratar; en la navegación normal ya es true.
+  const hidratado = useSyncExternalStore(sinSuscripcion, () => true, () => false);
+
   return {
-    data: data ?? null,
-    loading: isLoading,
+    data: hidratado ? data ?? null : null,
+    loading: !hidratado || isLoading,
     // Callers use this after mutating the plan (checkout, cancel), where the
     // point is to bypass the cache above.
     refetch: () => { void refetch(); },
