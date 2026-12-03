@@ -204,6 +204,7 @@ export async function POST(req: NextRequest) {
       enviada_at: new Date().toISOString(),
       enviada_por: user.id,
       enviada_a_email: destino,
+      enviada_via: "email",
     })
     .eq("id", ocId);
   if (updErr) console.error("[email-oc] no se pudo sellar el envío:", updErr);

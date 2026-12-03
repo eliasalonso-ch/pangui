@@ -18,7 +18,7 @@ const OC_SELECT = `
   neto, descuento, otros_costos, iva, total, costos,
   observaciones, adjuntos, cotizacion_numero, cotizacion_fecha, precios_confirmados,
   aprobada_at, aprobada_por, rechazada_motivo,
-  enviada_at, enviada_por, enviada_a_email,
+  enviada_at, enviada_por, enviada_a_email, enviada_via, cierre_motivo,
   creado_por, actualizado_por, created_at, updated_at,
   proveedor:proveedores!proveedor_id(id, nombre, rut, email, contacto, telefono),
   contacto:proveedor_contactos!contacto_id(id, nombre, cargo, email, telefono),
@@ -413,6 +413,43 @@ export async function cancelarOC(id: string): Promise<void> {
 }
 
 /**
+ * Marca como enviada una OC que salió por fuera de Pangui (WhatsApp).
+ *
+ * El correo sella 'enviada' en el servidor solo si Resend lo acepta; acá no hay
+ * nada que verificar: quien marca dice que la mandó, y queda sellado quién y
+ * cuándo. Solo desde 'aprobada', para no saltarse la aprobación.
+ */
+export async function marcarEnviada(id: string, via: "whatsapp" | "otro"): Promise<void> {
+  const sb = createClient();
+  const { data: userRes } = await sb.auth.getUser();
+  const { error } = await sb
+    .from("ordenes_compra")
+    .update({
+      estado: "enviada", enviada_via: via,
+      enviada_at: new Date().toISOString(), enviada_por: userRes?.user?.id ?? null,
+    })
+    .eq("id", id)
+    .eq("estado", "aprobada");
+  if (error) throw error;
+}
+
+/**
+ * Cierra una OC a la que le falta mercadería que ya no va a llegar.
+ *
+ * Queda 'completada' con el motivo a la vista: las líneas conservan lo pedido y
+ * lo recibido, así que el faltante sigue leyéndose en el detalle.
+ */
+export async function cerrarConPendientes(id: string, motivo: string): Promise<void> {
+  const sb = createClient();
+  const { error } = await sb
+    .from("ordenes_compra")
+    .update({ estado: "completada", cierre_motivo: motivo.trim() || "Cerrada con pendientes" })
+    .eq("id", id)
+    .eq("estado", "recibida_parcial");
+  if (error) throw error;
+}
+
+/**
  * Registra la recepcion de mercaderia y mueve el stock.
  *
  * Se llama a receive_material_stock (que ya existia para la recepcion manual)
@@ -429,6 +466,7 @@ export async function registrarRecepcion(
   ocId: string,
   recibido: { linea_id: string; cantidad: number }[],
   nota?: string | null,
+  doc?: { guia?: string | null; factura?: string | null; documentoUrl?: string | null },
 ): Promise<void> {
   const sb = createClient();
 
@@ -440,6 +478,11 @@ export async function registrarRecepcion(
     p_oc_id: ocId,
     p_items: recibido.filter(r => r.cantidad > 0),
     p_nota: nota?.trim() || null,
+    // Guía, factura y foto del documento firmado: es lo que respalda un
+    // reclamo si el proveedor factura distinto a lo que despachó.
+    p_guia: doc?.guia?.trim() || null,
+    p_factura: doc?.factura?.trim() || null,
+    p_documento_url: doc?.documentoUrl || null,
   });
   if (error) throw error;
 }
@@ -449,7 +492,7 @@ export async function listRecepciones(ocId: string): Promise<OrdenCompraRecepcio
   const sb = createClient();
   const { data, error } = await sb
     .from("ordenes_compra_recepciones")
-    .select("id, orden_compra_id, numero, nota, unidades, items, valor, recibido_por, created_at, receptor:usuarios!recibido_por(id, nombre)")
+    .select("id, orden_compra_id, numero, nota, unidades, items, valor, recibido_por, created_at, guia_numero, factura_numero, documento_url, quedaron_pendientes, receptor:usuarios!recibido_por(id, nombre)")
     .eq("orden_compra_id", ocId)
     .order("numero", { ascending: false });
   if (error) throw error;

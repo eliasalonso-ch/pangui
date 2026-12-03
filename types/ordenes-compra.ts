@@ -93,6 +93,10 @@ export interface OrdenCompra {
   enviada_at: string | null;
   enviada_por: string | null;
   enviada_a_email: string | null;
+  /** Por dónde salió. null = enviadas antes de existir la columna (todas por correo). */
+  enviada_via: "email" | "whatsapp" | "otro" | null;
+  /** Por qué se cerró con líneas sin llegar. */
+  cierre_motivo: string | null;
 
   creado_por: string | null;
   actualizado_por: string | null;
@@ -171,6 +175,12 @@ export interface OrdenCompraRecepcion {
   valor: number;
   recibido_por: string | null;
   created_at: string;
+  guia_numero: string | null;
+  factura_numero: string | null;
+  /** Foto o PDF de la guía/factura firmada (R2). */
+  documento_url: string | null;
+  /** Si después de esta entrega seguía faltando algo. */
+  quedaron_pendientes: boolean;
   receptor?: { id: string; nombre: string } | null;
 }
 
