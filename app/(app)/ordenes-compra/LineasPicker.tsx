@@ -8,6 +8,7 @@ import { formatearCLP } from "@/lib/tributario";
 import { totalLinea } from "@/lib/ordenes-compra-api";
 import { inputStyle, focoInput } from "@/components/catalogo/PanelCatalogo";
 import type { OrdenCompraLineaForm } from "@/types/ordenes-compra";
+import { buscarMateriales, tieneCobros, type MaterialCatalogo } from "@/lib/catalogo-api";
 
 interface ParteOpt {
   id: string;
@@ -130,6 +131,22 @@ export default function LineasPicker({
     return () => clearTimeout(t);
   }, [query, wsId]);
 
+  // Electrilam piensa sus pedidos en los códigos del catálogo de cobros (1.500+),
+  // no en las partes de bodega. Las dos listas se muestran juntas; una línea del
+  // catálogo no mueve stock (parte_id null), igual que una línea libre.
+  const conCatalogo = tieneCobros(wsId);
+  const [delCatalogo, setDelCatalogo] = useState<MaterialCatalogo[]>([]);
+  useEffect(() => {
+    const q = query.trim();
+    if (!conCatalogo || !wsId || q.length < 2) { setDelCatalogo([]); return; }
+    let activo = true;
+    const t = setTimeout(async () => {
+      const r = await buscarMateriales(wsId, q, 30).catch(() => [] as MaterialCatalogo[]);
+      if (activo) setDelCatalogo(r);
+    }, 250);
+    return () => { activo = false; clearTimeout(t); };
+  }, [query, wsId, conCatalogo]);
+
   useEffect(() => {
     if (!abierto) return;
     function onDown(e: MouseEvent) {
@@ -199,6 +216,20 @@ export default function LineasPicker({
     setQuery(""); setAbierto(false);
   }
 
+  function agregarDeCatalogoCobros(m: MaterialCatalogo) {
+    onChange([...value, {
+      parte_id: null,
+      descripcion: m.descripcion,
+      codigo: m.codigo,
+      unidad: m.unidad || "un",
+      // Sin precio de referencia: lo pone la cotización del proveedor.
+      precio_unitario: 0,
+      cantidad: 1,
+      descuento: 0,
+    }]);
+    setQuery(""); setAbierto(false);
+  }
+
   function agregarLibre() {
     onChange([...value, {
       parte_id: null, descripcion: "", codigo: null,
@@ -219,7 +250,9 @@ export default function LineasPicker({
               <Miniatura url={l.parte_id ? imagenDe.get(l.parte_id) ?? null : null} />
 
               <span style={{ flex: 1, minWidth: 0 }}>
-                {l.parte_id ? (
+                {/* Parte de bodega o código del catálogo: el nombre es el del
+                    maestro y no se edita. Solo la línea libre se escribe. */}
+                {l.parte_id || l.codigo ? (
                   <>
                     <span style={{ display: "block", fontSize: 14, color: "var(--fg-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {l.descripcion}
@@ -369,6 +402,26 @@ export default function LineasPicker({
                     {query ? "Sin resultados en el inventario" : "No hay materiales en el inventario todavía."}
                   </div>
                 )}
+                {delCatalogo.length > 0 && <Rotulo>Catálogo de materiales</Rotulo>}
+                {delCatalogo.map(m => (
+                  <button
+                    key={m.codigo}
+                    type="button"
+                    onClick={() => agregarDeCatalogoCobros(m)}
+                    style={{
+                      display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left",
+                      padding: "10px 12px", background: "transparent", border: "none", cursor: "pointer", fontFamily: "inherit",
+                    }}
+                    onMouseEnter={e => { e.currentTarget.style.background = "var(--brand-tint)"; }}
+                    onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}
+                  >
+                    <Miniatura url={null} />
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontSize: 14, color: "var(--fg-1)" }}>{m.descripcion}</span>
+                      <span style={{ display: "block", fontSize: 14, color: "var(--fg-3)" }}>{m.codigo} · {m.unidad}</span>
+                    </span>
+                  </button>
+                ))}
               </div>
             )}
             {/* Mismo estilo que el "crear" al pie de CatalogoSelect. */}
