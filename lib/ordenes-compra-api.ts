@@ -112,6 +112,20 @@ export function totalLinea(l: OrdenCompraLineaForm): number {
 }
 
 /**
+ * Rechaza líneas que no se pueden guardar, ANTES de tocar la base.
+ *
+ * Antes setLineasOC las descartaba en silencio: la OC quedaba con el total
+ * calculado sobre todas las líneas y sin las que no tenían descripción (pasó
+ * en prod: OC con $2.760.078 de total y cero líneas).
+ */
+export function validarLineasOC(lineas: OrdenCompraLineaForm[]): void {
+  lineas.forEach((l, i) => {
+    if (!l.descripcion?.trim()) throw new Error(`La línea ${i + 1} no tiene descripción.`);
+    if (!(l.cantidad > 0)) throw new Error(`La línea ${i + 1} ("${l.descripcion.trim()}") no tiene cantidad.`);
+  });
+}
+
+/**
  * Una pagina de ordenes de compra.
  *
  * El conteo de lineas viene de una segunda consulta agrupada y no de un embed:
@@ -234,8 +248,8 @@ export async function setLineasOC(ocId: string, lineas: OrdenCompraLineaForm[]):
     .eq("orden_compra_id", ocId);
   if (delErr) throw delErr;
 
+  validarLineasOC(lineas);
   const filas = lineas
-    .filter(l => l.descripcion?.trim() && l.cantidad > 0)
     .map((l, i) => ({
       orden_compra_id: ocId,
       parte_id: l.parte_id || null,
@@ -256,6 +270,9 @@ export async function setLineasOC(ocId: string, lineas: OrdenCompraLineaForm[]):
 }
 
 export async function createOrdenCompra(form: OrdenCompraForm): Promise<OrdenCompra> {
+  // Antes de insertar la OC: si una línea es inválida no debe quedar una OC
+  // huérfana con total y sin detalle.
+  validarLineasOC(form.lineas ?? []);
   const sb = createClient();
 
   const { data: userRes } = await sb.auth.getUser();
@@ -321,6 +338,9 @@ export async function updateOrdenCompra(
 
   // `lineas` no es una columna: se guarda en su propia tabla.
   const { lineas, ...resto } = patch;
+  // Antes del DELETE de setLineasOC: una línea inválida no puede llevarse las
+  // demás por delante.
+  if (lineas) validarLineasOC(lineas);
   const limpio: Record<string, unknown> = { ...resto };
   for (const k of ["numero_manual", "direccion_despacho", "condiciones_pago", "observaciones", "cotizacion_numero"]) {
     if (typeof limpio[k] === "string") limpio[k] = (limpio[k] as string).trim() || null;

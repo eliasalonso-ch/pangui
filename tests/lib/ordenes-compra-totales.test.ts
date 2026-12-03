@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcularTotales, totalLinea } from "@/lib/ordenes-compra-api";
+import { calcularTotales, totalLinea, validarLineasOC } from "@/lib/ordenes-compra-api";
 import type { OrdenCompraLineaForm } from "@/types/ordenes-compra";
 
 /**
@@ -153,5 +153,23 @@ describe("totalLinea", () => {
 
   it("tolera campos vacios sin devolver NaN", () => {
     expect(totalLinea({ descripcion: "x", cantidad: 0, precio_unitario: 0 })).toBe(0);
+  });
+});
+
+
+/**
+ * Una línea sin descripción antes se descartaba en silencio al guardar y la OC
+ * quedaba con total y sin detalle. Ahora se rechaza antes de tocar la base.
+ */
+describe("validarLineasOC", () => {
+  const ok = { descripcion: "Cable", cantidad: 1, precio_unitario: 100 };
+  it("acepta líneas completas", () => {
+    expect(() => validarLineasOC([ok])).not.toThrow();
+  });
+  it("rechaza una línea sin descripción y dice cuál", () => {
+    expect(() => validarLineasOC([ok, { ...ok, descripcion: "  " }])).toThrow("La línea 2 no tiene descripción.");
+  });
+  it("rechaza cantidad cero", () => {
+    expect(() => validarLineasOC([{ ...ok, cantidad: 0 }])).toThrow(/no tiene cantidad/);
   });
 });

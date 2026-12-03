@@ -232,7 +232,10 @@ export default function LineasPicker({
 
   function agregarLibre() {
     onChange([...value, {
-      parte_id: null, descripcion: "", codigo: null,
+      // Lo que se buscó y no estaba es casi siempre el nombre de lo que se
+      // quiere agregar: antes la línea nacía vacía y, si nadie la llenaba,
+      // desaparecía al guardar.
+      parte_id: null, descripcion: query.trim(), codigo: null,
       unidad: "un", cantidad: 1, precio_unitario: 0, descuento: 0,
     }]);
     setQuery(""); setAbierto(false);
