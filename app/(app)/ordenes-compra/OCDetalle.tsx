@@ -340,7 +340,8 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
             </thead>
             <tbody>
               {lineas.map(l => {
-                const pendiente = l.cantidad - l.cantidad_recibida;
+                const pendiente = Math.max(l.cantidad - l.cantidad_recibida, 0);
+                const deMas = l.cantidad_recibida - l.cantidad;
                 return (
                   <tr key={l.id} style={{ borderTop: "1px solid var(--border)", textAlign: "right", color: "var(--fg-1)" }}>
                     <td style={{ ...celda, textAlign: "left" }}>
@@ -348,7 +349,10 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
                       {l.codigo && <span style={{ display: "block", color: "var(--fg-3)" }}>{l.codigo}</span>}
                     </td>
                     <td style={celda}>{l.cantidad} {l.unidad}</td>
-                    <td style={celda}>{l.cantidad_recibida}</td>
+                    <td style={celda}>
+                      {l.cantidad_recibida}
+                      {deMas > 0 && <span style={{ color: "var(--warning)" }} title="Llegó más de lo pedido"> (+{deMas})</span>}
+                    </td>
                     <td style={{ ...celda, color: pendiente > 0 && oc.estado !== "borrador" ? "var(--warning)" : "var(--fg-3)" }}>{pendiente}</td>
                     <td style={celda}>{formatearCLP(l.precio_unitario)}</td>
                     <td style={celda}>{formatearCLP(l.total)}</td>

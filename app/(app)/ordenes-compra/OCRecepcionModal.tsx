@@ -15,7 +15,9 @@ import type { OrdenCompraLinea } from "@/types/ordenes-compra";
 /**
  * Recepción de una entrega, al estilo del "Fulfill" de MaintainX: una tarjeta
  * por línea pendiente con lo pedido y lo ya recibido arriba, y abajo cuánto
- * llega ahora y lo que vale. Se recibe las veces que haga falta.
+ * llega ahora y lo que vale. Se recibe las veces que haga falta, y se puede
+ * recibir más de lo pedido (el proveedor redondea a la caja): el stock tiene
+ * que decir lo que hay en bodega. Eso se avisa, no se bloquea.
  *
  * El costo unitario se muestra pero no se edita: es el precio acordado en la
  * OC. Si la factura trae otro, eso se reclama, no se corrige acá.
@@ -36,7 +38,11 @@ export default function OCRecepcionModal({ open, titulo, ocId, lineas, onClose, 
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const pendientes = lineas.filter(l => l.cantidad - l.cantidad_recibida > 0);
+  // Primero lo que falta; las líneas ya completas quedan al final por si
+  // llegó de más.
+  const pendientes = [...lineas].sort((a, b) =>
+    Number(a.cantidad_recibida >= a.cantidad) - Number(b.cantidad_recibida >= b.cantidad));
+  const deMas = lineas.filter(l => l.cantidad_recibida + (porRecibir[l.id] || 0) > l.cantidad);
   const items = Object.entries(porRecibir)
     .map(([linea_id, cantidad]) => ({ linea_id, cantidad: Number(cantidad) }))
     .filter(r => r.cantidad > 0);
@@ -88,7 +94,7 @@ export default function OCRecepcionModal({ open, titulo, ocId, lineas, onClose, 
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <h3 style={h3}>Ítems a recibir</h3>
           {pendientes.map(l => {
-            const pendiente = l.cantidad - l.cantidad_recibida;
+            const pendiente = Math.max(l.cantidad - l.cantidad_recibida, 0);
             return (
               <div key={l.id} style={{ border: "1px solid var(--border)", borderRadius: "var(--r-md)", overflow: "hidden" }}>
                 {/* Lo pedido */}
@@ -110,19 +116,21 @@ export default function OCRecepcionModal({ open, titulo, ocId, lineas, onClose, 
                     <span style={{ color: "var(--fg-2)" }}>Recibiendo ahora</span>
                     <span style={{ display: "flex", gap: 6 }}>
                       <input
-                        type="number" min={0} max={pendiente} step="any" placeholder="0"
+                        type="number" min={0} step="any" placeholder="0"
                         value={porRecibir[l.id] || ""}
                         onChange={e => {
-                          const v = Math.min(Math.max(Number(e.target.value) || 0, 0), pendiente);
+                          const v = Math.max(Number(e.target.value) || 0, 0);
                           setPorRecibir(p => ({ ...p, [l.id]: v }));
                         }}
                         style={{ ...campo, width: 100, textAlign: "right" }}
                         aria-label={`Cantidad recibida de ${l.descripcion}`}
                       />
-                      <button type="button" onClick={() => setPorRecibir(p => ({ ...p, [l.id]: pendiente }))}
-                        style={{ ...btn, height: 38 }} title={`Llegaron las ${pendiente} pendientes`}>
-                        Todo
-                      </button>
+                      {pendiente > 0 && (
+                        <button type="button" onClick={() => setPorRecibir(p => ({ ...p, [l.id]: pendiente }))}
+                          style={{ ...btn, height: 38 }} title={`Llegaron las ${pendiente} pendientes`}>
+                          Todo
+                        </button>
+                      )}
                     </span>
                   </label>
                   <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end", minWidth: 120 }}>
@@ -144,6 +152,20 @@ export default function OCRecepcionModal({ open, titulo, ocId, lineas, onClose, 
               <span style={{ color: "var(--warning)" }}>Llegó incompleto. No firmes conforme: anota en la guía lo que faltó.</span>
               <span style={{ display: "block", color: "var(--fg-3)" }}>
                 Si la factura cobra lo que no llegó, hay 8 días para reclamarla en el SII.
+              </span>
+            </span>
+          </div>
+        )}
+
+        {deMas.length > 0 && (
+          <div style={{ display: "flex", gap: 10, padding: "14px 16px", border: "1px solid var(--border)", borderRadius: "var(--r-md)" }}>
+            <AlertTriangle size={16} style={{ color: "var(--warning)", flexShrink: 0, marginTop: 2 }} />
+            <span>
+              <span style={{ color: "var(--warning)" }}>
+                Llegó más de lo pedido: {deMas.map(l => `${l.descripcion} (+${l.cantidad_recibida + (porRecibir[l.id] || 0) - l.cantidad})`).join(", ")}.
+              </span>
+              <span style={{ display: "block", color: "var(--fg-3)" }}>
+                Se suma al inventario. Si te lo quedas, revisa que la factura lo cobre al precio de la OC; si no, devuélvelo anotándolo en la guía.
               </span>
             </span>
           </div>

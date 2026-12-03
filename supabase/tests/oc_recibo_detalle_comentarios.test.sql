@@ -1,7 +1,7 @@
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT extensions.plan(9);
+SELECT extensions.plan(10);
 -- Las aserciones corren como `authenticated` (para que mande la RLS) y pgTAP
 -- anota en tablas temporales que creó postgres.
 DO $g$ DECLARE n text := pg_my_temp_schema()::regnamespace::text; BEGIN
@@ -37,7 +37,7 @@ SELECT set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-0000000
 SELECT public.recibir_orden_compra('70000000-0000-0000-0000-0000000000d1',
   '[{"linea_id":"80000000-0000-0000-0000-0000000000d1","cantidad":2}]'::jsonb);
 SELECT public.recibir_orden_compra('70000000-0000-0000-0000-0000000000d1',
-  '[{"linea_id":"80000000-0000-0000-0000-0000000000d1","cantidad":3},{"linea_id":"80000000-0000-0000-0000-0000000000d2","cantidad":1}]'::jsonb);
+  '[{"linea_id":"80000000-0000-0000-0000-0000000000d1","cantidad":4},{"linea_id":"80000000-0000-0000-0000-0000000000d2","cantidad":1}]'::jsonb);
 
 SELECT extensions.is(
   (SELECT detalle FROM public.ordenes_compra_recepciones WHERE orden_compra_id = '70000000-0000-0000-0000-0000000000d1' AND numero = 1),
@@ -51,6 +51,9 @@ SELECT extensions.is(
   113788::numeric, 'valor del recibo = 2 × 56.894');
 SELECT extensions.is((SELECT estado FROM public.ordenes_compra WHERE id = '70000000-0000-0000-0000-0000000000d1'),
   'completada', 'el segundo recibo completa');
+-- Se pidieron 5 y llegaron 2 + 4: se acepta y queda registrado el de más.
+SELECT extensions.is((SELECT cantidad_recibida FROM public.ordenes_compra_lineas WHERE id = '80000000-0000-0000-0000-0000000000d1'),
+  6::numeric, 'se puede recibir más de lo pedido');
 
 -- ── 2. Comentarios ─────────────────────────────────────────────────────────
 INSERT INTO public.ordenes_compra_comentarios (id, orden_compra_id, contenido)
