@@ -1,0 +1,59 @@
+import type { OrdenCompra, OrdenCompraRecepcion, OrdenCompraComentario } from "@/types/ordenes-compra";
+
+export type ItemHistorialOC =
+  | { tipo: "evento"; id: string; fecha: string; autor: string | null; texto: string; detalle?: string }
+  | { tipo: "comentario"; id: string; fecha: string; comentario: OrdenCompraComentario };
+
+/**
+ * Historial de una OC: los hitos que ya están en la fila (creada, aprobada,
+ * enviada, cierre) y en sus recepciones, mezclados con los comentarios.
+ *
+ * Se deriva en vez de guardarse en una tabla de eventos: cada hito ya tiene su
+ * fecha y su autor en la OC, y una segunda copia sería otra cosa que mantener
+ * en sincronía. Rechazo, cancelación y cierre no tienen fecha propia: usan
+ * `updated_at`, que en una OC terminada ya no se mueve.
+ *
+ * Más antiguo primero, como una conversación: el cuadro de comentario va abajo.
+ */
+export function historialOC(
+  oc: OrdenCompra,
+  recepciones: OrdenCompraRecepcion[],
+  comentarios: OrdenCompraComentario[],
+): ItemHistorialOC[] {
+  const items: ItemHistorialOC[] = [
+    { tipo: "evento", id: "creada", fecha: oc.created_at, autor: oc.creador?.nombre ?? null, texto: "Creó la orden de compra" },
+  ];
+
+  if (oc.aprobada_at) {
+    items.push({ tipo: "evento", id: "aprobada", fecha: oc.aprobada_at, autor: oc.aprobador?.nombre ?? null, texto: "Aprobó la orden" });
+  }
+  if (oc.enviada_at) {
+    const via = oc.enviada_via === "whatsapp" ? "por WhatsApp"
+      : oc.enviada_a_email ? `por correo a ${oc.enviada_a_email}`
+      : oc.enviada_via === "otro" ? "al proveedor" : "por correo";
+    items.push({ tipo: "evento", id: "enviada", fecha: oc.enviada_at, autor: oc.enviador?.nombre ?? null, texto: `La envió ${via}` });
+  }
+
+  for (const r of recepciones) {
+    const docs = [r.guia_numero && `Guía ${r.guia_numero}`, r.factura_numero && `Factura ${r.factura_numero}`].filter(Boolean);
+    items.push({
+      tipo: "evento", id: `recepcion-${r.id}`, fecha: r.created_at, autor: r.receptor?.nombre ?? null,
+      texto: `Recibió la entrega #${r.numero}: ${r.unidades} ${r.unidades === 1 ? "unidad" : "unidades"}`,
+      detalle: [...docs, r.quedaron_pendientes ? "quedó material pendiente" : "llegó todo", r.nota].filter(Boolean).join(" · "),
+    });
+  }
+
+  if (oc.estado === "rechazada") {
+    items.push({ tipo: "evento", id: "rechazada", fecha: oc.updated_at, autor: null, texto: "Rechazada", detalle: oc.rechazada_motivo ?? undefined });
+  } else if (oc.estado === "cancelada") {
+    items.push({ tipo: "evento", id: "cancelada", fecha: oc.updated_at, autor: null, texto: "Cancelada" });
+  } else if (oc.estado === "completada" && oc.cierre_motivo) {
+    items.push({ tipo: "evento", id: "cerrada", fecha: oc.updated_at, autor: null, texto: "Cerrada con pendientes", detalle: oc.cierre_motivo });
+  }
+
+  for (const c of comentarios) items.push({ tipo: "comentario", id: c.id, fecha: c.created_at, comentario: c });
+
+  // sort es estable: con la misma fecha queda el orden de arriba (hito antes
+  // que comentario).
+  return items.sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha));
+}

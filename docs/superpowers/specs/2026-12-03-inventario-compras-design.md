@@ -244,3 +244,11 @@ Alcance:
 
 Pruebas: pgTAP de `recibir_orden_compra` con guía/factura; vitest del texto para
 WhatsApp; QA real con 2–3 OC de Electrilam.
+
+## Anexo (2026-12-03): detalle de OC estilo MaintainX + comentarios
+
+- **Cabecera:** copiar enlace, una acción principal según estado (Aprobar / Marcar enviada por WhatsApp / Recibir), Editar solo en borrador/por aprobar, menú ⋮ (Compartir PDF, Descargar PDF, Enviar por correo, Cerrar con pendientes, Rechazar).
+- **Cuerpo, un solo scroll:** grilla de datos (estado, entrega, proveedor con iniciales, atención, emisión, pago, cotización, enviada), tabla "Detalle de costos" (pedido / recibido / pendiente / costo unit. / total), totales, entregas recibidas, direcciones (Facturar a = datos tributarios del workspace; Despacho), comentarios e historial, botón "Recibir" fijo abajo.
+- **Recepción en modal** (`OCRecepcionModal`): tarjeta por línea pendiente con "Todo"; el costo unitario NO se edita (es el precio acordado; una diferencia se reclama, no se corrige).
+- **Comentarios:** tabla `ordenes_compra_comentarios` (texto y/o una foto, autor, fecha; sin UPDATE; borra solo el autor; RLS = miembros del workspace). Migración `20261204130000_oc_comentarios.sql`, aplicar ANTES del deploy.
+- **Historial derivado** (`lib/oc-historial.ts`), no guardado: creada, aprobada, enviada (vía), cada recepción (guía/factura, si quedó pendiente), rechazada/cancelada/cerrada con pendientes (con `updated_at`).

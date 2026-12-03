@@ -107,6 +107,19 @@ export interface OrdenCompra {
   contacto?: OCContacto | null;
   creador?: { id: string; nombre: string } | null;
   actualizador?: { id: string; nombre: string } | null;
+  aprobador?: { id: string; nombre: string } | null;
+  enviador?: { id: string; nombre: string } | null;
+}
+
+/** Comentario de una OC: texto y/o una foto. */
+export interface OrdenCompraComentario {
+  id: string;
+  orden_compra_id: string;
+  usuario_id: string | null;
+  contenido: string;
+  foto_url: string | null;
+  created_at: string;
+  autor?: { id: string; nombre: string } | null;
 }
 
 export interface OCContacto { id: string; nombre: string; cargo: string | null; email: string | null; telefono: string | null }

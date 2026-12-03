@@ -9,6 +9,7 @@ import type {
   OrdenCompraLineaForm,
   OrdenCompraListItem,
   OrdenCompraRecepcion,
+  OrdenCompraComentario,
 } from "@/types/ordenes-compra";
 
 const OC_SELECT = `
@@ -23,7 +24,9 @@ const OC_SELECT = `
   proveedor:proveedores!proveedor_id(id, nombre, rut, email, contacto, telefono),
   contacto:proveedor_contactos!contacto_id(id, nombre, cargo, email, telefono),
   creador:usuarios!creado_por(id, nombre),
-  actualizador:usuarios!actualizado_por(id, nombre)
+  actualizador:usuarios!actualizado_por(id, nombre),
+  aprobador:usuarios!aprobada_por(id, nombre),
+  enviador:usuarios!enviada_por(id, nombre)
 `;
 
 /** Filas por pagina en la lista. */
@@ -638,4 +641,41 @@ export async function enviarAlProveedor(ocId: string): Promise<string> {
   const info = await res.json().catch(() => null);
   if (!res.ok) throw new Error(info?.error ?? "No se pudo enviar la orden.");
   return info?.to ?? "";
+}
+
+// ── Comentarios ──────────────────────────────────────────────────────────────
+
+export async function listComentariosOC(ocId: string): Promise<OrdenCompraComentario[]> {
+  const sb = createClient();
+  const { data, error } = await sb
+    .from("ordenes_compra_comentarios")
+    .select("id, orden_compra_id, usuario_id, contenido, foto_url, created_at, autor:usuarios!usuario_id(id, nombre)")
+    .eq("orden_compra_id", ocId)
+    .order("created_at");
+  if (error) throw error;
+  return (data ?? []) as unknown as OrdenCompraComentario[];
+}
+
+/** `usuario_id` lo pone la base (default auth.uid()); la RLS exige que sea uno mismo. */
+export async function addComentarioOC(ocId: string, contenido: string, fotoUrl?: string | null): Promise<void> {
+  const sb = createClient();
+  const { error } = await sb
+    .from("ordenes_compra_comentarios")
+    .insert({ orden_compra_id: ocId, contenido: contenido.trim(), foto_url: fotoUrl ?? null });
+  if (error) throw error;
+}
+
+export async function deleteComentarioOC(id: string): Promise<void> {
+  const sb = createClient();
+  const { error } = await sb.from("ordenes_compra_comentarios").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/** "Facturar a" del detalle: los datos tributarios del workspace que compra. */
+export async function getEmisorOC(wsId: string): Promise<{ razon_social: string | null; nombre: string; rut: string | null; direccion: string | null } | null> {
+  const sb = createClient();
+  const { data, error } = await sb
+    .from("workspaces").select("nombre, razon_social, rut, direccion").eq("id", wsId).maybeSingle();
+  if (error) throw error;
+  return data;
 }
