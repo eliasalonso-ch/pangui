@@ -1,6 +1,7 @@
 # Inventario y compras (Electrilam primero)
 
-Fecha: 2026-12-03 · Estado: diseño aprobado en conversación, falta revisión del spec
+Fecha: 2026-12-03 · Estado: diseño aprobado en conversación; **ver "Revisión 2"
+al final: cambia alcance y orden de fases**
 Repos: `pangui` (web, DB) y `pangui-native-sdk57` (mobile)
 
 ## Problema
@@ -166,3 +167,80 @@ por vehículo, valorización contable, lotes/series, conteos programados.
 - Mobile 1.6.x en la calle sigue teniendo "agregar de bodega": hay que cambiarlo
   por OTA antes de activar salidas en Electrilam, o contará doble.
 - Migraciones: el ledger está desalineado → aplicar una por una, nunca `db push`.
+
+---
+
+## Revisión 2 (2026-12-03, misma conversación) — manda sobre lo anterior
+
+### Dos niveles de material
+
+- **Críticos** (`partes.critico`; ITM, cable EVA, paneles 60x120…): control
+  completo — entradas, salidas con persona, rendición, conteos, alerta de mínimo,
+  kardex. "¿Dónde están los 3 paneles?" → "Jorge, OT #1520, hace 4 días".
+- **El resto** queda como hoy: sin salidas obligatorias ni rendición; stock
+  aproximado y opcional. El mobile "agregar de bodega" sigue igual para ellos; un
+  crítico en mobile solo dice "pídelo a bodega" (un solo camino de descuento).
+- El kardex (`movimientos_stock`) registra solo críticos.
+
+### OT opcional en la salida
+
+Las emergencias se trabajan sin OT y la OT se crea después. La salida exige
+persona; la OT se vincula cuando exista (al crear una OT de un técnico con salidas
+sin OT, se sugieren). La salida guarda fecha real y fecha de registro (se puede
+registrar al día siguiente). Arriba de "Material afuera": críticos sin OT y OT
+cerradas con material afuera. Nada se bloquea.
+
+### Recepción y la Ley 19.983 (por confirmar con el contador)
+
+Firmar la factura/guía = acuse de recibo de mercaderías; hay 8 días corridos para
+reclamar la factura en el SII antes de que quede aceptada (y cedible a factoring).
+Si la recepción queda incompleta, Pangui avisa "no firmes conforme, anota lo
+faltante en la guía" y deja un recordatorio de reclamo a 8 días si la factura
+cobra de más. N° de cotización: sigue opcional (amarra la OC a la oferta del
+proveedor; no lo exige ninguna ley).
+
+### Nuevo orden de fases
+
+Electrilam empieza a emitir OC ya, así que:
+
+1. **OC en uso real** (ver abajo).
+2. Críticos + salidas + rendición + material afuera (incluye kardex de críticos).
+3. Entradas sin OC de críticos + QR + conteos/alertas.
+4. Solicitud + comparativo Grez y Ulloa / Electrocom → OC por proveedor.
+5. Cruce OC / guía / factura con `/facturas` de la app de Electrilam.
+
+### Fase 1 — OC en uso real
+
+Estado encontrado (2026-12-03):
+
+- **Bloqueo:** `enviada` solo se alcanza con `enviarAlProveedor` (correo vía
+  Resend) y solo una OC `enviada`/`recibida_parcial` se recibe. Proveedores por
+  WhatsApp → la OC queda en `aprobada` para siempre.
+- Flujo `borrador → Enviar a aprobación → Aprobar → Enviar`: tres clics para que
+  Patricio se apruebe a sí mismo.
+- Líneas: solo `partes` (59) o texto libre; no el catálogo de 1.582 códigos.
+- Datos: workspace sin razón social/RUT/giro/dirección (el PDF sale sin emisor);
+  Grez y Ulloa y Electrocom no existen; 6 proveedores sin RUT ni contactos, "RS"
+  duplicado.
+
+Alcance:
+
+1. **Marcar como enviada** sin correo ("enviada por WhatsApp", queda en el
+   historial quién y cuándo) + **Copiar para WhatsApp** (texto de la OC: N°,
+   líneas, cantidades, precios, total, condiciones). El PDF ya existe para
+   adjuntar.
+2. **Aprobar directo desde borrador** para admin (sin pasar por
+   `pendiente_aprobacion`). Se mantiene el bloqueo de `precios_confirmados`.
+3. **Líneas desde el catálogo** (`catalogo_materiales`, búsqueda con
+   `buscarEnCatalogo`) además de `partes` y texto libre; la línea guarda código,
+   descripción y unidad del catálogo.
+4. **Recepción con documento:** `guia_numero`, `factura_numero` y foto de la
+   factura/guía firmada en `ordenes_compra_recepciones`; aviso de recepción
+   incompleta + recordatorio a 8 días.
+5. **Pendientes:** vista de líneas no recibidas por proveedor, con días desde el
+   envío; "cerrar pendiente" (no va a llegar).
+6. **Datos (sin código, con el usuario):** completar emisor del workspace, crear
+   Grez y Ulloa y Electrocom con RUT y contacto, limpiar "RS" duplicado.
+
+Pruebas: pgTAP de `recibir_orden_compra` con guía/factura; vitest del texto para
+WhatsApp; QA real con 2–3 OC de Electrilam.
