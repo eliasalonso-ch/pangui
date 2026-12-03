@@ -20,6 +20,8 @@ export type EstadoOrdenCompra =
   | "aprobada"
   | "enviada"
   | "recibida_parcial"
+  /** Llegó todo, pero sigue abierta: se completa con el botón, nunca sola. */
+  | "recibida"
   | "completada"
   | "rechazada"
   | "cancelada";
@@ -97,6 +99,9 @@ export interface OrdenCompra {
   enviada_via: "email" | "whatsapp" | "otro" | null;
   /** Por qué se cerró con líneas sin llegar. */
   cierre_motivo: string | null;
+  /** Quién apretó Completar, y cuándo. */
+  completada_at: string | null;
+  completada_por: string | null;
 
   creado_por: string | null;
   actualizado_por: string | null;
@@ -109,6 +114,7 @@ export interface OrdenCompra {
   actualizador?: { id: string; nombre: string } | null;
   aprobador?: { id: string; nombre: string } | null;
   enviador?: { id: string; nombre: string } | null;
+  completador?: { id: string; nombre: string } | null;
 }
 
 /** Comentario de una OC: texto y/o una foto. */
@@ -270,6 +276,7 @@ export const ESTADO_OC_LABELS: Record<EstadoOrdenCompra, string> = {
   aprobada: "Aprobada",
   enviada: "Enviada",
   recibida_parcial: "Recibida parcial",
+  recibida: "Recibida",
   completada: "Completada",
   rechazada: "Rechazada",
   cancelada: "Cancelada",
@@ -282,6 +289,7 @@ export const ESTADO_OC_COLOR: Record<EstadoOrdenCompra, string> = {
   aprobada: "var(--brand)",
   enviada: "var(--brand)",
   recibida_parcial: "var(--warning)",
+  recibida: "var(--brand)",
   completada: "var(--success)",
   rechazada: "var(--danger)",
   cancelada: "var(--fg-3)",

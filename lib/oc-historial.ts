@@ -44,13 +44,14 @@ export function historialOC(
       recepcionId: r.id,
     });
     // El cambio de estado que dejó esta entrega. Solo la primera sale de
-    // "Enviada"; después solo cambia la que completa.
+    // "Enviada"; después solo cambia la que trae lo último que faltaba. Llegar
+    // todo deja "Recibida": completar es otro paso, con su propio botón.
     const desde = r.numero === 1 ? "Enviada" : r.quedaron_pendientes ? null : "Recibida parcial";
     if (desde) {
       items.push({
         tipo: "evento", id: `estado-${r.id}`, fecha: r.created_at, autor: r.receptor?.nombre ?? null, autorId: r.recibido_por,
         tono: r.quedaron_pendientes ? "parcial" : "completa",
-        texto: `Cambió el estado de ${desde} a ${r.quedaron_pendientes ? "Recibida parcial" : "Completada"}`,
+        texto: `Cambió el estado de ${desde} a ${r.quedaron_pendientes ? "Recibida parcial" : "Recibida"}`,
       });
     }
   }
@@ -59,8 +60,13 @@ export function historialOC(
     items.push({ tipo: "evento", id: "rechazada", fecha: oc.updated_at, autor: null, texto: "Rechazada", detalle: oc.rechazada_motivo ?? undefined });
   } else if (oc.estado === "cancelada") {
     items.push({ tipo: "evento", id: "cancelada", fecha: oc.updated_at, autor: null, texto: "Cancelada" });
-  } else if (oc.estado === "completada" && oc.cierre_motivo) {
-    items.push({ tipo: "evento", id: "cerrada", fecha: oc.updated_at, autor: null, texto: "Cerrada con pendientes", detalle: oc.cierre_motivo, tono: "completa" });
+  } else if (oc.estado === "completada") {
+    items.push({
+      tipo: "evento", id: "completada", fecha: oc.completada_at ?? oc.updated_at,
+      autor: oc.completador?.nombre ?? null, autorId: oc.completada_por,
+      texto: oc.cierre_motivo ? "Completó la orden con material pendiente" : "Completó la orden",
+      detalle: oc.cierre_motivo ?? undefined, tono: "completa",
+    });
   }
 
   for (const c of comentarios) items.push({ tipo: "comentario", id: c.id, fecha: c.created_at, comentario: c });

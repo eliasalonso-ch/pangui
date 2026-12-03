@@ -52,7 +52,7 @@ SELECT extensions.ok(
        WHERE orden_compra_id = '70000000-0000-0000-0000-0000000000c1' AND numero = 2),
   'la entrega que completa no deja pendientes');
 SELECT extensions.is((SELECT estado FROM public.ordenes_compra WHERE id = '70000000-0000-0000-0000-0000000000c1'),
-  'completada', 'estado completada');
+  'recibida', 'llegar todo deja recibida (se completa con el botón)');
 
 -- ── 3. enviada_via solo acepta los canales conocidos ───────────────────────
 SELECT extensions.throws_ok(

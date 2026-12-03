@@ -9,7 +9,7 @@ import {
 import { formatearCLP } from "@/lib/tributario";
 import {
   listLineas, listRecepciones, aprobarOC, rechazarOC, descargarPDF, enviarAlProveedor,
-  confirmarPrecios, marcarEnviada, cerrarConPendientes, generarPDF, compartirPDF, getEmisorOC,
+  confirmarPrecios, marcarEnviada, completarOC, generarPDF, compartirPDF, getEmisorOC,
 } from "@/lib/ordenes-compra-api";
 import { plazoReclamo } from "@/lib/oc-recepcion";
 import {
@@ -80,7 +80,8 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
   }
 
   const editable = oc.estado === "borrador" || oc.estado === "pendiente_aprobacion";
-  const recibible = oc.estado === "enviada" || oc.estado === "recibida_parcial";
+  // 'recibida' (llegó todo) sigue recibiendo, por si llega algo de más.
+  const recibible = oc.estado === "enviada" || oc.estado === "recibida_parcial" || oc.estado === "recibida";
 
   /**
    * El PDF se genera al abrir una OC que ya se puede mandar, no al hacer clic:
@@ -117,6 +118,10 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
       // WhatsApp es el camino principal de Electrilam; el correo va al menú.
       <button onClick={marcarWhatsApp} disabled={ocupado} style={btnPrimario}>
         <MessageCircle size={14} /> Marcar enviada por WhatsApp
+      </button>
+    ) : oc.estado === "recibida" ? (
+      <button onClick={() => completar()} disabled={ocupado} style={btnPrimario}>
+        <Check size={14} /> Completar
       </button>
     ) : recibible ? (
       <button onClick={() => setRecibiendo(true)} style={btnPrimario}>
@@ -164,11 +169,18 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
     },
   });
 
-  /** Cierra la OC aunque falte material: el faltante queda a la vista en la tabla. */
-  const completar = () => {
+  /**
+   * Completar nunca pasa solo. Con todo recibido basta confirmar; si falta
+   * material, va con motivo (el faltante queda a la vista en la tabla).
+   */
+  function completar() {
+    if (oc.estado === "recibida") {
+      if (confirm("¿Completar esta orden de compra? Ya no se podrá recibir más.")) accion(() => completarOC(oc.id));
+      return;
+    }
     const motivo = prompt("¿Por qué se completa con material sin llegar? (ej. el proveedor no tenía stock)");
-    if (motivo != null) accion(() => cerrarConPendientes(oc.id, motivo));
-  };
+    if (motivo != null) accion(() => completarOC(oc.id, motivo));
+  }
 
   async function copiarEnlace() {
     await navigator.clipboard.writeText(window.location.href);
@@ -457,16 +469,29 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
           background: "var(--surface-canvas)", borderTop: "1px solid var(--border)",
         }}>
           <div style={{ display: "flex", gap: 8 }}>
-            {/* Se recibe las veces que haga falta hasta completar; "Completar"
-                es para cuando lo que falta ya no va a llegar. */}
-            {oc.estado === "recibida_parcial" && (
-              <button onClick={completar} disabled={ocupado} style={{ ...btn, height: 40 }}>
-                <Ban size={16} /> Completar
-              </button>
+            {/* Se recibe las veces que haga falta. La OC no se completa sola:
+                con todo recibido, Completar pasa a ser la acción principal. */}
+            {oc.estado === "recibida" ? (
+              <>
+                <button onClick={() => setRecibiendo(true)} style={{ ...btn, height: 40 }}>
+                  <PackageCheck size={16} /> Recibir más
+                </button>
+                <button onClick={completar} disabled={ocupado} style={{ ...btnPrimario, flex: 1, justifyContent: "center", height: 40 }}>
+                  <Check size={16} /> Completar
+                </button>
+              </>
+            ) : (
+              <>
+                {oc.estado === "recibida_parcial" && (
+                  <button onClick={completar} disabled={ocupado} style={{ ...btn, height: 40 }}>
+                    <Ban size={16} /> Completar
+                  </button>
+                )}
+                <button onClick={() => setRecibiendo(true)} style={{ ...btnPrimario, flex: 1, justifyContent: "center", height: 40 }}>
+                  <PackageCheck size={16} /> Recibir
+                </button>
+              </>
             )}
-            <button onClick={() => setRecibiendo(true)} style={{ ...btnPrimario, flex: 1, justifyContent: "center", height: 40 }}>
-              <PackageCheck size={16} /> Recibir
-            </button>
           </div>
         </div>
       ) : <div style={{ height: 48 }} />}

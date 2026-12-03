@@ -50,7 +50,7 @@ SELECT extensions.is(
   (SELECT valor FROM public.ordenes_compra_recepciones WHERE orden_compra_id = '70000000-0000-0000-0000-0000000000d1' AND numero = 1),
   113788::numeric, 'valor del recibo = 2 × 56.894');
 SELECT extensions.is((SELECT estado FROM public.ordenes_compra WHERE id = '70000000-0000-0000-0000-0000000000d1'),
-  'completada', 'el segundo recibo completa');
+  'recibida', 'llegar todo deja la OC recibida, no completada');
 -- Se pidieron 5 y llegaron 2 + 4: se acepta y queda registrado el de más.
 SELECT extensions.is((SELECT cantidad_recibida FROM public.ordenes_compra_lineas WHERE id = '80000000-0000-0000-0000-0000000000d1'),
   6::numeric, 'se puede recibir más de lo pedido');

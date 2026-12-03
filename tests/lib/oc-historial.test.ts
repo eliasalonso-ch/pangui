@@ -40,22 +40,27 @@ describe("historialOC", () => {
     expect(historialOC(oc, [], []).find(i => i.id === "enviada")).toMatchObject({ texto: "La envió por correo a a@b.cl" });
   });
 
-  it("cierre con pendientes usa updated_at y el motivo", () => {
-    const oc = { ...base, estado: "completada", cierre_motivo: "sin stock", updated_at: "2026-12-05T10:00:00Z" } as OrdenCompra;
-    const h = historialOC(oc, [], []);
-    expect(h.at(-1)).toMatchObject({ id: "cerrada", detalle: "sin stock", fecha: "2026-12-05T10:00:00Z" });
+  it("completar con pendientes: quién, cuándo y el motivo", () => {
+    const oc = {
+      ...base, estado: "completada", cierre_motivo: "sin stock",
+      completada_at: "2026-12-05T10:00:00Z", completada_por: "u3", completador: { id: "u3", nombre: "Emilio" },
+    } as unknown as OrdenCompra;
+    expect(historialOC(oc, [], []).at(-1)).toMatchObject({
+      id: "completada", texto: "Completó la orden con material pendiente", detalle: "sin stock",
+      fecha: "2026-12-05T10:00:00Z", autor: "Emilio", autorId: "u3",
+    });
   });
 
-  it("completada por la última recepción no agrega 'cerrada'", () => {
-    const oc = { ...base, estado: "completada" } as OrdenCompra;
+  it("llegar todo deja 'Recibida': no se completa sola", () => {
+    const oc = { ...base, estado: "recibida" } as OrdenCompra;
     const h = historialOC(oc, [recepcion({ quedaron_pendientes: false })], []);
     expect(h.map(i => i.id)).toEqual(["creada", "recepcion-r1", "estado-r1"]);
     expect(h[1]).toMatchObject({ detalle: "llegó todo" });
-    expect(h[2]).toMatchObject({ texto: "Cambió el estado de Enviada a Completada" });
+    expect(h[2]).toMatchObject({ texto: "Cambió el estado de Enviada a Recibida" });
   });
 
-  it("entregas intermedias no repiten el cambio de estado; la que completa sí", () => {
-    const oc = { ...base, estado: "completada" } as OrdenCompra;
+  it("entregas intermedias no repiten el cambio de estado; la que trae lo último sí", () => {
+    const oc = { ...base, estado: "recibida" } as OrdenCompra;
     const h = historialOC(oc, [
       recepcion({ id: "r3", numero: 3, created_at: "2026-12-05T10:00:00Z", quedaron_pendientes: false }),
       recepcion({ id: "r2", numero: 2, created_at: "2026-12-04T10:00:00Z" }),
@@ -63,7 +68,12 @@ describe("historialOC", () => {
     ], []);
     expect(h.filter(i => i.id.startsWith("estado-")).map(i => i.tipo === "evento" && i.texto)).toEqual([
       "Cambió el estado de Enviada a Recibida parcial",
-      "Cambió el estado de Recibida parcial a Completada",
+      "Cambió el estado de Recibida parcial a Recibida",
     ]);
+  });
+
+  it("completar sin pendientes: 'Completó la orden' sin motivo", () => {
+    const oc = { ...base, estado: "completada", completada_at: "2026-12-06T10:00:00Z", completada_por: "u1", completador: { id: "u1", nombre: "Patricio" } } as unknown as OrdenCompra;
+    expect(historialOC(oc, [], []).at(-1)).toMatchObject({ texto: "Completó la orden", detalle: undefined, autor: "Patricio" });
   });
 });

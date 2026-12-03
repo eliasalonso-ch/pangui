@@ -19,14 +19,15 @@ const OC_SELECT = `
   neto, descuento, otros_costos, iva, total, costos,
   observaciones, adjuntos, cotizacion_numero, cotizacion_fecha, precios_confirmados,
   aprobada_at, aprobada_por, rechazada_motivo,
-  enviada_at, enviada_por, enviada_a_email, enviada_via, cierre_motivo,
+  enviada_at, enviada_por, enviada_a_email, enviada_via, cierre_motivo, completada_at, completada_por,
   creado_por, actualizado_por, created_at, updated_at,
   proveedor:proveedores!proveedor_id(id, nombre, rut, email, contacto, telefono),
   contacto:proveedor_contactos!contacto_id(id, nombre, cargo, email, telefono),
   creador:usuarios!creado_por(id, nombre),
   actualizador:usuarios!actualizado_por(id, nombre),
   aprobador:usuarios!aprobada_por(id, nombre),
-  enviador:usuarios!enviada_por(id, nombre)
+  enviador:usuarios!enviada_por(id, nombre),
+  completador:usuarios!completada_por(id, nombre)
 `;
 
 /** Filas por pagina en la lista. */
@@ -457,18 +458,25 @@ export async function marcarEnviada(id: string, via: "whatsapp" | "otro"): Promi
 }
 
 /**
- * Cierra una OC a la que le falta mercadería que ya no va a llegar.
+ * Completa la OC. Nunca pasa sola: recibir todo la deja 'recibida', y cerrarla
+ * es una decisión (revisar la factura, esperar algo más, devolver).
  *
- * Queda 'completada' con el motivo a la vista: las líneas conservan lo pedido y
- * lo recibido, así que el faltante sigue leyéndose en el detalle.
+ * Desde 'recibida_parcial' falta material que ya no va a llegar: va con motivo
+ * a la vista, y las líneas conservan lo pedido y lo recibido.
  */
-export async function cerrarConPendientes(id: string, motivo: string): Promise<void> {
+export async function completarOC(id: string, motivo?: string | null): Promise<void> {
   const sb = createClient();
+  const { data: userRes } = await sb.auth.getUser();
   const { error } = await sb
     .from("ordenes_compra")
-    .update({ estado: "completada", cierre_motivo: motivo.trim() || "Cerrada con pendientes" })
+    .update({
+      estado: "completada",
+      completada_at: new Date().toISOString(),
+      completada_por: userRes?.user?.id ?? null,
+      cierre_motivo: motivo == null ? null : motivo.trim() || "Cerrada con pendientes",
+    })
     .eq("id", id)
-    .eq("estado", "recibida_parcial");
+    .in("estado", motivo == null ? ["recibida"] : ["recibida", "recibida_parcial"]);
   if (error) throw error;
 }
 
