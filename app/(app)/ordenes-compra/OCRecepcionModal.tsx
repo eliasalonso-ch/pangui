@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, FileText, Loader2, PackageCheck } from "lucide-react";
+import { AlertTriangle, FileText, Loader2, PackageCheck, X } from "lucide-react";
 import Modal from "@/components/Modal";
 import { formatearCLP } from "@/lib/tributario";
 import { registrarRecepcion } from "@/lib/ordenes-compra-api";
@@ -14,7 +14,8 @@ import type { OrdenCompraLinea } from "@/types/ordenes-compra";
 
 /**
  * Recepción de una entrega, al estilo del "Fulfill" de MaintainX: una tarjeta
- * por línea pendiente con lo pedido, lo ya recibido y cuánto llega ahora.
+ * por línea pendiente con lo pedido y lo ya recibido arriba, y abajo cuánto
+ * llega ahora y lo que vale. Se recibe las veces que haga falta.
  *
  * El costo unitario se muestra pero no se edita: es el precio acordado en la
  * OC. Si la factura trae otro, eso se reclama, no se corrige acá.
@@ -40,7 +41,8 @@ export default function OCRecepcionModal({ open, titulo, ocId, lineas, onClose, 
     .map(([linea_id, cantidad]) => ({ linea_id, cantidad: Number(cantidad) }))
     .filter(r => r.cantidad > 0);
   const incompleta = items.length > 0 && quedanPendientes(lineas, porRecibir);
-  const totalRecibido = pendientes.reduce((s, l) => s + (porRecibir[l.id] || 0) * l.precio_unitario, 0);
+  const costo = (l: OrdenCompraLinea) => Math.round((porRecibir[l.id] || 0) * l.precio_unitario);
+  const totalRecibido = pendientes.reduce((s, l) => s + costo(l), 0);
 
   function cerrar() {
     setPorRecibir({}); setNota(""); setGuia(""); setFactura(""); setDocumento(null); setError(null);
@@ -66,7 +68,7 @@ export default function OCRecepcionModal({ open, titulo, ocId, lineas, onClose, 
 
   return (
     <Modal
-      open={open} title={`Recepción · ${titulo}`} onClose={cerrar} busy={ocupado} width={640}
+      open={open} title={`Recepción · ${titulo}`} onClose={cerrar} busy={ocupado} width={760}
       footer={
         <>
           <span style={{ flex: 1, fontSize: 14, color: "var(--fg-3)" }}>
@@ -81,75 +83,142 @@ export default function OCRecepcionModal({ open, titulo, ocId, lineas, onClose, 
         </>
       }
     >
-      {pendientes.map(l => {
-        const pendiente = l.cantidad - l.cantidad_recibida;
-        return (
-          <div key={l.id} style={{ border: "1px solid var(--border)", borderRadius: "var(--r-md)", padding: "12px 14px" }}>
-            <div style={{ color: "var(--fg-1)" }}>{l.descripcion}</div>
-            <div style={{ color: "var(--fg-3)" }}>
-              {l.codigo ? `${l.codigo} · ` : ""}{l.cantidad} {l.unidad} pedidas · {l.cantidad_recibida} recibidas · {formatearCLP(l.precio_unitario)} c/u
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-              <span style={{ color: "var(--fg-2)", flex: 1 }}>Recibiendo ahora</span>
-              <input
-                type="number" min={0} max={pendiente} step="any" placeholder="0"
-                value={porRecibir[l.id] ?? ""}
-                onChange={e => {
-                  const v = Math.min(Math.max(Number(e.target.value) || 0, 0), pendiente);
-                  setPorRecibir(p => ({ ...p, [l.id]: v }));
-                }}
-                style={{ ...campo, width: 90, minWidth: 0, textAlign: "right" }}
-                aria-label={`Cantidad recibida de ${l.descripcion}`}
-              />
-              <button type="button" onClick={() => setPorRecibir(p => ({ ...p, [l.id]: pendiente }))} style={btn}>
-                Todo ({pendiente})
+      <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+
+        <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <h3 style={h3}>Ítems a recibir</h3>
+          {pendientes.map(l => {
+            const pendiente = l.cantidad - l.cantidad_recibida;
+            return (
+              <div key={l.id} style={{ border: "1px solid var(--border)", borderRadius: "var(--r-md)", overflow: "hidden" }}>
+                {/* Lo pedido */}
+                <div style={{ display: "flex", gap: 16, padding: "14px 16px", alignItems: "flex-start" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ color: "var(--fg-1)" }}>{l.descripcion}</div>
+                    {l.codigo && <div style={{ color: "var(--fg-3)" }}>({l.codigo})</div>}
+                    <div style={{ color: "var(--fg-2)", marginTop: 2 }}>
+                      {l.cantidad} {l.unidad} pedidas <span style={{ color: "var(--border-strong, var(--border))", margin: "0 6px" }}>|</span>
+                      {l.cantidad_recibida} recibidas
+                    </div>
+                  </div>
+                  <Monto label="Costo unitario" valor={l.precio_unitario} />
+                  <Monto label="Costo pedido" valor={l.total} />
+                </div>
+                {/* Lo que llega ahora */}
+                <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "flex-end", gap: 16, padding: "12px 16px", borderTop: "1px solid var(--border)", background: "var(--surface-canvas)" }}>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <span style={{ color: "var(--fg-2)" }}>Recibiendo ahora</span>
+                    <span style={{ display: "flex", gap: 6 }}>
+                      <input
+                        type="number" min={0} max={pendiente} step="any" placeholder="0"
+                        value={porRecibir[l.id] || ""}
+                        onChange={e => {
+                          const v = Math.min(Math.max(Number(e.target.value) || 0, 0), pendiente);
+                          setPorRecibir(p => ({ ...p, [l.id]: v }));
+                        }}
+                        style={{ ...campo, width: 100, textAlign: "right" }}
+                        aria-label={`Cantidad recibida de ${l.descripcion}`}
+                      />
+                      <button type="button" onClick={() => setPorRecibir(p => ({ ...p, [l.id]: pendiente }))}
+                        style={{ ...btn, height: 38 }} title={`Llegaron las ${pendiente} pendientes`}>
+                        Todo
+                      </button>
+                    </span>
+                  </label>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end", minWidth: 120 }}>
+                    <span style={{ color: "var(--fg-2)" }}>Costo</span>
+                    <span style={{ height: 38, display: "flex", alignItems: "center", color: "var(--fg-1)" }}>{formatearCLP(costo(l))}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+
+        {incompleta && (
+          // Firmar la factura es el acuse de recibo (Ley 19.983). Si se firma
+          // "conforme" con material faltante, después cuesta reclamar.
+          <div style={{ display: "flex", gap: 10, padding: "14px 16px", border: "1px solid var(--border)", borderRadius: "var(--r-md)" }}>
+            <AlertTriangle size={16} style={{ color: "var(--warning)", flexShrink: 0, marginTop: 2 }} />
+            <span>
+              <span style={{ color: "var(--warning)" }}>Llegó incompleto. No firmes conforme: anota en la guía lo que faltó.</span>
+              <span style={{ display: "block", color: "var(--fg-3)" }}>
+                Si la factura cobra lo que no llegó, hay 8 días para reclamarla en el SII.
+              </span>
+            </span>
+          </div>
+        )}
+
+        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 16, background: "var(--surface-hover)", borderRadius: "var(--r-md)", padding: "14px 16px" }}>
+          <span style={{ color: "var(--fg-2)" }}>Total recibido (neto)</span>
+          <span style={{ color: "var(--fg-1)", fontWeight: 500 }}>{formatearCLP(totalRecibido)}</span>
+        </div>
+
+        <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <h3 style={h3}>Documento de la entrega</h3>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <Campo label="N° guía de despacho">
+              <input value={guia} onChange={e => setGuia(e.target.value)} style={campo} />
+            </Campo>
+            <Campo label="N° factura">
+              <input value={factura} onChange={e => setFactura(e.target.value)} style={campo} />
+            </Campo>
+          </div>
+          {documento ? (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", border: "1px solid var(--border)", borderRadius: "var(--r-md)" }}>
+              <FileText size={16} style={{ color: "var(--brand)", flexShrink: 0 }} />
+              <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{documento.name}</span>
+              <button type="button" onClick={() => setDocumento(null)} aria-label="Quitar documento"
+                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--fg-3)", display: "flex", padding: 0 }}>
+                <X size={16} />
               </button>
             </div>
-          </div>
-        );
-      })}
+          ) : (
+            <label style={{
+              display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "16px 12px",
+              border: "1px dashed var(--border)", borderRadius: "var(--r-md)", cursor: "pointer", color: "var(--brand)",
+            }}>
+              <FileText size={16} /> Adjuntar foto o PDF de la guía/factura firmada
+              <input type="file" accept="image/*,application/pdf" hidden
+                onChange={e => { setDocumento(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+            </label>
+          )}
+        </section>
 
-      {incompleta && (
-        // Firmar la factura es el acuse de recibo (Ley 19.983). Si se firma
-        // "conforme" con material faltante, después cuesta reclamar.
-        <div style={{ display: "flex", gap: 10, padding: "12px 14px", border: "1px solid var(--border)", borderRadius: "var(--r-md)" }}>
-          <AlertTriangle size={16} style={{ color: "var(--warning)", flexShrink: 0, marginTop: 1 }} />
-          <span>
-            Llegó incompleto. No firmes conforme: anota en la guía lo que faltó.
-            <span style={{ display: "block", color: "var(--fg-3)" }}>
-              Si la factura cobra lo que no llegó, hay 8 días para reclamarla en el SII.
-            </span>
-          </span>
-        </div>
-      )}
+        <Campo label="Notas adicionales">
+          <textarea value={nota} onChange={e => setNota(e.target.value)} rows={3}
+            placeholder="Ej: faltó un rollo, llega el jueves"
+            style={{ ...campo, height: "auto", padding: "9px 11px", resize: "vertical", lineHeight: 1.5 }} />
+        </Campo>
 
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <input value={guia} onChange={e => setGuia(e.target.value)} placeholder="N° guía"
-          style={campo} aria-label="Número de guía de despacho" />
-        <input value={factura} onChange={e => setFactura(e.target.value)} placeholder="N° factura"
-          style={campo} aria-label="Número de factura" />
-        <label style={{ ...btn, cursor: "pointer" }}>
-          <FileText size={14} /> {documento ? documento.name : "Foto de la guía/factura"}
-          <input type="file" accept="image/*,application/pdf" hidden
-            onChange={e => setDocumento(e.target.files?.[0] ?? null)} />
-        </label>
+        {error && <div style={{ color: "var(--danger)" }}>{error}</div>}
       </div>
-
-      <input value={nota} onChange={e => setNota(e.target.value)}
-        placeholder="Nota de la entrega (opcional)" style={campo} aria-label="Nota de la entrega" />
-
-      <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 4 }}>
-        <span style={{ color: "var(--fg-3)" }}>Valor recibido (neto)</span>
-        <span style={{ color: "var(--fg-1)" }}>{formatearCLP(Math.round(totalRecibido))}</span>
-      </div>
-
-      {error && <div style={{ color: "var(--danger)" }}>{error}</div>}
     </Modal>
   );
 }
 
+function Monto({ label, valor }: { label: string; valor: number }) {
+  return (
+    <div style={{ textAlign: "right", flexShrink: 0 }}>
+      <div style={{ color: "var(--fg-3)" }}>{label}</div>
+      <div style={{ color: "var(--fg-1)" }}>{formatearCLP(valor)}</div>
+    </div>
+  );
+}
+
+function Campo({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <span style={{ color: "var(--fg-2)" }}>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+const h3: React.CSSProperties = { margin: 0, fontSize: 16, fontWeight: 500, color: "var(--fg-1)" };
+
 const campo: React.CSSProperties = {
-  height: 34, padding: "0 10px", fontSize: 14, minWidth: 140,
-  border: "1px solid var(--border)", borderRadius: "var(--r-sm)",
+  height: 38, padding: "0 11px", fontSize: 14, width: "100%", boxSizing: "border-box",
+  border: "1px solid var(--border)", borderRadius: "var(--r-md)",
   background: "var(--surface-1)", color: "var(--fg-1)", outline: "none", fontFamily: "inherit",
 };

@@ -1,7 +1,7 @@
 import type { OrdenCompra, OrdenCompraRecepcion, OrdenCompraComentario } from "@/types/ordenes-compra";
 
 export type ItemHistorialOC =
-  | { tipo: "evento"; id: string; fecha: string; autor: string | null; texto: string; detalle?: string; recepcionId?: string }
+  | { tipo: "evento"; id: string; fecha: string; autor: string | null; autorId?: string | null; texto: string; detalle?: string; recepcionId?: string; tono?: "parcial" | "completa" }
   | { tipo: "comentario"; id: string; fecha: string; comentario: OrdenCompraComentario };
 
 /**
@@ -21,24 +21,24 @@ export function historialOC(
   comentarios: OrdenCompraComentario[],
 ): ItemHistorialOC[] {
   const items: ItemHistorialOC[] = [
-    { tipo: "evento", id: "creada", fecha: oc.created_at, autor: oc.creador?.nombre ?? null, texto: "Creó la orden de compra" },
+    { tipo: "evento", id: "creada", fecha: oc.created_at, autor: oc.creador?.nombre ?? null, autorId: oc.creado_por, texto: "Creó la orden de compra" },
   ];
 
   if (oc.aprobada_at) {
-    items.push({ tipo: "evento", id: "aprobada", fecha: oc.aprobada_at, autor: oc.aprobador?.nombre ?? null, texto: "Aprobó la orden" });
+    items.push({ tipo: "evento", id: "aprobada", fecha: oc.aprobada_at, autor: oc.aprobador?.nombre ?? null, autorId: oc.aprobada_por, texto: "Aprobó la orden" });
   }
   if (oc.enviada_at) {
     const via = oc.enviada_via === "whatsapp" ? "por WhatsApp"
       : oc.enviada_a_email ? `por correo a ${oc.enviada_a_email}`
       : oc.enviada_via === "otro" ? "al proveedor" : "por correo";
-    items.push({ tipo: "evento", id: "enviada", fecha: oc.enviada_at, autor: oc.enviador?.nombre ?? null, texto: `La envió ${via}` });
+    items.push({ tipo: "evento", id: "enviada", fecha: oc.enviada_at, autor: oc.enviador?.nombre ?? null, autorId: oc.enviada_por, texto: `La envió ${via}` });
   }
 
   // Más antigua primero, para saber de qué estado venía cada una.
   for (const r of [...recepciones].sort((a, b) => a.numero - b.numero)) {
     const docs = [r.guia_numero && `Guía ${r.guia_numero}`, r.factura_numero && `Factura ${r.factura_numero}`].filter(Boolean);
     items.push({
-      tipo: "evento", id: `recepcion-${r.id}`, fecha: r.created_at, autor: r.receptor?.nombre ?? null,
+      tipo: "evento", id: `recepcion-${r.id}`, fecha: r.created_at, autor: r.receptor?.nombre ?? null, autorId: r.recibido_por,
       texto: `Recibió la entrega #${r.numero}: ${r.unidades} ${r.unidades === 1 ? "unidad" : "unidades"}`,
       detalle: [...docs, r.quedaron_pendientes ? "quedó material pendiente" : "llegó todo", r.nota].filter(Boolean).join(" · "),
       recepcionId: r.id,
@@ -48,7 +48,8 @@ export function historialOC(
     const desde = r.numero === 1 ? "Enviada" : r.quedaron_pendientes ? null : "Recibida parcial";
     if (desde) {
       items.push({
-        tipo: "evento", id: `estado-${r.id}`, fecha: r.created_at, autor: r.receptor?.nombre ?? null,
+        tipo: "evento", id: `estado-${r.id}`, fecha: r.created_at, autor: r.receptor?.nombre ?? null, autorId: r.recibido_por,
+        tono: r.quedaron_pendientes ? "parcial" : "completa",
         texto: `Cambió el estado de ${desde} a ${r.quedaron_pendientes ? "Recibida parcial" : "Completada"}`,
       });
     }
@@ -59,7 +60,7 @@ export function historialOC(
   } else if (oc.estado === "cancelada") {
     items.push({ tipo: "evento", id: "cancelada", fecha: oc.updated_at, autor: null, texto: "Cancelada" });
   } else if (oc.estado === "completada" && oc.cierre_motivo) {
-    items.push({ tipo: "evento", id: "cerrada", fecha: oc.updated_at, autor: null, texto: "Cerrada con pendientes", detalle: oc.cierre_motivo });
+    items.push({ tipo: "evento", id: "cerrada", fecha: oc.updated_at, autor: null, texto: "Cerrada con pendientes", detalle: oc.cierre_motivo, tono: "completa" });
   }
 
   for (const c of comentarios) items.push({ tipo: "comentario", id: c.id, fecha: c.created_at, comentario: c });

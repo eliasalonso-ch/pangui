@@ -17,6 +17,7 @@ export default function OCReciboModal({ recibo, titulo, onClose }: {
 
   return (
     <Modal open title={`Recibo #${recibo.numero} · ${titulo}`} onClose={onClose} width={640}>
+      <>
       <div style={{ color: "var(--fg-3)" }}>
         {fecha}{recibo.receptor?.nombre ? ` · ${recibo.receptor.nombre}` : ""}
         {recibo.guia_numero ? ` · Guía ${recibo.guia_numero}` : ""}
@@ -71,6 +72,7 @@ export default function OCReciboModal({ recibo, titulo, onClose }: {
           Ver guía/factura
         </a>
       )}
+      </>
     </Modal>
   );
 }

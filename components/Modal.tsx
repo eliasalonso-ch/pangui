@@ -54,8 +54,13 @@ export default function Modal({ open, title, onClose, children, footer, width = 
             <X size={18} />
           </button>
         </div>
-        <div style={{ padding: "20px 24px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 16, fontSize: 14, color: "var(--fg-1)" }}>
-          {children}
+        {/* El scroll y la columna van en cajas distintas: globals.css pone
+            `min-height: 0` a todo, así que los hijos directos de un flex con
+            scroll se aplastaban unos sobre otros en vez de hacer scroll. */}
+        <div style={{ padding: "20px 24px", overflowY: "auto", flex: 1, fontSize: 14, color: "var(--fg-1)" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            {children}
+          </div>
         </div>
         {footer && (
           <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 24px", borderTop: "1px solid var(--border)" }}>

@@ -1,22 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Paperclip, Send, Trash2, X } from "lucide-react";
+import { CircleDot, Loader2, MessageSquare, Paperclip, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { addComentarioOC, deleteComentarioOC, listComentariosOC } from "@/lib/ordenes-compra-api";
-import { historialOC } from "@/lib/oc-historial";
+import { historialOC, type ItemHistorialOC } from "@/lib/oc-historial";
 import { uploadToR2 } from "@/lib/r2";
-import { btnPrimarioDetalle as btnPrimario, btnIcono } from "@/components/catalogo/PanelCatalogo";
+import { iniciales, avatarStyle } from "@/lib/avatar";
+import { optimizedImageUrl } from "@/lib/image-cdn";
+import { FotoOIniciales } from "@/components/FotoPerfil";
 import type { OrdenCompra, OrdenCompraRecepcion } from "@/types/ordenes-compra";
 
-function fechaHora(iso: string): string {
-  return new Date(iso).toLocaleString("es-CL", {
+function fmtTs(ts: string) {
+  return new Date(ts).toLocaleString("es-CL", {
     day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
   });
 }
 
-/** Comentarios e historial de la OC en una sola línea de tiempo. */
+/* Mismo tinte que las filas de estado en la Actividad de OTDetail. */
+const TINTE: Record<"parcial" | "completa", string> = {
+  parcial: "color-mix(in srgb, #FF8A00 11%, transparent)",
+  completa: "color-mix(in srgb, #22C55E 10%, transparent)",
+};
+
+/**
+ * Comentarios e historial de la OC, con la forma de la Actividad de una OT:
+ * compositor arriba (Enter envía), y debajo una fila por evento o comentario
+ * con avatar, nombre, hora y el texto. Lo más nuevo primero, como allá.
+ */
 export default function OCHistorial({ oc, recepciones, onAbrirRecibo }: {
   oc: OrdenCompra;
   recepciones: OrdenCompraRecepcion[];
@@ -24,9 +36,11 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo }: {
 }) {
   const queryClient = useQueryClient();
   const [texto, setTexto] = useState("");
-  const [foto, setFoto] = useState<File | null>(null);
-  const [ocupado, setOcupado] = useState(false);
+  const [foto, setFoto] = useState<{ file: File; url: string } | null>(null);
+  const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [foco, setFoco] = useState(false);
+  const fotoRef = useRef<HTMLInputElement>(null);
 
   const comentariosQuery = useQuery({
     queryKey: ["oc-comentarios", oc.id],
@@ -38,112 +52,192 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo }: {
     queryFn: async () => (await createClient().auth.getSession()).data.session?.user.id ?? null,
     staleTime: Infinity,
   });
+  const myId = uidQuery.data ?? null;
 
-  const items = historialOC(oc, recepciones, comentariosQuery.data ?? []);
+  const items = historialOC(oc, recepciones, comentariosQuery.data ?? []).reverse();
   const refrescar = () => queryClient.invalidateQueries({ queryKey: ["oc-comentarios", oc.id] });
 
+  function quitarFoto() {
+    if (foto) URL.revokeObjectURL(foto.url);
+    setFoto(null);
+  }
+
   async function enviar() {
-    if (!texto.trim() && !foto) return;
-    setOcupado(true); setError(null);
+    if (enviando || (!texto.trim() && !foto)) return;
+    setEnviando(true); setError(null);
     try {
-      const fotoUrl = foto ? await uploadToR2(foto, "adjuntos") : null;
+      const fotoUrl = foto ? await uploadToR2(foto.file, "adjuntos") : null;
       await addComentarioOC(oc.id, texto, fotoUrl);
-      setTexto(""); setFoto(null);
+      setTexto(""); quitarFoto();
       await refrescar();
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setOcupado(false);
+      setEnviando(false);
     }
   }
 
   async function borrar(id: string) {
-    if (!confirm("¿Borrar este comentario?")) return;
+    if (!confirm("¿Eliminar este comentario?")) return;
     try { await deleteComentarioOC(id); await refrescar(); }
     catch (e) { setError((e as Error).message); }
   }
 
   return (
-    <div id="comentarios" style={{ paddingTop: 20 }}>
+    <div id="comentarios" style={{ padding: "20px 0 8px" }}>
       <p style={{ fontSize: 14, color: "var(--fg-1)", margin: "0 0 12px" }}>Comentarios e historial</p>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {items.map(i => i.tipo === "evento" ? (
-          <div key={i.id} style={{ display: "flex", gap: 10, fontSize: 14 }}>
-            <span style={{ width: 8, height: 8, borderRadius: 4, background: "var(--fg-4)", marginTop: 7, flexShrink: 0 }} />
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ color: "var(--fg-1)" }}>{i.autor ? `${i.autor} · ` : ""}{i.texto}</span>
-              {i.recepcionId && (
-                <button onClick={() => onAbrirRecibo(i.recepcionId!)}
-                  style={{ background: "none", border: "none", padding: 0, marginLeft: 6, cursor: "pointer", color: "var(--brand-fg)", fontSize: 14, fontFamily: "inherit" }}>
-                  Abrir
-                </button>
-              )}
-              {i.detalle && <span style={{ display: "block", color: "var(--fg-3)" }}>{i.detalle}</span>}
+      {/* Compositor */}
+      <div style={{ marginBottom: 18 }}>
+        {foto && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--surface-hover)", borderRadius: 8, padding: "6px 10px", marginBottom: 8 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- blob local */}
+            <img src={foto.url} alt="Imagen adjunta" style={{ width: 34, height: 34, objectFit: "cover", borderRadius: 6, border: "1px solid var(--border)", opacity: enviando ? 0.4 : 1 }} />
+            <span title={foto.file.name} style={{ flex: 1, minWidth: 0, fontSize: 14, color: "var(--fg-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {foto.file.name}
             </span>
-            <span style={{ color: "var(--fg-3)", flexShrink: 0 }}>{fechaHora(i.fecha)}</span>
-          </div>
-        ) : (
-          <div key={i.id} style={{
-            fontSize: 14, background: "var(--surface-1)", border: "1px solid var(--border)",
-            borderRadius: "var(--r-md)", padding: "10px 12px",
-          }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ flex: 1, color: "var(--fg-1)" }}>{i.comentario.autor?.nombre ?? "Alguien"}</span>
-              <span style={{ color: "var(--fg-3)" }}>{fechaHora(i.fecha)}</span>
-              {uidQuery.data && i.comentario.usuario_id === uidQuery.data && (
-                <button onClick={() => borrar(i.id)} aria-label="Borrar comentario"
-                  style={{ background: "none", border: "none", cursor: "pointer", color: "var(--fg-3)", padding: 0, display: "flex" }}>
-                  <Trash2 size={14} />
-                </button>
-              )}
-            </div>
-            {i.comentario.contenido && (
-              <div style={{ color: "var(--fg-2)", whiteSpace: "pre-wrap", marginTop: 4 }}>{i.comentario.contenido}</div>
+            {!enviando && (
+              <button type="button" onClick={quitarFoto} title="Quitar imagen" style={iconoPlano("var(--fg-4)")}>
+                <Trash2 size={15} />
+              </button>
             )}
-            {i.comentario.foto_url && (
-              <a href={i.comentario.foto_url} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={i.comentario.foto_url} alt="Foto del comentario"
-                  style={{ display: "block", maxWidth: 240, maxHeight: 180, borderRadius: "var(--r-sm)", marginTop: 8, objectFit: "cover" }} />
-              </a>
-            )}
+            {/* Una foto sin texto no sale con Enter: lleva su propio envío. */}
+            <button type="button" onClick={enviar} disabled={enviando}
+              style={{ flexShrink: 0, fontSize: 14, color: "#fff", background: "var(--brand)", border: "none", borderRadius: 6, padding: "4px 12px", cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
+              {enviando && <Loader2 size={12} className="animate-spin" />} Enviar
+            </button>
           </div>
-        ))}
-        {comentariosQuery.isLoading && <Loader2 size={16} className="animate-spin" style={{ color: "var(--fg-4)" }} />}
+        )}
+        <div style={{ border: `1px solid ${foco ? "var(--brand)" : "var(--border)"}`, borderRadius: "var(--r-md)", background: "var(--surface-0)" }}>
+          <textarea
+            rows={2} disabled={enviando}
+            placeholder={foto ? "Añadir descripción (opcional)…" : "Escribe un comentario…"}
+            value={texto}
+            onChange={e => setTexto(e.target.value)}
+            onFocus={() => setFoco(true)} onBlur={() => setFoco(false)}
+            onKeyDown={e => {
+              // Enter envía; Ctrl/Shift+Enter hace salto de línea. Igual que en OTs.
+              if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.shiftKey) return;
+              e.preventDefault();
+              enviar();
+            }}
+            aria-label="Comentario"
+            style={{
+              display: "block", width: "100%", boxSizing: "border-box", minHeight: 60, maxHeight: 160, resize: "none",
+              fontSize: 14, border: "none", outline: "none", fontFamily: "inherit", padding: "9px 11px",
+              background: "transparent", color: "var(--fg-1)", lineHeight: 1.5,
+            }}
+          />
+        </div>
+        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 6 }}>
+          {enviando && !foto && <Loader2 size={16} className="animate-spin" style={{ color: "var(--fg-4)" }} />}
+          <input ref={fotoRef} type="file" accept="image/*" hidden
+            onChange={e => {
+              const f = e.target.files?.[0];
+              if (f) { quitarFoto(); setFoto({ file: f, url: URL.createObjectURL(f) }); }
+              // Sin esto, elegir el mismo archivo dos veces no dispara onChange.
+              e.target.value = "";
+            }} />
+          <button type="button" onClick={() => fotoRef.current?.click()} disabled={enviando} title="Adjuntar imagen" style={iconoPlano("var(--brand)")}>
+            <Paperclip size={19} />
+          </button>
+        </div>
+        {error && <div style={{ fontSize: 14, color: "var(--danger)", marginTop: 6 }}>{error}</div>}
       </div>
 
-      <div style={{ display: "flex", gap: 8, alignItems: "flex-end", marginTop: 16 }}>
-        <textarea
-          value={texto} onChange={e => setTexto(e.target.value)}
-          placeholder="Escribe un comentario…" rows={2}
-          onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) enviar(); }}
-          style={{
-            flex: 1, padding: "8px 10px", fontSize: 14, resize: "vertical", fontFamily: "inherit",
-            border: "1px solid var(--border)", borderRadius: "var(--r-md)",
-            background: "var(--surface-1)", color: "var(--fg-1)", outline: "none",
-          }}
-          aria-label="Comentario"
-        />
-        <label style={{ ...btnIcono, cursor: "pointer" }} title="Adjuntar foto">
-          <Paperclip size={16} />
-          <input type="file" accept="image/*" hidden onChange={e => setFoto(e.target.files?.[0] ?? null)} />
-        </label>
-        <button onClick={enviar} disabled={ocupado || (!texto.trim() && !foto)}
-          style={{ ...btnPrimario, opacity: !texto.trim() && !foto ? 0.5 : 1 }}>
-          {ocupado ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar
-        </button>
+      {comentariosQuery.isLoading ? (
+        <div style={{ display: "flex", justifyContent: "center", padding: "24px 0" }}>
+          <Loader2 size={18} className="animate-spin" style={{ color: "var(--fg-4)" }} />
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          {items.map(i => <Fila key={i.id} item={i} myId={myId} onBorrar={borrar} onAbrirRecibo={onAbrirRecibo} />)}
+          {items.length === 0 && (
+            <div style={{ display: "flex", justifyContent: "center", padding: "32px 0", color: "var(--fg-4)" }}>
+              <MessageSquare size={30} style={{ opacity: 0.25 }} />
+            </div>
+          )}
+        </div>
+      )}
+      <style>{`.oc-act-row .oc-act-actions { opacity: 0; transition: opacity .12s; } .oc-act-row:hover .oc-act-actions, .oc-act-row:focus-within .oc-act-actions { opacity: 1; }`}</style>
+    </div>
+  );
+}
+
+function Fila({ item, myId, onBorrar, onAbrirRecibo }: {
+  item: ItemHistorialOC;
+  myId: string | null;
+  onBorrar: (id: string) => void;
+  onAbrirRecibo: (id: string) => void;
+}) {
+  const esComentario = item.tipo === "comentario";
+  const nombre = esComentario ? item.comentario.autor?.nombre ?? null : item.autor;
+  const autorId = esComentario ? item.comentario.usuario_id : item.autorId ?? null;
+  const esMio = esComentario && autorId != null && autorId === myId;
+  const tono = !esComentario ? item.tono : undefined;
+
+  return (
+    <div className={esMio ? "oc-act-row" : undefined} style={{
+      display: "flex", gap: 10, padding: "9px 0", position: "relative",
+      ...(tono ? { background: TINTE[tono], borderRadius: 10, padding: "9px 10px", margin: "2px -10px" } : null),
+    }}>
+      {nombre ? (
+        <div title={nombre} style={avatarStyle(32)}>
+          <FotoOIniciales id={autorId}>{iniciales(nombre)}</FotoOIniciales>
+        </div>
+      ) : (
+        <div style={{ width: 32, height: 32, borderRadius: "50%", flexShrink: 0, background: "var(--surface-2)", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <CircleDot size={14} style={{ color: "var(--fg-4)" }} />
+        </div>
+      )}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 14, color: "var(--fg-1)" }}>{nombre ?? "Sistema"}</span>
+          <span style={{ fontSize: 14, color: "var(--fg-4)" }}>{fmtTs(item.fecha)}</span>
+          {esMio && <span style={{ fontSize: 14, color: "var(--fg-4)" }}>· tú</span>}
+        </div>
+        {esComentario ? (
+          <>
+            {item.comentario.contenido && (
+              <div style={cuerpo}>{item.comentario.contenido}</div>
+            )}
+            {item.comentario.foto_url && (
+              <a href={item.comentario.foto_url} target="_blank" rel="noreferrer" style={{ display: "inline-block", marginTop: 8, lineHeight: 0 }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={optimizedImageUrl(item.comentario.foto_url, 360)} alt="Imagen del comentario" loading="lazy"
+                  onError={e => { if (e.currentTarget.src !== item.comentario.foto_url) e.currentTarget.src = item.comentario.foto_url!; }}
+                  style={{ maxWidth: 280, maxHeight: 220, borderRadius: 10, border: "1px solid var(--border)", objectFit: "cover", display: "block" }} />
+              </a>
+            )}
+          </>
+        ) : (
+          <div style={cuerpo}>
+            {item.texto}
+            {item.recepcionId && (
+              <button type="button" onClick={() => onAbrirRecibo(item.recepcionId!)}
+                style={{ background: "none", border: "none", padding: 0, marginLeft: 6, cursor: "pointer", color: "var(--brand)", fontSize: 14, fontFamily: "inherit" }}>
+                Abrir
+              </button>
+            )}
+            {item.detalle && <div style={{ color: "var(--fg-3)" }}>{item.detalle}</div>}
+          </div>
+        )}
       </div>
-      {foto && (
-        <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: "var(--fg-3)", marginTop: 6 }}>
-          {foto.name}
-          <button onClick={() => setFoto(null)} aria-label="Quitar foto"
-            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--fg-3)", display: "flex", padding: 0 }}>
-            <X size={14} />
+      {esMio && (
+        <div className="oc-act-actions" style={{ position: "absolute", top: 4, right: 0, display: "flex", padding: 2, borderRadius: 8, background: "var(--surface-0)", border: "1px solid var(--border)" }}>
+          <button type="button" title="Eliminar comentario" onClick={() => onBorrar(item.id)} style={{ ...iconoPlano("var(--danger)"), padding: 4 }}>
+            <Trash2 size={17} />
           </button>
         </div>
       )}
-      {error && <div style={{ fontSize: 14, color: "var(--danger)", marginTop: 6 }}>{error}</div>}
     </div>
   );
+}
+
+const cuerpo: React.CSSProperties = {
+  marginTop: 2, fontSize: 14, lineHeight: 1.6, color: "var(--fg-1)", whiteSpace: "pre-wrap", wordBreak: "break-word",
+};
+
+function iconoPlano(color: string): React.CSSProperties {
+  return { background: "none", border: "none", padding: 0, cursor: "pointer", display: "flex", alignItems: "center", color, flexShrink: 0 };
 }
