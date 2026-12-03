@@ -17,9 +17,10 @@ function fechaHora(iso: string): string {
 }
 
 /** Comentarios e historial de la OC en una sola línea de tiempo. */
-export default function OCHistorial({ oc, recepciones }: {
+export default function OCHistorial({ oc, recepciones, onAbrirRecibo }: {
   oc: OrdenCompra;
   recepciones: OrdenCompraRecepcion[];
+  onAbrirRecibo: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [texto, setTexto] = useState("");
@@ -72,6 +73,12 @@ export default function OCHistorial({ oc, recepciones }: {
             <span style={{ width: 8, height: 8, borderRadius: 4, background: "var(--fg-4)", marginTop: 7, flexShrink: 0 }} />
             <span style={{ flex: 1, minWidth: 0 }}>
               <span style={{ color: "var(--fg-1)" }}>{i.autor ? `${i.autor} · ` : ""}{i.texto}</span>
+              {i.recepcionId && (
+                <button onClick={() => onAbrirRecibo(i.recepcionId!)}
+                  style={{ background: "none", border: "none", padding: 0, marginLeft: 6, cursor: "pointer", color: "var(--brand-fg)", fontSize: 14, fontFamily: "inherit" }}>
+                  Abrir
+                </button>
+              )}
               {i.detalle && <span style={{ display: "block", color: "var(--fg-3)" }}>{i.detalle}</span>}
             </span>
             <span style={{ color: "var(--fg-3)", flexShrink: 0 }}>{fechaHora(i.fecha)}</span>

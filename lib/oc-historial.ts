@@ -1,7 +1,7 @@
 import type { OrdenCompra, OrdenCompraRecepcion, OrdenCompraComentario } from "@/types/ordenes-compra";
 
 export type ItemHistorialOC =
-  | { tipo: "evento"; id: string; fecha: string; autor: string | null; texto: string; detalle?: string }
+  | { tipo: "evento"; id: string; fecha: string; autor: string | null; texto: string; detalle?: string; recepcionId?: string }
   | { tipo: "comentario"; id: string; fecha: string; comentario: OrdenCompraComentario };
 
 /**
@@ -34,13 +34,24 @@ export function historialOC(
     items.push({ tipo: "evento", id: "enviada", fecha: oc.enviada_at, autor: oc.enviador?.nombre ?? null, texto: `La envió ${via}` });
   }
 
-  for (const r of recepciones) {
+  // Más antigua primero, para saber de qué estado venía cada una.
+  for (const r of [...recepciones].sort((a, b) => a.numero - b.numero)) {
     const docs = [r.guia_numero && `Guía ${r.guia_numero}`, r.factura_numero && `Factura ${r.factura_numero}`].filter(Boolean);
     items.push({
       tipo: "evento", id: `recepcion-${r.id}`, fecha: r.created_at, autor: r.receptor?.nombre ?? null,
       texto: `Recibió la entrega #${r.numero}: ${r.unidades} ${r.unidades === 1 ? "unidad" : "unidades"}`,
       detalle: [...docs, r.quedaron_pendientes ? "quedó material pendiente" : "llegó todo", r.nota].filter(Boolean).join(" · "),
+      recepcionId: r.id,
     });
+    // El cambio de estado que dejó esta entrega. Solo la primera sale de
+    // "Enviada"; después solo cambia la que completa.
+    const desde = r.numero === 1 ? "Enviada" : r.quedaron_pendientes ? null : "Recibida parcial";
+    if (desde) {
+      items.push({
+        tipo: "evento", id: `estado-${r.id}`, fecha: r.created_at, autor: r.receptor?.nombre ?? null,
+        texto: `Cambió el estado de ${desde} a ${r.quedaron_pendientes ? "Recibida parcial" : "Completada"}`,
+      });
+    }
   }
 
   if (oc.estado === "rechazada") {

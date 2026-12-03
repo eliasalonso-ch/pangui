@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Pencil, Check, X, Send, PackageCheck, Loader2, FileDown, AlertTriangle,
-  MessageCircle, Share2, Ban, Link2, MoreVertical,
+  MessageCircle, Share2, Ban, Link2, MoreVertical, ChevronRight,
 } from "lucide-react";
 import { formatearCLP } from "@/lib/tributario";
 import {
@@ -19,6 +19,7 @@ import { ESTADO_OC_LABELS, ESTADO_OC_COLOR } from "@/types/ordenes-compra";
 import type { OrdenCompra } from "@/types/ordenes-compra";
 import OCRecepcionModal from "./OCRecepcionModal";
 import OCHistorial from "./OCHistorial";
+import OCReciboModal from "./OCReciboModal";
 
 /** Fechas 'date' de Postgres: se parten a mano para no pasar por el parser de
  *  Date, que interpreta "2026-10-01" como UTC y puede restar un día. */
@@ -52,6 +53,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
   const [recibiendo, setRecibiendo] = useState(false);
   const [menu, setMenu] = useState(false);
   const [copiado, setCopiado] = useState(false);
+  const [reciboId, setReciboId] = useState<string | null>(null);
 
   /**
    * Una OC cerrada (completada, cancelada o rechazada) ya es historia y no
@@ -154,13 +156,6 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
       accion(async () => { await enviarAlProveedor(oc.id); });
     },
   });
-  if (isAdmin && oc.estado === "recibida_parcial") opcionesMenu.push({
-    label: "Cerrar con pendientes", icon: <Ban size={16} />,
-    onClick: () => {
-      const motivo = prompt("¿Por qué se cierra con material sin llegar? (ej. el proveedor no tenía stock)");
-      if (motivo != null) accion(() => cerrarConPendientes(oc.id, motivo));
-    },
-  });
   if (isAdmin && oc.estado === "pendiente_aprobacion") opcionesMenu.push({
     label: "Rechazar", icon: <X size={16} />, peligro: true,
     onClick: () => {
@@ -168,6 +163,12 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
       if (motivo != null) accion(() => rechazarOC(oc.id, motivo));
     },
   });
+
+  /** Cierra la OC aunque falte material: el faltante queda a la vista en la tabla. */
+  const completar = () => {
+    const motivo = prompt("¿Por qué se completa con material sin llegar? (ej. el proveedor no tenía stock)");
+    if (motivo != null) accion(() => cerrarConPendientes(oc.id, motivo));
+  };
 
   async function copiarEnlace() {
     await navigator.clipboard.writeText(window.location.href);
@@ -383,7 +384,12 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
           <Titulo>Entregas recibidas</Titulo>
           <div style={{ border: "1px solid var(--border)", borderRadius: "var(--r-md)", overflow: "hidden", marginBottom: 20, background: "var(--surface-1)" }}>
             {recepciones.map((r, i) => (
-              <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderTop: i === 0 ? "none" : "1px solid var(--border)", fontSize: 14 }}>
+              <div key={r.id} role="button" tabIndex={0}
+                onClick={() => setReciboId(r.id)}
+                onKeyDown={e => { if (e.key === "Enter") setReciboId(r.id); }}
+                onMouseEnter={e => { e.currentTarget.style.background = "var(--surface-hover)"; }}
+                onMouseLeave={e => { e.currentTarget.style.background = ""; }}
+                style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderTop: i === 0 ? "none" : "1px solid var(--border)", fontSize: 14, cursor: "pointer" }}>
                 <span style={{
                   width: 32, height: 32, borderRadius: "var(--r-sm)", flexShrink: 0, background: "var(--brand-tint)", color: "var(--brand)",
                   display: "inline-flex", alignItems: "center", justifyContent: "center",
@@ -402,7 +408,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
                     {r.nota ? ` · ${r.nota}` : ""}
                   </span>
                   {r.documento_url && (
-                    <a href={r.documento_url} target="_blank" rel="noreferrer" style={{ display: "block", color: "var(--brand-fg)", textDecoration: "none" }}>
+                    <a href={r.documento_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ display: "block", color: "var(--brand-fg)", textDecoration: "none" }}>
                       Ver documento
                     </a>
                   )}
@@ -413,6 +419,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
                   )}
                 </span>
                 <span style={{ color: "var(--fg-1)", width: 110, textAlign: "right" }}>{formatearCLP(r.valor)}</span>
+                <ChevronRight size={16} style={{ color: "var(--fg-3)", flexShrink: 0 }} />
               </div>
             ))}
           </div>
@@ -436,7 +443,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
         )}
       </div>
 
-      <OCHistorial oc={oc} recepciones={recepciones} />
+      <OCHistorial oc={oc} recepciones={recepciones} onAbrirRecibo={setReciboId} />
 
       {/* Recibir queda a mano al bajar por una OC larga, como el "Fulfill" de
           MaintainX. El panel de la página es el que hace scroll. */}
@@ -445,11 +452,26 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
           position: "sticky", bottom: 0, margin: "24px -28px 0", padding: "12px 28px 16px",
           background: "var(--surface-canvas)", borderTop: "1px solid var(--border)",
         }}>
-          <button onClick={() => setRecibiendo(true)} style={{ ...btnPrimario, width: "100%", justifyContent: "center", height: 40 }}>
-            <PackageCheck size={16} /> Recibir
-          </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            {/* Se recibe las veces que haga falta hasta completar; "Completar"
+                es para cuando lo que falta ya no va a llegar. */}
+            {oc.estado === "recibida_parcial" && (
+              <button onClick={completar} disabled={ocupado} style={{ ...btn, height: 40 }}>
+                <Ban size={16} /> Completar
+              </button>
+            )}
+            <button onClick={() => setRecibiendo(true)} style={{ ...btnPrimario, flex: 1, justifyContent: "center", height: 40 }}>
+              <PackageCheck size={16} /> Recibir
+            </button>
+          </div>
         </div>
       ) : <div style={{ height: 48 }} />}
+
+      <OCReciboModal
+        recibo={recepciones.find(r => r.id === reciboId) ?? null}
+        titulo={`OC ${numero}`}
+        onClose={() => setReciboId(null)}
+      />
 
       <OCRecepcionModal
         open={recibiendo}

@@ -176,6 +176,15 @@ export interface OrdenCompraCosto {
   afecto: boolean;
 }
 
+export interface OrdenCompraReciboItem {
+  linea_id: string;
+  descripcion: string;
+  codigo: string | null;
+  unidad: string;
+  cantidad: number;
+  precio_unitario: number;
+}
+
 /** Una entrega parcial. La OC acumula varias hasta completarse. */
 export interface OrdenCompraRecepcion {
   id: string;
@@ -194,6 +203,8 @@ export interface OrdenCompraRecepcion {
   documento_url: string | null;
   /** Si después de esta entrega seguía faltando algo. */
   quedaron_pendientes: boolean;
+  /** Qué llegó en esta entrega, copiado de cada línea al recibir. */
+  detalle: OrdenCompraReciboItem[];
   receptor?: { id: string; nombre: string } | null;
 }
 

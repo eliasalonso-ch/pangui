@@ -29,9 +29,10 @@ describe("historialOC", () => {
       enviada_at: "2026-12-02T09:00:00Z", enviada_via: "whatsapp",
     } as OrdenCompra;
     const h = historialOC(oc, [recepcion({ guia_numero: "123", factura_numero: "456" })], [comentario("c1", "2026-12-02T12:00:00Z")]);
-    expect(h.map(i => i.id)).toEqual(["creada", "aprobada", "enviada", "c1", "recepcion-r1"]);
+    expect(h.map(i => i.id)).toEqual(["creada", "aprobada", "enviada", "c1", "recepcion-r1", "estado-r1"]);
     expect(h[2]).toMatchObject({ texto: "La envió por WhatsApp" });
-    expect(h[4]).toMatchObject({ detalle: "Guía 123 · Factura 456 · quedó material pendiente", autor: "Emilio" });
+    expect(h[4]).toMatchObject({ detalle: "Guía 123 · Factura 456 · quedó material pendiente", autor: "Emilio", recepcionId: "r1" });
+    expect(h[5]).toMatchObject({ texto: "Cambió el estado de Enviada a Recibida parcial" });
   });
 
   it("correo muestra el destinatario", () => {
@@ -48,7 +49,21 @@ describe("historialOC", () => {
   it("completada por la última recepción no agrega 'cerrada'", () => {
     const oc = { ...base, estado: "completada" } as OrdenCompra;
     const h = historialOC(oc, [recepcion({ quedaron_pendientes: false })], []);
-    expect(h.map(i => i.id)).toEqual(["creada", "recepcion-r1"]);
+    expect(h.map(i => i.id)).toEqual(["creada", "recepcion-r1", "estado-r1"]);
     expect(h[1]).toMatchObject({ detalle: "llegó todo" });
+    expect(h[2]).toMatchObject({ texto: "Cambió el estado de Enviada a Completada" });
+  });
+
+  it("entregas intermedias no repiten el cambio de estado; la que completa sí", () => {
+    const oc = { ...base, estado: "completada" } as OrdenCompra;
+    const h = historialOC(oc, [
+      recepcion({ id: "r3", numero: 3, created_at: "2026-12-05T10:00:00Z", quedaron_pendientes: false }),
+      recepcion({ id: "r2", numero: 2, created_at: "2026-12-04T10:00:00Z" }),
+      recepcion({ id: "r1", numero: 1, created_at: "2026-12-03T10:00:00Z" }),
+    ], []);
+    expect(h.filter(i => i.id.startsWith("estado-")).map(i => i.tipo === "evento" && i.texto)).toEqual([
+      "Cambió el estado de Enviada a Recibida parcial",
+      "Cambió el estado de Recibida parcial a Completada",
+    ]);
   });
 });
