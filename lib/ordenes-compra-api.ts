@@ -515,6 +515,45 @@ export async function listRecepciones(ocId: string): Promise<OrdenCompraRecepcio
  * esta orden, no Pangui.
  */
 export async function descargarPDF(ocId: string): Promise<void> {
+  descargarArchivo(await generarPDF(ocId));
+}
+
+/** Baja un archivo ya generado, con su nombre. */
+export function descargarArchivo(archivo: File): void {
+  const url = URL.createObjectURL(archivo);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = archivo.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Comparte el PDF con el menú del sistema (WhatsApp, correo, etc.).
+ *
+ * Recibe el archivo YA generado: el navegador solo abre el menú si se llama
+ * dentro del gesto del usuario, y Safari en iPhone lo pierde si antes hay que
+ * esperar al servidor. Donde no se puede compartir archivos, o el navegador lo
+ * rechaza, se descarga como antes.
+ */
+export async function compartirPDF(archivo: File): Promise<"compartido" | "descargado" | "cancelado"> {
+  if (typeof navigator.canShare === "function" && navigator.canShare({ files: [archivo] })) {
+    try {
+      await navigator.share({ files: [archivo], title: archivo.name.replace(/\.pdf$/, "") });
+      return "compartido";
+    } catch (e) {
+      // Cerrar el menú sin elegir nada no es un error.
+      if ((e as Error).name === "AbortError") return "cancelado";
+    }
+  }
+  descargarArchivo(archivo);
+  return "descargado";
+}
+
+/** Genera el PDF de la OC en el servidor y lo devuelve como archivo con nombre. */
+export async function generarPDF(ocId: string): Promise<File> {
   const sb = createClient();
 
   const oc = await getOrdenCompra(ocId);
@@ -559,14 +598,9 @@ export async function descargarPDF(ocId: string): Promise<void> {
   }
 
   const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `OC-${oc.numero_manual || oc.numero || ocId.slice(-8)}.pdf`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  return new File([blob], `OC-${oc.numero_manual || oc.numero || ocId.slice(-8)}.pdf`, {
+    type: "application/pdf",
+  });
 }
 
 /**

@@ -326,6 +326,12 @@ git commit -m "feat(oc): recepción con guía/factura/foto, canal de envío y ci
 
 ### Task 2: Texto de la OC para WhatsApp
 
+> **Reemplazada (2026-12-03, decisión del usuario):** en vez del texto se comparte
+> el PDF con el menú del sistema (`compartirPDF` / `generarPDF` en
+> `lib/ordenes-compra-api.ts`, botón "Compartir PDF" en `OCDetalle`). El PDF se
+> pre-genera al abrir la OC porque `navigator.share` exige gesto de usuario y
+> Safari iOS lo pierde tras esperar al servidor. `lib/oc-whatsapp.ts` se borró.
+
 **Files:**
 - Create: `lib/oc-whatsapp.ts`
 - Test: `tests/lib/oc-whatsapp.test.ts`

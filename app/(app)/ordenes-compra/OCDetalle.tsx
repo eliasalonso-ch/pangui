@@ -4,18 +4,16 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Pencil, Check, X, Send, PackageCheck, Loader2, FileDown, Truck,
-  AlertTriangle, CalendarDays, DollarSign, FileText, UserRound, MessageCircle, Copy, Ban,
+  AlertTriangle, CalendarDays, DollarSign, FileText, UserRound, MessageCircle, Share2, Ban,
 } from "lucide-react";
 import { formatearCLP } from "@/lib/tributario";
 import {
   listLineas, listRecepciones, aprobarOC, rechazarOC,
   registrarRecepcion, descargarPDF, enviarAlProveedor, confirmarPrecios,
-  marcarEnviada, cerrarConPendientes,
+  marcarEnviada, cerrarConPendientes, generarPDF, compartirPDF,
 } from "@/lib/ordenes-compra-api";
-import { textoWhatsAppOC } from "@/lib/oc-whatsapp";
 import { quedanPendientes, plazoReclamo } from "@/lib/oc-recepcion";
 import { uploadToR2 } from "@/lib/r2";
-import { createClient } from "@/lib/supabase";
 import AuditFooter from "@/components/catalogo/AuditFooter";
 import {
   btnSecundario as btn, btnPrimarioDetalle as btnPrimario, seccionDetalle,
@@ -48,7 +46,6 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
   const [guia, setGuia] = useState("");
   const [factura, setFactura] = useState("");
   const [documento, setDocumento] = useState<File | null>(null);
-  const [copiado, setCopiado] = useState(false);
 
   /**
    * Lineas de la orden, cacheadas.
@@ -113,29 +110,37 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
     });
   }
 
-  async function copiarWhatsApp() {
-    setError(null);
-    try {
-      // El emisor sale del workspace igual que en el PDF; si no tiene razón
-      // social, el texto va con el nombre en vez de inventar uno.
-      const { data: ws } = await createClient()
-        .from("workspaces").select("razon_social, nombre").eq("id", oc.workspace_id).maybeSingle();
-      await navigator.clipboard.writeText(
-        textoWhatsAppOC(oc, lineas, ws?.razon_social || ws?.nombre || null),
-      );
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 2000);
-    } catch (e) {
-      setError((e as Error).message || "No se pudo copiar.");
-    }
-  }
-
   const editable = oc.estado === "borrador" || oc.estado === "pendiente_aprobacion";
   const recibible = oc.estado === "enviada" || oc.estado === "recibida_parcial";
   const incompleta = recibiendo && quedanPendientes(lineas, porRecibir);
-  const botonCopiar = (
-    <button onClick={copiarWhatsApp} disabled={cargando} style={btn}>
-      <Copy size={14} /> {copiado ? "Copiado" : "Copiar para WhatsApp"}
+
+  /**
+   * El PDF se genera al abrir una OC que ya se puede mandar, no al hacer clic:
+   * compartir tiene que ocurrir dentro del gesto del usuario, y Safari en
+   * iPhone lo pierde si primero hay que esperar al servidor. La llave lleva
+   * `updated_at` para que un cambio en la OC genere un PDF nuevo.
+   */
+  const compartible = oc.estado === "aprobada" || recibible;
+  const pdfQuery = useQuery({
+    queryKey: ["oc-pdf", oc.id, oc.updated_at],
+    queryFn: () => generarPDF(oc.id),
+    enabled: isAdmin && compartible,
+    staleTime: Infinity,
+  });
+  const botonCompartir = (
+    <button
+      onClick={async () => {
+        if (!pdfQuery.data) return;
+        setError(null);
+        try { await compartirPDF(pdfQuery.data); }
+        catch (e) { setError((e as Error).message); }
+      }}
+      disabled={!pdfQuery.data}
+      title={pdfQuery.isError ? "No se pudo generar el PDF" : undefined}
+      style={btn}
+    >
+      {pdfQuery.isLoading ? <Loader2 size={14} className="animate-spin" /> : <Share2 size={14} />}
+      {pdfQuery.isLoading ? "Preparando PDF…" : "Compartir PDF"}
     </button>
   );
   const numero = oc.numero_manual || (oc.numero != null ? `#${oc.numero}` : "—");
@@ -227,7 +232,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
             )}
             {oc.estado === "aprobada" && (
               <>
-              {botonCopiar}
+              {botonCompartir}
               <button
                 onClick={() => {
                   if (!confirm("¿La orden ya se mandó al proveedor por WhatsApp? Quedará como enviada.")) return;
@@ -264,7 +269,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
                   <PackageCheck size={14} /> Registrar recepción
                 </button>
                 {/* Para reenviar la OC al reclamar lo que falta. */}
-                {botonCopiar}
+                {botonCompartir}
               </>
             )}
             {oc.estado === "recibida_parcial" && (
