@@ -426,6 +426,7 @@ function OrdenesCompraPageInner() {
               isAdmin={isAdmin}
               onEdit={abrirEdicion}
               onCambio={refrescarDetalle}
+              onEliminada={() => { close(); void recargar(); }}
             />
           ) : (
             <EmptyDetail />

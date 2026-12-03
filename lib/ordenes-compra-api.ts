@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase";
 import { desglosarNeto } from "@/lib/tributario";
+import { quedanPendientes } from "@/lib/oc-recepcion";
 import { atencionOC } from "@/types/ordenes-compra";
 import type {
   OrdenCompra,
@@ -477,6 +478,29 @@ export async function completarOC(id: string, motivo?: string | null): Promise<v
     })
     .eq("id", id)
     .in("estado", motivo == null ? ["recibida"] : ["recibida", "recibida_parcial"]);
+  if (error) throw error;
+}
+
+/**
+ * Deshace Completar (se cerró por error): vuelve a "Recibida" si llegó todo,
+ * si no a "Recibida parcial", y se puede seguir recibiendo. Borra quién, cuándo
+ * y el motivo del cierre.
+ */
+export async function reabrirOC(
+  id: string,
+  lineas: { id: string; cantidad: number; cantidad_recibida: number }[],
+): Promise<void> {
+  const sb = createClient();
+  const { error } = await sb
+    .from("ordenes_compra")
+    .update({
+      estado: quedanPendientes(lineas, {}) ? "recibida_parcial" : "recibida",
+      completada_at: null,
+      completada_por: null,
+      cierre_motivo: null,
+    })
+    .eq("id", id)
+    .eq("estado", "completada");
   if (error) throw error;
 }
 

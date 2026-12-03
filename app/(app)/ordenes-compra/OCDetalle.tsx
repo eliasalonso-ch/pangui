@@ -4,12 +4,13 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Pencil, Check, X, Send, PackageCheck, Loader2, FileDown, AlertTriangle,
-  MessageCircle, Share2, Ban, Link2, MoreVertical, ChevronRight,
+  MessageCircle, Share2, Ban, Link2, MoreVertical, ChevronRight, RotateCcw, Trash2,
 } from "lucide-react";
 import { formatearCLP } from "@/lib/tributario";
 import {
   listLineas, listRecepciones, aprobarOC, rechazarOC, descargarPDF, enviarAlProveedor,
   confirmarPrecios, marcarEnviada, completarOC, generarPDF, compartirPDF, getEmisorOC,
+  reabrirOC, deleteOrdenCompra,
 } from "@/lib/ordenes-compra-api";
 import { plazoReclamo } from "@/lib/oc-recepcion";
 import {
@@ -41,11 +42,12 @@ function iniciales(nombre: string): string {
  * pedido / recibido / pendiente, direcciones, y comentarios e historial al
  * final. Recibir abre un modal (OCRecepcionModal).
  */
-export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
+export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada }: {
   oc: OrdenCompra;
   isAdmin: boolean;
   onEdit: () => void;
   onCambio: () => void;
+  onEliminada: () => void;
 }) {
   const queryClient = useQueryClient();
   const [ocupado, setOcupado] = useState(false);
@@ -166,6 +168,30 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio }: {
     onClick: () => {
       const motivo = prompt("¿Por qué se rechaza esta orden de compra?");
       if (motivo != null) accion(() => rechazarOC(oc.id, motivo));
+    },
+  });
+
+  if (isAdmin && oc.estado === "completada") opcionesMenu.push({
+    label: "Deshacer completar", icon: <RotateCcw size={16} />,
+    disabled: !lineasQuery.data,
+    onClick: () => {
+      if (confirm("¿Volver a abrir esta orden de compra? Se podrá seguir recibiendo y completar de nuevo.")) {
+        accion(() => reabrirOC(oc.id, lineas));
+      }
+    },
+  });
+  if (isAdmin) opcionesMenu.push({
+    label: "Eliminar", icon: <Trash2 size={16} />, peligro: true,
+    onClick: () => {
+      // El stock que ya entró se queda: el material llegó de verdad.
+      const aviso = recepciones.length > 0
+        ? " Se borran también sus recibos y comentarios; el stock que ya entró no cambia."
+        : " Se borran también sus comentarios.";
+      if (!confirm(`¿Eliminar esta orden de compra? No se puede deshacer.${aviso}`)) return;
+      setOcupado(true); setError(null); setMenu(false);
+      deleteOrdenCompra(oc.id)
+        .then(onEliminada)
+        .catch(e => { setError((e as Error).message); setOcupado(false); });
     },
   });
 
