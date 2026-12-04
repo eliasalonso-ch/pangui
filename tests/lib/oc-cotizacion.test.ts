@@ -3,80 +3,125 @@ import {
   armarComparativo, ganadoresPorDefecto, todoA, resumirComparativo, armarConfirmacion, textoWhatsApp,
 } from "@/lib/oc-cotizacion";
 import { etiquetaNumeroOC } from "@/types/ordenes-compra";
-import type { CotizacionDelGrupo, OrdenCompraLinea } from "@/types/ordenes-compra";
+import type { OrdenCompraLinea, PrecioCotizacion } from "@/types/ordenes-compra";
 
-function linea(id: string, grupo: string, descripcion: string, cantidad: number, precio: number): OrdenCompraLinea {
+function linea(grupo: string, descripcion: string, cantidad: number, precio = 0, exenta = false): OrdenCompraLinea {
   return {
-    id, orden_compra_id: "x", grupo_linea_id: grupo, descripcion, codigo: null, unidad: "un",
+    id: `l-${grupo}`, orden_compra_id: "x", grupo_linea_id: grupo, descripcion, codigo: null, unidad: "un",
     cantidad, precio_unitario: precio, descuento: 0, total: Math.round(cantidad * precio),
-    cantidad_recibida: 0, orden: 1,
+    cantidad_recibida: 0, orden: 1, exenta,
   };
 }
 
-function cot(oc_id: string, nombre: string, lineas: OrdenCompraLinea[]): CotizacionDelGrupo {
-  return { oc_id, proveedor_id: null, proveedor_nombre: nombre, numero_cotizacion: null, descuento: 0, otros_costos: 0, costos: [], lineas };
-}
+const pr = (grupo_linea_id: string, proveedor_id: string, precio_unitario: number): PrecioCotizacion =>
+  ({ grupo_linea_id, proveedor_id, precio_unitario });
 
 // El caso de Patricio: el cordón sale más barato en Grez y Ulloa, el resto en Electrocom.
-const grez = cot("G", "Grez y Ulloa", [
-  linea("g1", "cordon", "Cordón 3x10", 1, 1_000_000),
-  linea("g2", "itm", "ITM 1x10A", 10, 5_000),
-  linea("g3", "tubo", "Tubo conduit", 5, 0), // no tiene
-]);
-const electrocom = cot("E", "Electrocom", [
-  linea("e1", "cordon", "Cordón 3x10", 1, 1_100_000),
-  linea("e2", "itm", "ITM 1x10A", 10, 4_000),
-  linea("e3", "tubo", "Tubo conduit", 5, 2_000),
-]);
+const lineas = [
+  linea("cordon", "Cordón 3x10", 1),
+  linea("itm", "ITM 1x10A", 10),
+  linea("tubo", "Tubo conduit", 5),
+];
+const provs = [{ id: "G", nombre: "Grez y Ulloa" }, { id: "E", nombre: "Electrocom" }];
+const precios = [
+  pr("cordon", "G", 1_000_000), pr("itm", "G", 5_000), // G no tiene el tubo
+  pr("cordon", "E", 1_100_000), pr("itm", "E", 4_000), pr("tubo", "E", 2_000),
+];
 
-describe("comparativo", () => {
-  const c = armarComparativo([grez, electrocom]);
+describe("armarComparativo", () => {
+  const c = armarComparativo(lineas, provs, precios);
 
-  it("una fila por línea del grupo, una columna por proveedor", () => {
+  it("columnas en el orden de proveedores; ofertas con total = cantidad × precio", () => {
+    expect(c.columnas).toEqual([
+      { proveedor_id: "G", proveedor_nombre: "Grez y Ulloa" },
+      { proveedor_id: "E", proveedor_nombre: "Electrocom" },
+    ]);
     expect(c.filas.map(f => f.grupo_linea_id)).toEqual(["cordon", "itm", "tubo"]);
-    expect(c.columnas.map(x => x.oc_id)).toEqual(["G", "E"]);
-    expect(c.filas[0].ofertas.E).toEqual({ linea_id: "e1", precio_unitario: 1_100_000, total: 1_100_000 });
+    expect(c.filas[1].ofertas.E).toEqual({ precio_unitario: 4_000, total: 40_000 });
   });
+
+  it("una línea sin precio de un proveedor no tiene entrada", () => {
+    expect(c.filas[2].ofertas.G).toBeUndefined();
+    expect(c.filas[2].ofertas.E).toBeDefined();
+  });
+
+  it("con un solo proveedor, el precio de la línea vale como oferta", () => {
+    const u = armarComparativo([linea("a", "x", 2, 300)], [provs[0]], []);
+    expect(u.filas[0].ofertas.G).toEqual({ precio_unitario: 300, total: 600 });
+  });
+
+  it("con dos proveedores el precio de la línea NO vale como oferta", () => {
+    const u = armarComparativo([linea("a", "x", 2, 300)], provs, []);
+    expect(u.filas[0].ofertas).toEqual({});
+  });
+
+  it("un precio guardado manda sobre el de la línea", () => {
+    const u = armarComparativo([linea("a", "x", 2, 300)], [provs[0]], [pr("a", "G", 500)]);
+    expect(u.filas[0].ofertas.G.precio_unitario).toBe(500);
+  });
+});
+
+describe("ganadores y resumen", () => {
+  const c = armarComparativo(lineas, provs, precios);
 
   it("por defecto gana el más barato; sin precio no gana", () => {
     expect(ganadoresPorDefecto(c)).toEqual({ cordon: "G", itm: "E", tubo: "E" });
   });
 
-  it("empate: gana la primera columna", () => {
-    const a = cot("A", "A", [linea("a1", "l", "x", 1, 100)]);
-    const b = cot("B", "B", [linea("b1", "l", "x", 1, 100)]);
-    expect(ganadoresPorDefecto(armarComparativo([a, b]))).toEqual({ l: "A" });
+  it("empate: gana el primero", () => {
+    const t = armarComparativo([linea("l", "x", 1)], provs, [pr("l", "G", 100), pr("l", "E", 100)]);
+    expect(ganadoresPorDefecto(t)).toEqual({ l: "G" });
   });
 
   it("nadie tiene precio: la línea queda sin ganador", () => {
-    const a = cot("A", "A", [linea("a1", "l", "x", 1, 0)]);
-    expect(ganadoresPorDefecto(armarComparativo([a]))).toEqual({ l: null });
+    expect(ganadoresPorDefecto(armarComparativo([linea("l", "x", 1)], provs, []))).toEqual({ l: null });
   });
 
   it("Todo a X: lo que X no tiene queda con el más barato de los demás", () => {
     expect(todoA(c, "G")).toEqual({ cordon: "G", itm: "G", tubo: "E" });
   });
 
-  it("resumen: totales por proveedor, total de la compra y ahorro", () => {
+  it("resumen: por proveedor, total, todo al más barato, ahorro", () => {
     const r = resumirComparativo(c, ganadoresPorDefecto(c));
     expect(r.porProveedor).toEqual({ G: 1_000_000, E: 50_000 });
     expect(r.totalCompra).toBe(1_050_000);
     // Solo Electrocom cotizó todo: 1.100.000 + 40.000 + 10.000.
-    expect(r.todoAlMasBarato).toEqual({ oc_id: "E", total: 1_150_000 });
+    expect(r.todoAlMasBarato).toEqual({ proveedor_id: "E", total: 1_150_000 });
     expect(r.ahorro).toBe(100_000);
     expect(r.sinGanador).toBe(0);
   });
 
-  it("confirmación: líneas ganadas por cotización y totales con IVA por resta", () => {
-    const items = armarConfirmacion([grez, electrocom], ganadoresPorDefecto(c));
-    expect(items[0]).toMatchObject({ oc_id: "G", lineas: ["g1"], neto: 1_000_000, iva: 190_000, total: 1_190_000 });
-    expect(items[1]).toMatchObject({ oc_id: "E", lineas: ["e2", "e3"], neto: 50_000 });
-    expect(items[1].neto + items[1].iva).toBe(items[1].total);
+  it("resumen: línea sin ganador cuenta en sinGanador y no hay ahorro", () => {
+    const r = resumirComparativo(c, { cordon: "G", itm: null, tubo: "E" });
+    expect(r.sinGanador).toBe(1);
+    expect(r.ahorro).toBeNull();
+  });
+});
+
+describe("armarConfirmacion", () => {
+  const c = armarComparativo(lineas, provs, precios);
+
+  it("solo proveedores con líneas ganadas; totales con IVA por resta", () => {
+    const items = armarConfirmacion(c, ganadoresPorDefecto(c));
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({
+      proveedor_id: "G", neto: 1_000_000, iva: 190_000, total: 1_190_000,
+      lineas: [{ grupo_linea_id: "cordon", precio_unitario: 1_000_000, descuento: 0, total: 1_000_000 }],
+    });
+    expect(items[1].lineas.map(l => l.grupo_linea_id)).toEqual(["itm", "tubo"]);
+    expect(items[1].neto).toBe(50_000);
   });
 
-  it("confirmación: la que no gana nada va con lineas vacías", () => {
-    const items = armarConfirmacion([grez, electrocom], todoA(c, "E"));
-    expect(items[0].lineas).toEqual([]);
+  it("el proveedor que no gana nada no va", () => {
+    expect(armarConfirmacion(c, todoA(c, "E")).map(i => i.proveedor_id)).toEqual(["E"]);
+  });
+
+  it("línea exenta: el IVA no cae sobre ella y neto + iva = total", () => {
+    const l = [linea("a", "afecta", 1), { ...linea("b", "honorario", 1), exenta: true }];
+    const ce = armarComparativo(l, [provs[0]], [pr("a", "G", 1_000), pr("b", "G", 1_000)]);
+    const [it1] = armarConfirmacion(ce, ganadoresPorDefecto(ce));
+    expect(it1.iva).toBe(190);
+    expect(it1.neto + it1.iva).toBe(it1.total);
   });
 });
 
@@ -95,8 +140,9 @@ describe("textoWhatsApp", () => {
 });
 
 describe("etiquetaNumeroOC", () => {
-  it("C-n en cotizaciones, #n en OC", () => {
+  it("C-n en cotizaciones (también adjudicada), #n en OC", () => {
     expect(etiquetaNumeroOC({ estado: "cotizacion", numero: null, numero_manual: null, numero_cotizacion: 12 })).toBe("C-12");
+    expect(etiquetaNumeroOC({ estado: "adjudicada", numero: null, numero_manual: null, numero_cotizacion: 14 })).toBe("C-14");
     expect(etiquetaNumeroOC({ estado: "descartada", numero: null, numero_manual: null, numero_cotizacion: 13 })).toBe("C-13");
     expect(etiquetaNumeroOC({ estado: "borrador", numero: 45, numero_manual: null, numero_cotizacion: 12 })).toBe("#45");
     expect(etiquetaNumeroOC({ estado: "aprobada", numero: 45, numero_manual: "OC-2026-01", numero_cotizacion: null })).toBe("OC-2026-01");

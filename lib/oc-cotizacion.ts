@@ -1,13 +1,12 @@
 import { calcularTotales, totalLinea } from "@/lib/ordenes-compra-api";
 import type {
-  Comparativo, CotizacionDelGrupo, FilaComparativo, Ganadores, OfertaLinea, OrdenCompraLinea,
+  Comparativo, FilaComparativo, Ganadores, OfertaLinea, OrdenCompraLinea, PrecioCotizacion,
 } from "@/types/ordenes-compra";
 
 /**
- * Comparativo de cotizaciones: filas = líneas del grupo (por grupo_linea_id),
- * columnas = proveedores. Se compara por TOTAL de la línea y no por precio
- * unitario: si Patricio le cambió la cantidad o el descuento a un proveedor,
- * lo que se paga es el total.
+ * Comparativo de una cotización: filas = líneas (por grupo_linea_id), columnas =
+ * proveedores invitados. Se compara por TOTAL de la línea y no por precio
+ * unitario: lo que se paga es cantidad × precio.
  */
 
 /** precio_unitario 0 es "no tiene": no puede ganar (la base lo rechaza igual). */
@@ -15,24 +14,28 @@ function tienePrecio(o: OfertaLinea | undefined): o is OfertaLinea {
   return !!o && o.precio_unitario > 0;
 }
 
-export function armarComparativo(cots: CotizacionDelGrupo[]): Comparativo {
-  const filas = new Map<string, FilaComparativo>();
-  for (const c of cots) {
-    for (const l of c.lineas) {
-      let f = filas.get(l.grupo_linea_id);
-      if (!f) {
-        f = {
-          grupo_linea_id: l.grupo_linea_id, descripcion: l.descripcion, codigo: l.codigo ?? null,
-          unidad: l.unidad, cantidad: l.cantidad, ofertas: {},
-        };
-        filas.set(l.grupo_linea_id, f);
-      }
-      f.ofertas[c.oc_id] = { linea_id: l.id, precio_unitario: l.precio_unitario, total: totalLinea(l) };
-    }
-  }
+export function armarComparativo(
+  lineas: OrdenCompraLinea[],
+  proveedores: { id: string; nombre: string }[],
+  precios: PrecioCotizacion[],
+): Comparativo {
+  const guardado = new Map(precios.map(p => [`${p.grupo_linea_id}|${p.proveedor_id}`, p.precio_unitario]));
+  // Con un solo proveedor, el precio escrito en la cotización vale como su oferta:
+  // no hay que tipearlo dos veces.
+  const unico = proveedores.length === 1;
   return {
-    columnas: cots.map(c => ({ oc_id: c.oc_id, proveedor_nombre: c.proveedor_nombre, numero_cotizacion: c.numero_cotizacion })),
-    filas: [...filas.values()],
+    columnas: proveedores.map(p => ({ proveedor_id: p.id, proveedor_nombre: p.nombre })),
+    filas: lineas.map(l => {
+      const ofertas: Record<string, OfertaLinea> = {};
+      for (const p of proveedores) {
+        const pu = guardado.get(`${l.grupo_linea_id}|${p.id}`) ?? (unico ? l.precio_unitario : 0);
+        if (pu > 0) ofertas[p.id] = { precio_unitario: pu, total: totalLinea({ ...l, precio_unitario: pu, descuento: 0 }) };
+      }
+      return {
+        grupo_linea_id: l.grupo_linea_id, descripcion: l.descripcion, codigo: l.codigo ?? null,
+        unidad: l.unidad, cantidad: l.cantidad, exenta: !!l.exenta, ofertas,
+      };
+    }),
   };
 }
 
@@ -48,15 +51,15 @@ function masBarato(f: FilaComparativo, columnas: string[]): string | null {
 }
 
 export function ganadoresPorDefecto(c: Comparativo): Ganadores {
-  const ids = c.columnas.map(x => x.oc_id);
+  const ids = c.columnas.map(x => x.proveedor_id);
   return Object.fromEntries(c.filas.map(f => [f.grupo_linea_id, masBarato(f, ids)]));
 }
 
 /** Todo a un proveedor; lo que no tiene queda con el más barato de los demás. */
-export function todoA(c: Comparativo, ocId: string): Ganadores {
-  const ids = c.columnas.map(x => x.oc_id);
+export function todoA(c: Comparativo, proveedorId: string): Ganadores {
+  const ids = c.columnas.map(x => x.proveedor_id);
   return Object.fromEntries(c.filas.map(f => [
-    f.grupo_linea_id, tienePrecio(f.ofertas[ocId]) ? ocId : masBarato(f, ids),
+    f.grupo_linea_id, tienePrecio(f.ofertas[proveedorId]) ? proveedorId : masBarato(f, ids),
   ]));
 }
 
@@ -65,14 +68,14 @@ export interface ResumenComparativo {
   porProveedor: Record<string, number>;
   totalCompra: number;
   /** Comprarle todo al más barato de los que cotizaron TODAS las líneas. */
-  todoAlMasBarato: { oc_id: string; total: number } | null;
+  todoAlMasBarato: { proveedor_id: string; total: number } | null;
   /** Cuánto se ahorra partiendo la compra; null si no hay contra qué comparar. */
   ahorro: number | null;
   sinGanador: number;
 }
 
 export function resumirComparativo(c: Comparativo, g: Ganadores): ResumenComparativo {
-  const porProveedor: Record<string, number> = Object.fromEntries(c.columnas.map(x => [x.oc_id, 0]));
+  const porProveedor: Record<string, number> = Object.fromEntries(c.columnas.map(x => [x.proveedor_id, 0]));
   let sinGanador = 0;
   for (const f of c.filas) {
     const id = g[f.grupo_linea_id];
@@ -84,17 +87,24 @@ export function resumirComparativo(c: Comparativo, g: Ganadores): ResumenCompara
 
   let todoAlMasBarato: ResumenComparativo["todoAlMasBarato"] = null;
   for (const col of c.columnas) {
-    if (!c.filas.every(f => tienePrecio(f.ofertas[col.oc_id]))) continue;
-    const total = c.filas.reduce((a, f) => a + f.ofertas[col.oc_id].total, 0);
-    if (!todoAlMasBarato || total < todoAlMasBarato.total) todoAlMasBarato = { oc_id: col.oc_id, total };
+    if (!c.filas.every(f => tienePrecio(f.ofertas[col.proveedor_id]))) continue;
+    const total = c.filas.reduce((a, f) => a + f.ofertas[col.proveedor_id].total, 0);
+    if (!todoAlMasBarato || total < todoAlMasBarato.total) todoAlMasBarato = { proveedor_id: col.proveedor_id, total };
   }
   const ahorro = todoAlMasBarato && sinGanador === 0 ? todoAlMasBarato.total - totalCompra : null;
   return { porProveedor, totalCompra, todoAlMasBarato, ahorro, sinGanador };
 }
 
+export interface LineaConfirmada {
+  grupo_linea_id: string;
+  precio_unitario: number;
+  descuento: number;
+  total: number;
+}
+
 export interface ItemConfirmacion {
-  oc_id: string;
-  lineas: string[];
+  proveedor_id: string;
+  lineas: LineaConfirmada[];
   neto: number;
   descuento: number;
   otros_costos: number;
@@ -103,18 +113,25 @@ export interface ItemConfirmacion {
 }
 
 /**
- * Payload de confirmar_cotizacion: una entrada por cotización del grupo. Los
- * totales salen de calcularTotales sobre las líneas ganadas (IVA por resta,
- * con el descuento y los costos que ya tenía esa cotización).
+ * Payload de confirmar_cotizacion: una entrada por proveedor que ganó líneas.
+ * Los totales salen de calcularTotales sobre esas líneas (IVA por resta).
  */
-export function armarConfirmacion(cots: CotizacionDelGrupo[], g: Ganadores): ItemConfirmacion[] {
-  return cots.map(c => {
-    const ganadas = c.lineas.filter(l => g[l.grupo_linea_id] === c.oc_id && l.precio_unitario > 0);
-    const t = calcularTotales(ganadas, c.descuento, c.otros_costos, c.costos);
-    return {
-      oc_id: c.oc_id, lineas: ganadas.map(l => l.id),
+export function armarConfirmacion(c: Comparativo, g: Ganadores): ItemConfirmacion[] {
+  return c.columnas.flatMap(({ proveedor_id: id }) => {
+    const ganadas = c.filas.filter(f => g[f.grupo_linea_id] === id && tienePrecio(f.ofertas[id]));
+    if (ganadas.length === 0) return [];
+    const t = calcularTotales(ganadas.map(f => ({
+      descripcion: f.descripcion, unidad: f.unidad, cantidad: f.cantidad,
+      precio_unitario: f.ofertas[id].precio_unitario, descuento: 0, exenta: f.exenta,
+    })));
+    return [{
+      proveedor_id: id,
+      lineas: ganadas.map(f => ({
+        grupo_linea_id: f.grupo_linea_id, precio_unitario: f.ofertas[id].precio_unitario,
+        descuento: 0, total: f.ofertas[id].total,
+      })),
       neto: t.neto, descuento: t.descuento, otros_costos: t.otros_costos, iva: t.iva, total: t.total,
-    };
+    }];
   });
 }
 

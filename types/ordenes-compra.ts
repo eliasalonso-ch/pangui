@@ -14,6 +14,8 @@ import type { Proveedor } from "@/types/proveedores";
 export type EstadoOrdenCompra =
   /** Se está cotizando: todavía no es una compra. Ver lib/oc-cotizacion.ts. */
   | "cotizacion"
+  /** Cotización confirmada: ganó líneas y de ella salieron una o más OC. */
+  | "adjudicada"
   /** Cotización que no ganó ninguna línea (o se descartó a mano). Nunca fue OC. */
   | "descartada"
   /** Se esta armando. Todavia puede no tener proveedor. */
@@ -45,8 +47,10 @@ export interface OrdenCompra {
   numero_manual: string | null;
   /** Correlativo propio de la cotización ("C-12"). Lo conserva al pasar a OC. */
   numero_cotizacion: number | null;
-  /** Cotizaciones de una misma compra (una por proveedor). Null si se cotizó a uno. */
-  grupo_id: string | null;
+  /** Proveedores invitados a cotizar (solo en cotizaciones). */
+  cotizar_con: string[];
+  /** Cotización de la que salió esta OC; null si no vino de una. */
+  cotizacion_id: string | null;
   /** Foto del comparativo al confirmar la compra; null si no vino de cotización. */
   comparativo: ComparativoGuardado | null;
 
@@ -245,7 +249,7 @@ export interface OrdenCompraLineaForm {
   descuento?: number;
   /** No afecta a IVA (un servicio, un honorario). */
   exenta?: boolean;
-  /** Misma línea en las cotizaciones de otros proveedores. La pone la base. */
+  /** Identifica la línea entre proveedores del comparativo y entre cotización y OC. La pone la base. */
   grupo_linea_id?: string | null;
 }
 
@@ -267,6 +271,8 @@ export interface OrdenCompraForm {
   /** Solo al crear: nace como cotización o como OC borrador (default). */
   estado?: "borrador" | "cotizacion";
   proveedor_id?: string | null;
+  /** Proveedores invitados a cotizar (cotización). */
+  cotizar_con?: string[];
   contacto_id?: string | null;
   numero_manual?: string | null;
   fecha_emision?: string;
@@ -287,6 +293,7 @@ export interface OrdenCompraForm {
 
 export const ESTADO_OC_LABELS: Record<EstadoOrdenCompra, string> = {
   cotizacion: "Cotización",
+  adjudicada: "Adjudicada",
   descartada: "Descartada",
   borrador: "Borrador",
   pendiente_aprobacion: "Por aprobar",
@@ -302,6 +309,7 @@ export const ESTADO_OC_LABELS: Record<EstadoOrdenCompra, string> = {
 /** Color del badge de estado. Usa los tokens de la app, no hex sueltos. */
 export const ESTADO_OC_COLOR: Record<EstadoOrdenCompra, string> = {
   cotizacion: "var(--brand)",
+  adjudicada: "var(--success)",
   descartada: "var(--fg-3)",
   borrador: "var(--fg-3)",
   pendiente_aprobacion: "var(--warning)",
@@ -314,9 +322,9 @@ export const ESTADO_OC_COLOR: Record<EstadoOrdenCompra, string> = {
   cancelada: "var(--fg-3)",
 };
 
-/** Cotización o descartada: todavía no (o nunca) fue una compra. */
+/** Cotización, adjudicada o descartada: el documento de cotizar, no la compra. */
 export function esCotizacion(estado: EstadoOrdenCompra): boolean {
-  return estado === "cotizacion" || estado === "descartada";
+  return estado === "cotizacion" || estado === "adjudicada" || estado === "descartada";
 }
 
 /** "C-12" en cotizaciones, "#45" (o el N° manual) en OC. */
@@ -331,23 +339,17 @@ export function etiquetaNumeroOC(
 
 // ── Comparativo de cotizaciones ─────────────────────────────────────────────
 
-/** Una cotización del grupo, como la lee el comparativo. */
-export interface CotizacionDelGrupo {
-  oc_id: string;
-  proveedor_id: string | null;
-  proveedor_nombre: string;
-  numero_cotizacion: number | null;
-  descuento: number;
-  otros_costos: number;
-  costos: OrdenCompraCosto[];
-  lineas: OrdenCompraLinea[];
+/** Precio unitario que un proveedor dio para una línea (tabla de precios de la cotización). */
+export interface PrecioCotizacion {
+  grupo_linea_id: string;
+  proveedor_id: string;
+  precio_unitario: number;
 }
 
-/** Lo que ofrece un proveedor para una línea. precio_unitario 0 = "no tiene". */
+/** Lo que ofrece un proveedor para una línea. Sin entrada = "no tiene". */
 export interface OfertaLinea {
-  linea_id: string;
   precio_unitario: number;
-  /** totalLinea: cantidad × precio − descuento de la línea. */
+  /** totalLinea: cantidad × precio (sin descuento). */
   total: number;
 }
 
@@ -357,16 +359,18 @@ export interface FilaComparativo {
   codigo: string | null;
   unidad: string;
   cantidad: number;
-  /** oc_id → oferta. Sin entrada = esa cotización no tiene la línea. */
+  /** Línea exenta de IVA. */
+  exenta: boolean;
+  /** proveedor_id → oferta. Sin entrada = ese proveedor no cotizó la línea. */
   ofertas: Record<string, OfertaLinea>;
 }
 
 export interface Comparativo {
-  columnas: { oc_id: string; proveedor_nombre: string; numero_cotizacion: number | null }[];
+  columnas: { proveedor_id: string; proveedor_nombre: string }[];
   filas: FilaComparativo[];
 }
 
-/** grupo_linea_id → oc_id que gana la línea (null = nadie). */
+/** grupo_linea_id → proveedor_id que gana la línea (null = nadie). */
 export type Ganadores = Record<string, string | null>;
 
 /** Lo que queda guardado en ordenes_compra.comparativo al confirmar. */
