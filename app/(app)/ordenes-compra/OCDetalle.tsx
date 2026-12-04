@@ -23,6 +23,7 @@ import OCRecepcionModal from "./OCRecepcionModal";
 import OCHistorial from "./OCHistorial";
 import OCReciboModal from "./OCReciboModal";
 import OCCotizarConModal from "./OCCotizarConModal";
+import OCComparativo from "./OCComparativo";
 
 /** Fechas 'date' de Postgres: se parten a mano para no pasar por el parser de
  *  Date, que interpreta "2026-10-01" como UTC y puede restar un día. */
@@ -64,9 +65,8 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
   const [reciboId, setReciboId] = useState<string | null>(null);
   const [copiadoTexto, setCopiadoTexto] = useState(false);
   const [cotizandoCon, setCotizandoCon] = useState(false);
-  // Task 6 monta OCComparativo con este estado y llama onConfirmada.
-  const [, setComparando] = useState(false);
-  void onConfirmada;
+  const [comparando, setComparando] = useState(false);
+  const [verComparativo, setVerComparativo] = useState(false);
 
   /**
    * Una OC cerrada (completada, cancelada o rechazada) ya es historia y no
@@ -295,6 +295,11 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
                 : <span style={{ color: "var(--fg-3)" }}>Generada por un plan</span>
             )}
             <a href="#comentarios" style={{ color: "var(--brand-fg)", textDecoration: "none" }}>Comentarios</a>
+            {oc.comparativo && (
+              <button onClick={() => setVerComparativo(true)} style={{ ...btn, height: 26, fontSize: 13 }}>
+                <Scale size={14} /> Ver comparativo
+              </button>
+            )}
           </div>
         </div>
 
@@ -598,6 +603,23 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
           onAbrir(id);
         }}
       />
+
+      {comparando && cotizando && (
+        <OCComparativo
+          open
+          oc={oc}
+          onClose={() => setComparando(false)}
+          onConfirmada={ids => {
+            setComparando(false);
+            void queryClient.invalidateQueries({ queryKey: ["oc-grupo"] });
+            onCambio();
+            if (ids[0]) onConfirmada(ids[0]);
+          }}
+        />
+      )}
+      {verComparativo && oc.comparativo && (
+        <OCComparativo open guardado={oc.comparativo} onClose={() => setVerComparativo(false)} />
+      )}
 
       <OCRecepcionModal
         open={recibiendo}
