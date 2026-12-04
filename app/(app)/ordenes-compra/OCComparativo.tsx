@@ -27,6 +27,9 @@ export default function OCComparativo(props: Props) {
     queryKey: ["oc-grupo", props.oc ? (props.oc.grupo_id ?? props.oc.id) : "guardado"],
     queryFn: () => listGrupoCotizacion(props.oc!),
     enabled: props.open && !soloLectura,
+    // Los precios cambian entre apertura y apertura: nunca decidir con datos viejos.
+    staleTime: 0,
+    refetchOnMount: "always",
   });
   const cots = grupoQuery.data;
   const guardado = props.guardado;
@@ -49,7 +52,10 @@ export default function OCComparativo(props: Props) {
     );
   }
 
-  const ganadores: Ganadores = elegidos ?? guardado?.ganadores ?? ganadoresPorDefecto(comparativo);
+  // Editable: lo elegido a mano sobre el defecto, así una fila nueva (refetch) tiene ganador.
+  const ganadores: Ganadores = guardado
+    ? guardado.ganadores
+    : { ...ganadoresPorDefecto(comparativo), ...(elegidos ?? {}) };
   const resumen = resumirComparativo(comparativo, ganadores);
   const varias = comparativo.columnas.length > 1;
 
@@ -80,7 +86,7 @@ export default function OCComparativo(props: Props) {
           {error && <span style={{ flex: 1, fontSize: 14, color: "var(--danger)" }}>{error}</span>}
           <button onClick={props.onClose} disabled={ocupado} style={btn}>{soloLectura ? "Cerrar" : "Cancelar"}</button>
           {!soloLectura && (
-            <button onClick={confirmar} disabled={ocupado || resumen.totalCompra === 0} style={btnPrimario}>
+            <button onClick={confirmar} disabled={ocupado || grupoQuery.isFetching || resumen.totalCompra === 0} style={btnPrimario}>
               {ocupado ? "Confirmando…" : "Confirmar compra"}
             </button>
           )}

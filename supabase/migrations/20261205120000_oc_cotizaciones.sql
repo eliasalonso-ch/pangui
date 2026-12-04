@@ -45,6 +45,18 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  -- Guarda de transiciones: la cotización solo sale hacia borrador (confirmar) o
+  -- descartada; una descartada no cambia; a 'cotizacion' solo se entra al crear.
+  IF TG_OP = 'UPDATE' AND NEW.estado IS DISTINCT FROM OLD.estado THEN
+    IF OLD.estado = 'cotizacion' AND NEW.estado NOT IN ('borrador', 'descartada') THEN
+      RAISE EXCEPTION 'Una cotización solo pasa a borrador (al confirmar la compra) o a descartada (estado pedido: %)', NEW.estado;
+    ELSIF OLD.estado = 'descartada' THEN
+      RAISE EXCEPTION 'Una cotización descartada no se puede cambiar de estado';
+    ELSIF NEW.estado = 'cotizacion' THEN
+      RAISE EXCEPTION 'Una orden de compra no puede volver a cotización (estado actual: %)', OLD.estado;
+    END IF;
+  END IF;
+
   IF NEW.workspace_id IS NULL THEN
     RETURN NEW;
   END IF;
@@ -257,5 +269,7 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.cotizar_tambien_con(uuid, uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.confirmar_cotizacion(jsonb, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.cotizar_tambien_con(uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.confirmar_cotizacion(jsonb, jsonb) TO authenticated;

@@ -1,7 +1,7 @@
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT extensions.plan(19);
+SELECT extensions.plan(21);
 DO $g$ DECLARE n text := pg_my_temp_schema()::regnamespace::text; BEGIN
   EXECUTE format('GRANT USAGE ON SCHEMA %I TO authenticated', n);
   EXECUTE format('GRANT ALL ON ALL TABLES IN SCHEMA %I TO authenticated', n);
@@ -90,6 +90,9 @@ SELECT set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-0000000
 SELECT extensions.throws_ok(
   $$SELECT public.cotizar_tambien_con('70000000-0000-0000-0000-0000000000e1', '30000000-0000-0000-0000-0000000000e1')$$,
   '42501', NULL, 'un member no cotiza');
+SELECT extensions.throws_ok(
+  $$SELECT public.confirmar_cotizacion('[{"oc_id":"70000000-0000-0000-0000-0000000000e1","lineas":[],"neto":0,"descuento":0,"otros_costos":0,"iva":0,"total":0}]'::jsonb, '{}'::jsonb)$$,
+  '42501', NULL, 'un member no confirma compras');
 SELECT set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-0000000000e1","role":"authenticated"}', true);
 
 -- ── 4. Confirmar partido: cordón a Grez, ITM a Electrocom ──────────────────
@@ -128,6 +131,11 @@ SELECT public.confirmar_cotizacion(jsonb_build_array(
 
 SELECT extensions.is((SELECT estado || '/' || coalesce(numero::text, 'sin N°') FROM public.ordenes_compra WHERE id = current_setting('test.d')::uuid),
   'descartada/sin N°', 'la que no ganó nada queda descartada y sin N° de OC');
+
+-- Guarda de transiciones: una descartada no vuelve a la vida.
+SELECT extensions.throws_ok(
+  format($$UPDATE public.ordenes_compra SET estado = 'borrador' WHERE id = %L$$, current_setting('test.d')),
+  'P0001', NULL, 'una cotización descartada no cambia de estado');
 
 RESET ROLE;
 SELECT * FROM extensions.finish();

@@ -156,7 +156,12 @@ function OrdenesCompraPageInner() {
     let active = true;
     if (!selectedId) { setDetalle(null); return; }
     getOrdenCompra(selectedId)
-      .then(oc => { if (active) setDetalle(oc); })
+      .then(oc => {
+        if (!active) return;
+        setDetalle(oc);
+        // La pestaña de la lista acompaña al registro abierto (enlace directo, confirmar, copiar).
+        if (oc) setVista(esCotizacion(oc.estado) ? "cotizaciones" : "ordenes");
+      })
       .catch(e => setError((e as Error).message));
     return () => { active = false; };
   }, [selectedId]);
@@ -173,7 +178,7 @@ function OrdenesCompraPageInner() {
 
   // Mantiene el detalle util desde el primer render de una lista con datos.
   useEffect(() => {
-    if (modo === "ver" && filtered.length > 0 && !filtered.some(oc => oc.id === selectedId)) {
+    if (modo === "ver" && filtered.length > 0 && !selectedId) {
       open(filtered[0].id);
     }
   }, [filtered, selectedId, modo, open]);
@@ -232,6 +237,8 @@ function OrdenesCompraPageInner() {
     try {
       await updateOrdenCompra(detalle.id, v);
       setDetalle(await getOrdenCompra(detalle.id));
+      queryClient.invalidateQueries({ queryKey: ["oc-lineas", detalle.id] });
+      queryClient.invalidateQueries({ queryKey: ["oc-grupo"] });
       await recargar();
       setModo("ver");
     } catch (e) {
@@ -450,7 +457,7 @@ function OrdenesCompraPageInner() {
               onCambio={refrescarDetalle}
               onEliminada={() => { close(); void recargar(); }}
               onAbrir={id => { open(id); setModo("ver"); }}
-              onConfirmada={id => { setVista("ordenes"); open(id); setModo("ver"); }}
+              onConfirmada={id => { open(id); setModo("ver"); }}
             />
           ) : (
             <EmptyDetail />

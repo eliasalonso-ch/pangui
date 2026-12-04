@@ -101,7 +101,7 @@ export default function OCForm({
       guardando={guardando}
       puedeGuardar={(v.lineas?.length ?? 0) > 0}
       error={error}
-      textoGuardar={inicial ? "Guardar" : "Crear orden"}
+      textoGuardar={inicial ? "Guardar" : (cotizacion ? "Crear cotización" : "Crear orden")}
       onCancel={onCancel}
       onSubmit={() => onSubmit(v)}
     >

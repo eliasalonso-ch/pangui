@@ -539,7 +539,9 @@ export async function listGrupoCotizacion(
     .from("ordenes_compra")
     .select("id, proveedor_id, numero_cotizacion, descuento, otros_costos, costos, created_at, proveedor:proveedores!proveedor_id(nombre)")
     .eq("estado", "cotizacion");
-  q = oc.grupo_id ? q.eq("grupo_id", oc.grupo_id) : q.eq("id", oc.id);
+  // Correcto aunque grupo_id esté desactualizado: el original queda con grupo_id = su propio id.
+  const g = oc.grupo_id ?? oc.id;
+  q = q.or(`id.eq.${g},grupo_id.eq.${g}`);
   const { data, error } = await q.order("created_at");
   if (error) throw error;
 

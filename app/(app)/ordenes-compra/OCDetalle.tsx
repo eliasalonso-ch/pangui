@@ -170,9 +170,12 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
       label: copiadoTexto ? "Copiado" : "Copiar para WhatsApp", icon: <MessageCircle size={16} />,
       onClick: async () => {
         setMenu(false);
-        await navigator.clipboard.writeText(textoWhatsApp(oc.numero_cotizacion, lineas));
-        setCopiadoTexto(true); setTimeout(() => setCopiadoTexto(false), 2000);
+        try {
+          await navigator.clipboard.writeText(textoWhatsApp(oc.numero_cotizacion, lineas));
+          setCopiadoTexto(true); setTimeout(() => setCopiadoTexto(false), 2000);
+        } catch (e) { setError((e as Error).message); }
       },
+      disabled: !lineasQuery.data,
     });
     opcionesMenu.push({ label: "Cotizar también con…", icon: <Copy size={16} />, onClick: () => { setMenu(false); setCotizandoCon(true); } });
     opcionesMenu.push({
