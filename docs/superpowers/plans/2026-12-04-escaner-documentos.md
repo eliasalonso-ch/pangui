@@ -29,7 +29,7 @@
 ## File Structure
 
 **Web/DB (`C:\dev\pangui`)**
-- Create `supabase/migrations/20261205140000_oc_recepcion_documentos.sql` — columnas `guia_url`/`factura_url` + RPC con los dos parámetros nuevos.
+- Create `supabase/migrations/20261205150000_oc_recepcion_documentos.sql` — columnas `guia_url`/`factura_url` + RPC con los dos parámetros nuevos.
 - Modify `supabase/tests/oc_recepcion_documento.test.sql` — casos de las URLs.
 - Modify `types/ordenes-compra.ts`, `lib/ordenes-compra-api.ts`, `app/(app)/ordenes-compra/OCDetalle.tsx`, `app/(app)/ordenes-compra/OCReciboModal.tsx` — leer y mostrar los PDFs.
 
@@ -50,7 +50,7 @@
 ### Task 1: Migración — URLs de guía y factura en la recepción
 
 **Files:**
-- Create: `C:\dev\pangui\supabase\migrations\20261205140000_oc_recepcion_documentos.sql`
+- Create: `C:\dev\pangui\supabase\migrations\20261205150000_oc_recepcion_documentos.sql`
 - Modify: `C:\dev\pangui\supabase\tests\oc_recepcion_documento.test.sql`
 
 **Interfaces:**
@@ -140,13 +140,13 @@ GRANT EXECUTE ON FUNCTION public.recibir_orden_compra(uuid, jsonb, text, text, t
 
 No hay Supabase local en uso. Revisar a ojo con un diff contra la función anterior:
 
-Run (PowerShell, `C:\dev\pangui`): `git diff --no-index supabase/migrations/20261204160000_oc_completar_manual.sql supabase/migrations/20261205140000_oc_recepcion_documentos.sql`
+Run (PowerShell, `C:\dev\pangui`): `git diff --no-index supabase/migrations/20261204160000_oc_completar_manual.sql supabase/migrations/20261205150000_oc_recepcion_documentos.sql`
 Expected: solo cambian el encabezado (ALTER + DROP), la firma, el INSERT y los GRANT/REVOKE.
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add supabase/migrations/20261205140000_oc_recepcion_documentos.sql supabase/tests/oc_recepcion_documento.test.sql
+git add supabase/migrations/20261205150000_oc_recepcion_documentos.sql supabase/tests/oc_recepcion_documento.test.sql
 git commit -m "feat(oc): guia_url y factura_url en la recepción (escáner)"
 ```
 

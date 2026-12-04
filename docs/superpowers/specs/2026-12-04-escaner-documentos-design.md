@@ -140,7 +140,7 @@ El escaneo queda nítido en el teléfono; lo que se sube va comprimido una sola 
 
 ### Base de datos (`pangui`)
 
-Migración `20261205140000_oc_recepcion_documentos.sql`:
+Migración `20261205150000_oc_recepcion_documentos.sql`:
 
 - `ordenes_compra_recepciones`: `ADD COLUMN guia_url text`, `ADD COLUMN factura_url text`.
   `documento_url` se queda (recibos antiguos y la Foto en binarios viejos).
