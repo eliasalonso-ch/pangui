@@ -1,7 +1,7 @@
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT extensions.plan(7);
+SELECT extensions.plan(9);
 
 SET LOCAL session_replication_role = replica;
 INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
@@ -53,6 +53,22 @@ SELECT extensions.ok(
   'la entrega que completa no deja pendientes');
 SELECT extensions.is((SELECT estado FROM public.ordenes_compra WHERE id = '70000000-0000-0000-0000-0000000000c1'),
   'recibida', 'llegar todo deja recibida (se completa con el botón)');
+
+-- ── 2b. PDFs de guía y factura (escáner) ────────────────────────────────────
+SELECT public.recibir_orden_compra(
+  p_oc_id => '70000000-0000-0000-0000-0000000000c1',
+  p_items => '[{"linea_id":"80000000-0000-0000-0000-0000000000c2","cantidad":1}]'::jsonb,
+  p_guia => '9106',
+  p_guia_url => 'https://r2.example/adjuntos/g.pdf',
+  p_factura_url => 'https://r2.example/adjuntos/f.pdf');
+
+SELECT extensions.is(
+  (SELECT guia_url || '|' || factura_url FROM public.ordenes_compra_recepciones
+   WHERE orden_compra_id = '70000000-0000-0000-0000-0000000000c1' AND numero = 3),
+  'https://r2.example/adjuntos/g.pdf|https://r2.example/adjuntos/f.pdf', 'guarda los PDFs de guía y factura');
+SELECT extensions.is(
+  (SELECT count(*)::int FROM pg_proc WHERE proname = 'recibir_orden_compra' AND pronamespace = 'public'::regnamespace),
+  1, 'una sola firma de recibir_orden_compra (sin sobrecargas ambiguas)');
 
 -- ── 3. enviada_via solo acepta los canales conocidos ───────────────────────
 SELECT extensions.throws_ok(
