@@ -11,10 +11,13 @@ import type {
   OrdenCompraListItem,
   OrdenCompraRecepcion,
   OrdenCompraComentario,
+  CotizacionDelGrupo,
+  ComparativoGuardado,
 } from "@/types/ordenes-compra";
+import type { ItemConfirmacion } from "@/lib/oc-cotizacion";
 
 const OC_SELECT = `
-  id, workspace_id, numero, numero_manual, proveedor_id, contacto_id, estado, origen,
+  id, workspace_id, numero, numero_manual, numero_cotizacion, grupo_id, comparativo, proveedor_id, contacto_id, estado, origen,
   plan_id, plan_ocurrencia_id, orden_trabajo_id,
   fecha_emision, fecha_entrega_esperada, direccion_despacho, condiciones_pago, moneda,
   neto, descuento, otros_costos, iva, total, costos,
@@ -137,20 +140,28 @@ export function validarLineasOC(lineas: OrdenCompraLineaForm[]): void {
  * traer las lineas completas para contarlas es el patron de egreso que ya costo
  * caro en /ordenes.
  */
+/** Las cotizaciones viven en la misma tabla; cada lista muestra lo suyo. */
+export type VistaOC = "ordenes" | "cotizaciones";
+
 export async function listOrdenesCompra(
   desde = 0,
   limite = OC_PAGE_SIZE,
+  vista: VistaOC = "ordenes",
 ): Promise<OrdenCompraListItem[]> {
   const sb = createClient();
 
-  const { data, error } = await sb
+  let q = sb
     .from("ordenes_compra")
     .select(`
-      id, numero, numero_manual, estado, origen, total,
+      id, numero, numero_manual, numero_cotizacion, estado, origen, total,
       fecha_emision, fecha_entrega_esperada, created_at,
       proveedor_id,
       proveedores ( nombre )
-    `)
+    `);
+  q = vista === "cotizaciones"
+    ? q.in("estado", ["cotizacion", "descartada"])
+    : q.not("estado", "in", "(cotizacion,descartada)");
+  const { data, error } = await q
     .order("created_at", { ascending: false })
     .range(desde, desde + limite - 1);
   if (error) throw error;
@@ -183,6 +194,7 @@ export async function listOrdenesCompra(
     id: f.id,
     numero: f.numero,
     numero_manual: f.numero_manual,
+    numero_cotizacion: f.numero_cotizacion,
     estado: f.estado,
     origen: f.origen,
     total: Number(f.total),
@@ -211,7 +223,7 @@ export async function listLineas(ocId: string): Promise<OrdenCompraLinea[]> {
   const sb = createClient();
   const { data, error } = await sb
     .from("ordenes_compra_lineas")
-    .select("id, orden_compra_id, parte_id, descripcion, codigo, unidad, cantidad, precio_unitario, descuento, exenta, total, cantidad_recibida, orden, partes ( stock_actual )")
+    .select("id, orden_compra_id, parte_id, descripcion, codigo, unidad, cantidad, precio_unitario, descuento, exenta, total, cantidad_recibida, orden, grupo_linea_id, partes ( stock_actual )")
     .eq("orden_compra_id", ocId)
     .order("orden");
   if (error) throw error;
@@ -230,6 +242,7 @@ export async function listLineas(ocId: string): Promise<OrdenCompraLinea[]> {
     total: Number(l.total),
     cantidad_recibida: Number(l.cantidad_recibida),
     orden: l.orden,
+    grupo_linea_id: l.grupo_linea_id,
     stock_actual: l.partes?.stock_actual != null ? Number(l.partes.stock_actual) : null,
   }));
 }
@@ -267,6 +280,10 @@ export async function setLineasOC(ocId: string, lineas: OrdenCompraLineaForm[]):
       exenta: l.exenta ?? false,
       total: totalLinea(l),
       orden: i + 1,
+      // Se reescribe tal cual: es lo que amarra la línea con la del otro
+      // proveedor. Una línea nueva estrena uno (supabase-js manda null, no el
+      // default de la columna, cuando una fila no trae la llave).
+      grupo_linea_id: l.grupo_linea_id || crypto.randomUUID(),
     }));
   if (filas.length === 0) return;
 
@@ -302,7 +319,7 @@ export async function createOrdenCompra(form: OrdenCompraForm): Promise<OrdenCom
       proveedor_id: form.proveedor_id || null,
       contacto_id: form.contacto_id || null,
       numero_manual: form.numero_manual?.trim() || null,
-      estado: "borrador",
+      estado: form.estado ?? "borrador",
       origen: "manual",
       fecha_emision: form.fecha_emision || new Date().toISOString().slice(0, 10),
       fecha_entrega_esperada: form.fecha_entrega_esperada || null,
@@ -501,6 +518,63 @@ export async function reabrirOC(
     })
     .eq("id", id)
     .eq("estado", "completada");
+  if (error) throw error;
+}
+
+/** Copia la cotización para otro proveedor (mismas líneas, sin precios). */
+export async function cotizarTambienCon(ocId: string, proveedorId: string): Promise<string> {
+  const { data, error } = await createClient().rpc("cotizar_tambien_con", {
+    p_oc_id: ocId, p_proveedor_id: proveedorId,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Las cotizaciones vivas de la compra, en el orden en que se crearon. */
+export async function listGrupoCotizacion(
+  oc: Pick<OrdenCompra, "id" | "grupo_id">,
+): Promise<CotizacionDelGrupo[]> {
+  const sb = createClient();
+  let q = sb
+    .from("ordenes_compra")
+    .select("id, proveedor_id, numero_cotizacion, descuento, otros_costos, costos, created_at, proveedor:proveedores!proveedor_id(nombre)")
+    .eq("estado", "cotizacion");
+  q = oc.grupo_id ? q.eq("grupo_id", oc.grupo_id) : q.eq("id", oc.id);
+  const { data, error } = await q.order("created_at");
+  if (error) throw error;
+
+  const cots = (data ?? []) as any[];
+  const lineas = await Promise.all(cots.map(c => listLineas(c.id)));
+  return cots.map((c, i) => ({
+    oc_id: c.id,
+    proveedor_id: c.proveedor_id ?? null,
+    proveedor_nombre: c.proveedor?.nombre ?? "Sin proveedor",
+    numero_cotizacion: c.numero_cotizacion,
+    descuento: Number(c.descuento) || 0,
+    otros_costos: Number(c.otros_costos) || 0,
+    costos: c.costos ?? [],
+    lineas: lineas[i],
+  }));
+}
+
+/** Convierte las cotizaciones del grupo en OC (todo o nada). Devuelve las OC. */
+export async function confirmarCotizacion(
+  items: ItemConfirmacion[],
+  comparativo: ComparativoGuardado,
+): Promise<string[]> {
+  const { data, error } = await createClient().rpc("confirmar_cotizacion", {
+    p_items: items, p_comparativo: comparativo,
+  });
+  if (error) throw error;
+  return (data ?? []) as string[];
+}
+
+export async function descartarCotizacion(id: string): Promise<void> {
+  const { error } = await createClient()
+    .from("ordenes_compra")
+    .update({ estado: "descartada" })
+    .eq("id", id)
+    .eq("estado", "cotizacion");
   if (error) throw error;
 }
 
