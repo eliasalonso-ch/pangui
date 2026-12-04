@@ -31,8 +31,8 @@ Tarjeta **Documento**:
 DOCUMENTO
 ╭──────────────────────────────────────╮
 │ 📄 Escanear guía o factura         › │
-│ N° guía              9106    [PDF ✓] │
-│ N° factura        1787786 ⚠ [PDF ✓] │
+│ N° guía                 9106   [PDF] │
+│ N° factura (amarillo) 1787786 [PDF] │
 │ Nota                 Sin definir     │
 ╰──────────────────────────────────────╯
  Factura leída del texto impreso: revisa el N° antes de recibir.
@@ -47,7 +47,8 @@ DOCUMENTO
    - Sin tipo reconocible → hoja de acción "¿Es guía o factura?"; el N° queda a mano.
 3. Se puede escanear dos veces en la misma entrega (guía y factura); cada una con su PDF.
    Un segundo escaneo del mismo tipo reemplaza al anterior (pregunta antes).
-4. `[PDF ✓]` abre la vista previa local (nítida) y permite volver a escanear o quitar.
+4. `PDF` en la fila permite volver a escanear o quitar (sin vista previa propia: el escáner
+   ya mostró las páginas).
 5. Un N° llenado solo se puede editar a mano igual.
 6. La fila **Foto** desaparece donde el escáner está disponible. Los recibos antiguos siguen
    mostrando su foto (`documento_url`).
@@ -56,8 +57,8 @@ DOCUMENTO
 
 | Caso | Fuente | Qué se llena | Cómo se ve |
 |---|---|---|---|
-| 1. Timbre leído | PDF417 (TED) | N°, tipo, RUT emisor, fecha, monto | Lleno, sin marca |
-| 2. Timbre ilegible, recuadro leído | OCR del recuadro SII | N°, tipo, RUT emisor; fecha y total si aparecen | Lleno **para confirmar**: valor con ⚠ y pie "leída del texto impreso: revisa el N°" |
+| 1. Timbre leído | PDF417 (TED) | N° y tipo; RUT emisor y receptor para los avisos | Lleno, sin marca |
+| 2. Timbre ilegible, recuadro leído | OCR del recuadro SII | N° y tipo; RUT emisor para el aviso | Lleno **para confirmar**: valor en amarillo y pie "leída del texto impreso: revisa el N°" (se quita al editarlo) |
 | 3. Nada legible | — | Nada | "Sin definir", a mano |
 
 En los tres casos el PDF se guarda: el respaldo del documento no depende de leer nada.
