@@ -449,6 +449,8 @@ function OrdenesCompraPageInner() {
               onEdit={abrirEdicion}
               onCambio={refrescarDetalle}
               onEliminada={() => { close(); void recargar(); }}
+              onAbrir={id => { open(id); setModo("ver"); }}
+              onConfirmada={id => { setVista("ordenes"); open(id); setModo("ver"); }}
             />
           ) : (
             <EmptyDetail />
