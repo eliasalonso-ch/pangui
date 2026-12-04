@@ -172,7 +172,7 @@ BEGIN
 
   SELECT array_agg((e->>'oc_id')::uuid) INTO v_ids FROM jsonb_array_elements(p_items) e;
 
-  PERFORM 1 FROM public.ordenes_compra WHERE id = ANY(v_ids) FOR UPDATE;
+  PERFORM 1 FROM public.ordenes_compra WHERE id = ANY(v_ids) ORDER BY id FOR UPDATE;
 
   IF (SELECT count(*) FROM public.ordenes_compra
        WHERE id = ANY(v_ids) AND estado = 'cotizacion' AND workspace_id = public.my_workspace_id())
@@ -232,6 +232,10 @@ BEGIN
       IF (v_item->>'neto')::numeric + (v_item->>'iva')::numeric <> (v_item->>'total')::numeric THEN
         RAISE EXCEPTION 'Los totales no cuadran (neto + IVA ≠ total)';
       END IF;
+      -- Intencional: las líneas que no quedaron elegidas para ningún proveedor
+      -- (sin precio en ninguna cotización) quedan fuera de la compra a propósito.
+      -- Se borran de estas OC y solo quedan en las cotizaciones descartadas y en
+      -- la foto del comparativo (p_comparativo).
       DELETE FROM public.ordenes_compra_lineas
        WHERE orden_compra_id = (v_item->>'oc_id')::uuid AND NOT (id = ANY(v_lineas));
       UPDATE public.ordenes_compra SET
