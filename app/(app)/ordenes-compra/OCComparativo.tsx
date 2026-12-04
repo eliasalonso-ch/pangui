@@ -1,172 +1,275 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2 } from "lucide-react";
 import Modal from "@/components/Modal";
 import { formatearCLP } from "@/lib/tributario";
-import { btnSecundario as btn, btnPrimarioDetalle as btnPrimario } from "@/components/catalogo/PanelCatalogo";
-import { listGrupoCotizacion, confirmarCotizacion } from "@/lib/ordenes-compra-api";
+import {
+  btnSecundario as btn, btnPrimarioDetalle as btnPrimario, inputStyle, focoInput,
+} from "@/components/catalogo/PanelCatalogo";
+import { listProveedores } from "@/lib/proveedores-api";
+import {
+  listLineas, listPreciosCotizacion, guardarPrecioCotizacion, confirmarCotizacion,
+} from "@/lib/ordenes-compra-api";
 import {
   armarComparativo, ganadoresPorDefecto, todoA, resumirComparativo, armarConfirmacion,
+  leerPrecio, mostrarPrecio,
 } from "@/lib/oc-cotizacion";
-import type { Comparativo, ComparativoGuardado, Ganadores, OrdenCompra } from "@/types/ordenes-compra";
+import type {
+  Comparativo, ComparativoGuardado, FilaComparativo, Ganadores, OrdenCompra,
+} from "@/types/ordenes-compra";
+
+/** Proveedores activos, del mismo caché que la lista de /ordenes-compra. */
+export function useProveedoresActivos() {
+  return useQuery({
+    queryKey: ["proveedores", "lista", false],
+    queryFn: () => listProveedores(false),
+    staleTime: 15 * 60 * 1000,
+  });
+}
+
+/** Un proveedor archivado no viene en la lista de activos. */
+export function nombreProveedor(lista: { id: string; nombre: string }[] | undefined, id: string): string {
+  return lista?.find(p => p.id === id)?.nombre ?? "Proveedor archivado";
+}
 
 type Props =
-  | { open: boolean; oc: OrdenCompra; guardado?: undefined; onClose: () => void; onConfirmada: (ocIds: string[]) => void }
-  | { open: boolean; guardado: ComparativoGuardado; oc?: undefined; onClose: () => void; onConfirmada?: undefined };
+  | { oc: OrdenCompra; guardado?: undefined; onClose: () => void; onConfirmada: (ids: string[]) => void }
+  | { guardado: ComparativoGuardado; oc?: undefined; onClose: () => void; onConfirmada?: undefined };
 
 /**
- * Grilla filas = líneas, columnas = proveedores. Clic en una celda con precio
- * la hace ganadora de su fila. Por defecto gana el más barato. "Todo a X" deja
- * lo que X no tiene con el más barato de los demás.
+ * Grilla filas = materiales, columnas = proveedores de "Cotizar con". Cada
+ * celda es el precio unitario que dio ese proveedor: se guarda al salir de la
+ * celda (Tab, Enter o clic afuera); vacío o 0 = no lo tiene. Enter baja a la
+ * misma columna de la fila siguiente, para tipear la respuesta de un proveedor
+ * de corrido. Gana el más barato por total de línea; clic en la celda la elige.
+ * Con `guardado` es la foto de lo confirmado, sin inputs.
  */
 export default function OCComparativo(props: Props) {
-  const soloLectura = !!props.guardado;
-  const grupoQuery = useQuery({
-    queryKey: ["oc-grupo", props.oc ? (props.oc.grupo_id ?? props.oc.id) : "guardado"],
-    queryFn: () => listGrupoCotizacion(props.oc!),
-    enabled: props.open && !soloLectura,
-    // Los precios cambian entre apertura y apertura: nunca decidir con datos viejos.
-    staleTime: 0,
-    refetchOnMount: "always",
-  });
-  const cots = grupoQuery.data;
-  const guardado = props.guardado;
-  const comparativo: Comparativo | null = useMemo(
-    () => guardado ?? (cots?.length ? armarComparativo(cots) : null),
-    [guardado, cots],
-  );
-  // Lo elegido a mano; mientras sea null rige el defecto (o lo guardado), sin efectos que pisen los clics.
-  const [elegidos, setElegidos] = useState<Ganadores | null>(null);
+  const { oc, guardado } = props;
+  const ocId = oc?.id ?? "";
+  const queryClient = useQueryClient();
+
+  // staleTime 0: los precios pueden haber cambiado desde la última apertura.
+  const lineasQ = useQuery({ queryKey: ["oc-lineas", ocId], queryFn: () => listLineas(ocId), enabled: !!oc, staleTime: 0 });
+  const preciosQ = useQuery({ queryKey: ["oc-precios", ocId], queryFn: () => listPreciosCotizacion(ocId), enabled: !!oc, staleTime: 0 });
+  const proveedoresQ = useProveedoresActivos();
+  const cotizarCon = oc?.cotizar_con;
+
+  // Entradas estables (data de react-query y el arreglo de la OC): nada de
+  // `?? []` acá, que crea un arreglo nuevo por render y rearma todo.
+  const comparativo: Comparativo | null = useMemo(() => {
+    if (guardado) return guardado;
+    if (!lineasQ.data || !preciosQ.data || !proveedoresQ.data || !cotizarCon) return null;
+    const proveedores = cotizarCon.map(id => ({ id, nombre: nombreProveedor(proveedoresQ.data, id) }));
+    return armarComparativo(lineasQ.data, proveedores, preciosQ.data);
+  }, [guardado, lineasQ.data, preciosQ.data, proveedoresQ.data, cotizarCon]);
+
+  // Lo elegido a mano, por línea; lo demás lo decide el defecto (el más barato).
+  const [elegidos, setElegidos] = useState<Ganadores>({});
+  // Lo tipeado y aún no guardado, por celda ("grupo_linea_id|proveedor_id").
+  const [borradores, setBorradores] = useState<Record<string, string>>({});
+  const [pendientes, setPendientes] = useState(0);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const titulo = guardado ? "Comparativo de la compra" : "Precios y comparativo";
+  const errorQuery = (lineasQ.error ?? preciosQ.error ?? (comparativo ? null : proveedoresQ.error)) as Error | null;
+
   if (!comparativo) {
     return (
-      <Modal open={props.open} onClose={props.onClose} title="Comparar cotizaciones">
-        <div style={{ display: "flex", justifyContent: "center", padding: 32 }}>
-          <Loader2 size={20} className="animate-spin" style={{ color: "var(--fg-4)" }} />
-        </div>
+      <Modal open onClose={props.onClose} title={titulo}>
+        {errorQuery ? (
+          <p style={{ margin: 0, color: "var(--danger)" }}>No se pudo cargar el comparativo: {errorQuery.message}</p>
+        ) : (
+          <div style={{ display: "flex", justifyContent: "center", padding: 32 }}>
+            <Loader2 size={20} className="animate-spin" style={{ color: "var(--fg-4)" }} />
+          </div>
+        )}
       </Modal>
     );
   }
 
-  // Editable: lo elegido a mano sobre el defecto, así una fila nueva (refetch) tiene ganador.
+  const c = comparativo;
+  const porDefecto = ganadoresPorDefecto(c);
+  // Una elección a mano vale mientras ese proveedor siga teniendo precio en la fila.
   const ganadores: Ganadores = guardado
     ? guardado.ganadores
-    : { ...ganadoresPorDefecto(comparativo), ...(elegidos ?? {}) };
-  const resumen = resumirComparativo(comparativo, ganadores);
-  const varias = comparativo.columnas.length > 1;
+    : Object.fromEntries(c.filas.map(f => {
+        const e = elegidos[f.grupo_linea_id];
+        return [f.grupo_linea_id, e && f.ofertas[e] ? e : porDefecto[f.grupo_linea_id]];
+      }));
+  const resumen = resumirComparativo(c, ganadores);
+  const varias = c.columnas.length > 1;
+  const nombre = (id: string) => c.columnas.find(x => x.proveedor_id === id)?.proveedor_nombre ?? "";
+  const mejorUnico = resumen.todoAlMasBarato ? nombre(resumen.todoAlMasBarato.proveedor_id) : null;
+  const refrescando = pendientes > 0 || preciosQ.isFetching || lineasQ.isFetching;
 
-  async function confirmar() {
-    if (guardado || !props.onConfirmada || !cots || !comparativo) return;
-    const ganadoras = comparativo.columnas.filter(c => resumen.porProveedor[c.oc_id] > 0);
-    const aviso = resumen.sinGanador > 0 ? `\n\n${resumen.sinGanador} línea(s) sin precio quedan fuera.` : "";
-    if (!confirm(`Se crea${ganadoras.length > 1 ? "n" : ""} ${ganadoras.length} orden${ganadoras.length > 1 ? "es" : ""} de compra en borrador: ${ganadoras.map(c => c.proveedor_nombre).join(", ")}.${aviso}`)) return;
-    setOcupado(true); setError(null);
+  async function guardar(f: FilaComparativo, proveedorId: string, k: string) {
+    if (!(k in borradores)) return;
+    const texto = borradores[k];
+    const quitar = () => setBorradores(b => {
+      if (b[k] !== texto) return b; // siguió tipeando: no pisar
+      const { [k]: _, ...resto } = b;
+      return resto;
+    });
+    const precio = leerPrecio(texto);
+    const actual = f.ofertas[proveedorId]?.precio_unitario ?? 0;
+    if (precio === null) { setError(`No se entiende el precio "${texto}". Escríbelo como 1.250 o 1250.`); quitar(); return; }
+    if (precio === actual) { quitar(); return; }
+    setPendientes(n => n + 1); setError(null);
     try {
-      const guardar: ComparativoGuardado = { ...comparativo, ganadores, confirmado_at: new Date().toISOString() };
-      props.onConfirmada(await confirmarCotizacion(armarConfirmacion(cots, ganadores), guardar));
-    } catch (e) { setError((e as Error).message); }
-    finally { setOcupado(false); }
+      await guardarPrecioCotizacion(ocId, f.grupo_linea_id, proveedorId, precio);
+      await queryClient.invalidateQueries({ queryKey: ["oc-precios", ocId] });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      quitar();
+      setPendientes(n => n - 1);
+    }
   }
 
-  const celda: React.CSSProperties = { padding: "8px 10px", borderBottom: "1px solid var(--border)", fontSize: 14, textAlign: "right", whiteSpace: "nowrap" };
-  const mejorUnico = resumen.todoAlMasBarato
-    ? comparativo.columnas.find(c => c.oc_id === resumen.todoAlMasBarato!.oc_id)?.proveedor_nombre
-    : null;
+  async function confirmar() {
+    if (!oc || !props.onConfirmada) return;
+    const items = armarConfirmacion(c, ganadores);
+    if (items.length === 0) return;
+    const lista = items.map(i => `${nombre(i.proveedor_id)} (${formatearCLP(resumen.porProveedor[i.proveedor_id] ?? 0)} neto)`).join(", ");
+    const sin = resumen.sinGanador > 0 ? `\n\n${resumen.sinGanador} línea(s) sin precio quedan fuera.` : "";
+    const n = items.length;
+    if (!confirm(`Se crea${n > 1 ? "rán" : "rá"} ${n} orden${n > 1 ? "es" : ""} de compra en borrador: ${lista}.${sin}\n\n¿Confirmar?`)) return;
+    setOcupado(true); setError(null);
+    try {
+      const foto: ComparativoGuardado = { ...c, ganadores, confirmado_at: new Date().toISOString() };
+      props.onConfirmada(await confirmarCotizacion(oc.id, items, foto));
+    } catch (e) {
+      setError((e as Error).message);
+      setOcupado(false);
+    }
+  }
+
+  /** Enter baja (Shift+Enter sube) en la misma columna; salir de la celda la guarda. */
+  function moverCon(e: React.KeyboardEvent<HTMLInputElement>, fila: number, col: number) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const sig = document.querySelector<HTMLInputElement>(`[data-celda="${fila + (e.shiftKey ? -1 : 1)}:${col}"]`);
+    if (sig) sig.focus(); else e.currentTarget.blur();
+  }
+
+  const celda: React.CSSProperties = { padding: "8px 10px", borderBottom: "1px solid var(--border)", fontSize: 14, textAlign: "right", whiteSpace: "nowrap", verticalAlign: "top" };
 
   return (
     <Modal
-      open={props.open} onClose={props.onClose} busy={ocupado} width={820}
-      title={soloLectura ? "Comparativo de la compra" : "Comparar cotizaciones"}
+      open onClose={props.onClose} busy={ocupado} width={1040} title={titulo}
       footer={
         <>
-          {error && <span style={{ flex: 1, fontSize: 14, color: "var(--danger)" }}>{error}</span>}
-          <button onClick={props.onClose} disabled={ocupado} style={btn}>{soloLectura ? "Cerrar" : "Cancelar"}</button>
-          {!soloLectura && (
-            <button onClick={confirmar} disabled={ocupado || grupoQuery.isFetching || resumen.totalCompra === 0} style={btnPrimario}>
+          <span style={{ flex: 1, fontSize: 14, color: error ? "var(--danger)" : "var(--fg-3)" }}>
+            {error ?? (refrescando ? "Guardando…" : "")}
+          </span>
+          <button onClick={props.onClose} disabled={ocupado} style={btn}>Cerrar</button>
+          {!guardado && (
+            <button onClick={confirmar} disabled={ocupado || refrescando || resumen.totalCompra === 0}
+              style={{ ...btnPrimario, opacity: ocupado || refrescando || resumen.totalCompra === 0 ? 0.5 : 1 }}>
               {ocupado ? "Confirmando…" : "Confirmar compra"}
             </button>
           )}
         </>
       }
     >
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ borderCollapse: "collapse", width: "100%" }}>
-            <thead>
-              <tr>
-                <th style={{ ...celda, textAlign: "left" }}>Material</th>
-                <th style={celda}>Cant.</th>
-                {comparativo.columnas.map(c => (
-                  <th key={c.oc_id} style={celda}>
-                    <div>{c.proveedor_nombre}</div>
-                    {!soloLectura && varias && (
-                      <button onClick={() => setElegidos(todoA(comparativo, c.oc_id))}
-                        style={{ ...btn, height: 26, fontSize: 13, marginTop: 4 }}>
-                        Todo a {c.proveedor_nombre}
-                      </button>
-                    )}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {comparativo.filas.map(f => (
-                <tr key={f.grupo_linea_id}>
-                  <td style={{ ...celda, textAlign: "left", whiteSpace: "normal" }}>
-                    {f.descripcion}{f.codigo ? <span style={{ color: "var(--fg-3)" }}> · {f.codigo}</span> : null}
-                  </td>
-                  <td style={celda}>{f.cantidad} {f.unidad}</td>
-                  {comparativo.columnas.map(c => {
-                    const o = f.ofertas[c.oc_id];
-                    const tiene = !!o && o.precio_unitario > 0;
-                    const gana = ganadores[f.grupo_linea_id] === c.oc_id;
-                    return (
-                      <td key={c.oc_id} style={celda}>
-                        {tiene ? (
-                          <button
-                            disabled={soloLectura}
-                            onClick={() => setElegidos({ ...ganadores, [f.grupo_linea_id]: c.oc_id })}
-                            aria-pressed={gana}
-                            style={{
-                              display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 8px",
-                              borderRadius: 6, fontFamily: "inherit", fontSize: 14,
-                              cursor: soloLectura ? "default" : "pointer",
-                              border: "1px solid " + (gana ? "var(--brand)" : "transparent"),
-                              background: gana ? "var(--brand-tint)" : "transparent",
-                              color: gana ? "var(--brand)" : "var(--fg-1)",
-                            }}>
-                            {gana && <Check size={14} />}
-                            {formatearCLP(o.total)}
-                          </button>
-                        ) : (
-                          <span style={{ color: "var(--fg-4)" }}>No tiene</span>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
+      {!guardado && (
+        <p style={{ margin: 0, fontSize: 14, color: "var(--fg-3)" }}>
+          Escribe el precio unitario que dio cada proveedor (Enter baja a la fila siguiente). Gana el más barato; clic en una celda para elegir otro.
+        </p>
+      )}
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ borderCollapse: "collapse", width: "100%" }}>
+          <thead>
+            <tr style={{ color: "var(--fg-3)" }}>
+              <th style={{ ...celda, textAlign: "left", fontWeight: 400 }}>Material</th>
+              {c.columnas.map(col => (
+                <th key={col.proveedor_id} style={{ ...celda, fontWeight: 400 }}>
+                  <div style={{ color: "var(--fg-1)" }}>{col.proveedor_nombre}</div>
+                  {!guardado && varias && (
+                    <button onClick={() => setElegidos(todoA(c, col.proveedor_id))} tabIndex={-1}
+                      style={{ ...btn, height: 26, fontSize: 13, marginTop: 4, marginLeft: "auto" }}>
+                      Todo a {col.proveedor_nombre}
+                    </button>
+                  )}
+                </th>
               ))}
-              <tr>
-                <td style={{ ...celda, textAlign: "left" }} colSpan={2}>Compra según lo elegido (neto)</td>
-                {comparativo.columnas.map(c => (
-                  <td key={c.oc_id} style={{ ...celda, fontWeight: 600 }}>{formatearCLP(resumen.porProveedor[c.oc_id] ?? 0)}</td>
-                ))}
+            </tr>
+          </thead>
+          <tbody>
+            {c.filas.map((f, fi) => (
+              <tr key={f.grupo_linea_id}>
+                <td style={{ ...celda, textAlign: "left", whiteSpace: "normal", minWidth: 220 }}>
+                  <div style={{ color: "var(--fg-1)" }}>{f.descripcion}</div>
+                  <div style={{ color: "var(--fg-3)" }}>
+                    {f.cantidad.toLocaleString("es-CL", { maximumFractionDigits: 2 })} {f.unidad}{f.codigo ? ` · ${f.codigo}` : ""}
+                  </div>
+                </td>
+                {c.columnas.map((col, ci) => {
+                  const pid = col.proveedor_id;
+                  const o = f.ofertas[pid];
+                  const gana = !!o && ganadores[f.grupo_linea_id] === pid;
+                  const k = `${f.grupo_linea_id}|${pid}`;
+                  const elegir = () => { if (!guardado && o) setElegidos(g => ({ ...g, [f.grupo_linea_id]: pid })); };
+                  return (
+                    <td key={pid}
+                      onClick={e => { if ((e.target as HTMLElement).tagName !== "INPUT") elegir(); }}
+                      style={{
+                        ...celda,
+                        cursor: !guardado && o ? "pointer" : "default",
+                        background: gana ? "var(--brand-tint)" : undefined,
+                        boxShadow: gana ? "inset 0 0 0 1px var(--brand)" : undefined,
+                      }}>
+                      {guardado ? (
+                        <div style={{ color: o ? "var(--fg-1)" : "var(--fg-4)" }}>
+                          {o ? formatearCLP(o.precio_unitario) : "No tiene"}
+                        </div>
+                      ) : (
+                        <input
+                          type="text" inputMode="decimal" placeholder="—"
+                          aria-label={`Precio unitario de ${col.proveedor_nombre} para ${f.descripcion}`}
+                          data-celda={`${fi}:${ci}`}
+                          value={borradores[k] ?? mostrarPrecio(o?.precio_unitario ?? 0)}
+                          disabled={ocupado}
+                          onChange={e => { const v = e.target.value; setBorradores(b => ({ ...b, [k]: v })); }}
+                          onFocus={e => { focoInput.onFocus(e); e.currentTarget.select(); }}
+                          onBlur={e => { focoInput.onBlur(e); void guardar(f, pid, k); }}
+                          onKeyDown={e => moverCon(e, fi, ci)}
+                          style={{ ...inputStyle, width: 120, height: 34, textAlign: "right" }}
+                        />
+                      )}
+                      <div style={{ marginTop: 4, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, color: gana ? "var(--brand)" : "var(--fg-3)" }}>
+                        {gana && <Check size={13} />}
+                        {o ? formatearCLP(o.total) : guardado ? "" : "No tiene"}
+                      </div>
+                    </td>
+                  );
+                })}
               </tr>
-            </tbody>
-          </table>
-        </div>
+            ))}
+            <tr>
+              <td style={{ ...celda, textAlign: "left", color: "var(--fg-3)" }}>Compra según lo elegido (neto)</td>
+              {c.columnas.map(col => (
+                <td key={col.proveedor_id} style={{ ...celda, fontWeight: 500, color: "var(--fg-1)" }}>
+                  {formatearCLP(resumen.porProveedor[col.proveedor_id] ?? 0)}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-        <div style={{ fontSize: 14, color: "var(--fg-2)" }}>
-          Total de la compra: <strong>{formatearCLP(resumen.totalCompra)}</strong> neto
-          {varias && resumen.ahorro != null && resumen.ahorro > 0 && mejorUnico && (
-            <> · ahorras {formatearCLP(resumen.ahorro)} contra comprarle todo a {mejorUnico}</>
-          )}
-          {resumen.sinGanador > 0 && <> · <span style={{ color: "var(--warning)" }}>{resumen.sinGanador} sin precio</span></>}
-        </div>
+      <div style={{ fontSize: 14, color: "var(--fg-2)" }}>
+        Total de la compra: <strong style={{ fontWeight: 500, color: "var(--fg-1)" }}>{formatearCLP(resumen.totalCompra)}</strong> neto
+        {varias && resumen.ahorro != null && resumen.ahorro > 0 && mejorUnico && (
+          <> · ahorras {formatearCLP(resumen.ahorro)} contra comprarle todo a {mejorUnico}</>
+        )}
+        {resumen.sinGanador > 0 && (
+          <> · <span style={{ color: "var(--warning)" }}>{resumen.sinGanador} línea{resumen.sinGanador > 1 ? "s" : ""} sin precio</span></>
+        )}
       </div>
     </Modal>
   );

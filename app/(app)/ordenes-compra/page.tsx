@@ -464,7 +464,12 @@ function OrdenesCompraPageInner() {
               onCambio={refrescarDetalle}
               onEliminada={() => { close(); void recargar(); }}
               onAbrir={id => { open(id); setModo("ver"); }}
-              onConfirmada={id => { open(id); setModo("ver"); }}
+              onConfirmada={ids => {
+                // La cotización quedó adjudicada y nacieron OC: a la pestaña Órdenes, en la primera.
+                void recargar();
+                setVista("ordenes");
+                if (ids[0]) { open(ids[0]); setModo("ver"); } else void refrescarDetalle();
+              }}
             />
           ) : (
             <EmptyDetail />

@@ -135,7 +135,26 @@ export function armarConfirmacion(c: Comparativo, g: Ganadores): ItemConfirmacio
   });
 }
 
-export type LineaTexto = Pick<OrdenCompraLinea, "descripcion" | "codigo" | "cantidad" | "unidad">;
+/**
+ * Precio tipeado en la grilla, en formato chileno: "1.250" son mil doscientos
+ * cincuenta (no 1,25) y "1.250,5" lleva decimales. Se pega tal cual desde el
+ * PDF del proveedor, con "$" y espacios. Vacío = 0 (borra). null = no se entiende.
+ */
+export function leerPrecio(texto: string): number | null {
+  let s = texto.replace(/[$\s]/g, "");
+  if (s === "") return 0;
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** El precio como se muestra en el input: "1.250", "1.250,5". */
+export function mostrarPrecio(n: number): string {
+  return n > 0 ? n.toLocaleString("es-CL", { maximumFractionDigits: 2 }) : "";
+}
+
+export type LineaTexto =Pick<OrdenCompraLinea, "descripcion" | "codigo" | "cantidad" | "unidad">;
 
 /** Texto para pegar en el chat del proveedor. Sin precios: eso lo pone él. */
 export function textoWhatsApp(numeroCotizacion: number | null, lineas: LineaTexto[]): string {

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   armarComparativo, ganadoresPorDefecto, todoA, resumirComparativo, armarConfirmacion, textoWhatsApp,
+  leerPrecio, mostrarPrecio,
 } from "@/lib/oc-cotizacion";
 import { etiquetaNumeroOC } from "@/types/ordenes-compra";
 import type { OrdenCompraLinea, PrecioCotizacion } from "@/types/ordenes-compra";
@@ -146,5 +147,22 @@ describe("etiquetaNumeroOC", () => {
     expect(etiquetaNumeroOC({ estado: "descartada", numero: null, numero_manual: null, numero_cotizacion: 13 })).toBe("C-13");
     expect(etiquetaNumeroOC({ estado: "borrador", numero: 45, numero_manual: null, numero_cotizacion: 12 })).toBe("#45");
     expect(etiquetaNumeroOC({ estado: "aprobada", numero: 45, numero_manual: "OC-2026-01", numero_cotizacion: null })).toBe("OC-2026-01");
+  });
+});
+
+describe("leerPrecio", () => {
+  it("lee el formato chileno: el punto es de miles, la coma es decimal", () => {
+    expect(leerPrecio("1.250")).toBe(1250);
+    expect(leerPrecio("$ 12.345.678")).toBe(12345678);
+    expect(leerPrecio("1.250,5")).toBe(1250.5);
+    expect(leerPrecio("1250")).toBe(1250);
+    expect(leerPrecio("12.5")).toBe(12.5);
+    expect(leerPrecio("")).toBe(0);
+    expect(leerPrecio("abc")).toBeNull();
+    expect(leerPrecio("-5")).toBeNull();
+  });
+  it("lo que muestra el input vuelve a leerse igual", () => {
+    for (const n of [1000, 1250, 1250.5, 12345678]) expect(leerPrecio(mostrarPrecio(n))).toBe(n);
+    expect(mostrarPrecio(0)).toBe("");
   });
 });

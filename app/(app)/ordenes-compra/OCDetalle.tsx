@@ -4,13 +4,13 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Pencil, Check, X, Send, PackageCheck, Loader2, FileDown, AlertTriangle,
-  MessageCircle, Share2, Ban, Link2, MoreVertical, ChevronRight, RotateCcw, Trash2, Scale, Copy,
+  MessageCircle, Share2, Ban, Link2, MoreVertical, ChevronRight, RotateCcw, Trash2, Scale, ShoppingCart,
 } from "lucide-react";
 import { formatearCLP } from "@/lib/tributario";
 import {
   listLineas, listRecepciones, aprobarOC, rechazarOC, descargarPDF, enviarAlProveedor,
   confirmarPrecios, marcarEnviada, completarOC, generarPDF, compartirPDF, getEmisorOC,
-  reabrirOC, deleteOrdenCompra, listGrupoCotizacion, descartarCotizacion,
+  reabrirOC, deleteOrdenCompra, descartarCotizacion, getOrdenCompra, listOCsDeCotizacion,
 } from "@/lib/ordenes-compra-api";
 import { textoWhatsApp } from "@/lib/oc-cotizacion";
 import { plazoReclamo } from "@/lib/oc-recepcion";
@@ -22,8 +22,7 @@ import type { OrdenCompra } from "@/types/ordenes-compra";
 import OCRecepcionModal from "./OCRecepcionModal";
 import OCHistorial from "./OCHistorial";
 import OCReciboModal from "./OCReciboModal";
-import OCCotizarConModal from "./OCCotizarConModal";
-import OCComparativo from "./OCComparativo";
+import OCComparativo, { useProveedoresActivos, nombreProveedor } from "./OCComparativo";
 
 /** Fechas 'date' de Postgres: se parten a mano para no pasar por el parser de
  *  Date, que interpreta "2026-10-01" como UTC y puede restar un día. */
@@ -51,10 +50,10 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
   onEdit: () => void;
   onCambio: () => void;
   onEliminada: () => void;
-  /** Abre otra cotización del grupo en el panel. */
+  /** Abre otra OC en el panel (la cotización de origen o una OC generada). */
   onAbrir: (id: string) => void;
-  /** Tras confirmar la compra (la usa el comparativo): lleva a la OC nacida. */
-  onConfirmada: (ocId: string) => void;
+  /** Tras confirmar la compra (la usa el comparativo): ids de las OC creadas. */
+  onConfirmada: (ids: string[]) => void;
 }) {
   const queryClient = useQueryClient();
   const [ocupado, setOcupado] = useState(false);
@@ -64,7 +63,6 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
   const [copiado, setCopiado] = useState(false);
   const [reciboId, setReciboId] = useState<string | null>(null);
   const [copiadoTexto, setCopiadoTexto] = useState(false);
-  const [cotizandoCon, setCotizandoCon] = useState(false);
   const [comparando, setComparando] = useState(false);
   const [verComparativo, setVerComparativo] = useState(false);
 
@@ -95,13 +93,22 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
   const cotizando = oc.estado === "cotizacion";
   const esCot = esCotizacion(oc.estado);
   const editable = cotizando || oc.estado === "borrador" || oc.estado === "pendiente_aprobacion";
-  const grupoQuery = useQuery({
-    queryKey: ["oc-grupo", oc.grupo_id ?? oc.id],
-    queryFn: () => listGrupoCotizacion(oc),
-    enabled: cotizando,
-    staleTime: 30 * 1000,
+  const proveedoresQuery = useProveedoresActivos();
+  // Adjudicada: las OC que salieron de ella.
+  const generadasQuery = useQuery({
+    queryKey: ["oc-de-cotizacion", oc.id],
+    queryFn: () => listOCsDeCotizacion(oc.id),
+    enabled: oc.estado === "adjudicada",
   });
-  const grupo = grupoQuery.data ?? [];
+  // OC nacida de una cotización: la cotización (ya adjudicada, no cambia) para su N° y su comparativo.
+  const origenQuery = useQuery({
+    queryKey: ["oc-cotizacion-origen", oc.cotizacion_id],
+    queryFn: () => getOrdenCompra(oc.cotizacion_id!),
+    enabled: !!oc.cotizacion_id,
+    staleTime: 60 * 60 * 1000,
+  });
+  const origen = origenQuery.data;
+  const comparativoGuardado = oc.comparativo ?? origen?.comparativo ?? null;
   // 'recibida' (llegó todo) sigue recibiendo, por si llega algo de más.
   const recibible = oc.estado === "enviada" || oc.estado === "recibida_parcial" || oc.estado === "recibida";
 
@@ -111,7 +118,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
    * iPhone lo pierde si primero hay que esperar al servidor. La llave lleva
    * `updated_at` para que un cambio en la OC genere un PDF nuevo.
    */
-  const compartible = oc.estado === "aprobada" || recibible;
+  const compartible = oc.estado === "aprobada" || recibible || cotizando;
   const pdfQuery = useQuery({
     queryKey: ["oc-pdf", oc.id, oc.updated_at],
     queryFn: () => generarPDF(oc.id),
@@ -130,7 +137,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
   const principal = !isAdmin ? null
     : cotizando ? (
       <button onClick={() => setComparando(true)} disabled={ocupado} style={btnPrimario}>
-        <Scale size={14} /> {oc.grupo_id ? "Comparar y confirmar" : "Confirmar compra"}
+        <Scale size={14} /> Precios y comparativo
       </button>
     ) : editable ? (
       // Quien arma la OC es admin: aprobar directo desde borrador. Una OC
@@ -177,19 +184,18 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
       },
       disabled: !lineasQuery.data,
     });
-    opcionesMenu.push({ label: "Cotizar también con…", icon: <Copy size={16} />, onClick: () => { setMenu(false); setCotizandoCon(true); } });
-    opcionesMenu.push({
-      label: "Descartar", icon: <Ban size={16} />, peligro: true,
-      onClick: () => { if (confirm("¿Descartar esta cotización? Queda guardada, pero ya no se puede confirmar.")) accion(() => descartarCotizacion(oc.id)); },
-    });
   }
-  if (isAdmin && !esCot) opcionesMenu.push({
+  if (isAdmin && (!esCot || cotizando)) opcionesMenu.push({
     label: "Descargar PDF", icon: <FileDown size={16} />,
     // Descargar no cambia nada: sin onCambio.
     onClick: async () => {
       setMenu(false); setError(null);
       try { await descargarPDF(oc.id); } catch (e) { setError((e as Error).message); }
     },
+  });
+  if (isAdmin && cotizando) opcionesMenu.push({
+    label: "Descartar", icon: <Ban size={16} />, peligro: true,
+    onClick: () => { if (confirm("¿Descartar esta cotización? Queda guardada, pero ya no se puede confirmar.")) accion(() => descartarCotizacion(oc.id)); },
   });
   if (isAdmin && oc.estado === "aprobada") opcionesMenu.push({
     label: "Enviar por correo", icon: <Send size={16} />,
@@ -229,7 +235,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
       const aviso = recepciones.length > 0
         ? " Se borran también sus recibos y comentarios; el stock que ya entró no cambia."
         : " Se borran también sus comentarios.";
-      if (!confirm(`¿Eliminar esta orden de compra? No se puede deshacer.${aviso}`)) return;
+      if (!confirm(`¿Eliminar esta ${esCot ? "cotización" : "orden de compra"}? No se puede deshacer.${aviso}`)) return;
       setOcupado(true); setError(null); setMenu(false);
       deleteOrdenCompra(oc.id)
         .then(onEliminada)
@@ -277,18 +283,14 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
               <span style={{ color: "var(--fg-3)" }}> · de C-{oc.numero_cotizacion}</span>
             )}
           </h1>
-          {cotizando && grupo.length > 1 && (
+          {esCot && (
             <div style={{ marginTop: 6, fontSize: 14, color: "var(--fg-3)" }}>
-              Cotizando con:{" "}
-              {grupo.map((c, i) => (
-                <span key={c.oc_id}>
-                  {i > 0 && ", "}
-                  <button onClick={() => onAbrir(c.oc_id)} disabled={c.oc_id === oc.id}
-                    style={{ background: "none", border: "none", padding: 0, font: "inherit", cursor: c.oc_id === oc.id ? "default" : "pointer", color: c.oc_id === oc.id ? "var(--fg-1)" : "var(--brand-fg)" }}>
-                    {c.proveedor_nombre}
-                  </button>{" "}(C-{c.numero_cotizacion})
-                </span>
-              ))}
+              Cotizar con:{" "}
+              <span style={{ color: "var(--fg-1)" }}>
+                {oc.cotizar_con.length === 0 ? "Sin proveedores"
+                  : proveedoresQuery.data ? oc.cotizar_con.map(id => nombreProveedor(proveedoresQuery.data, id)).join(", ")
+                  : "…"}
+              </span>
             </div>
           )}
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 4, fontSize: 14 }}>
@@ -297,8 +299,14 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
                 ? <a href={`/planes?id=${oc.plan_id}`} style={{ color: "var(--brand-fg)", textDecoration: "none" }}>Generada por un plan</a>
                 : <span style={{ color: "var(--fg-3)" }}>Generada por un plan</span>
             )}
+            {oc.cotizacion_id && (
+              <button onClick={() => onAbrir(oc.cotizacion_id!)}
+                style={{ background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer", color: "var(--brand-fg)" }}>
+                De cotización {origen ? etiquetaNumeroOC(origen) : "…"}
+              </button>
+            )}
             <a href="#comentarios" style={{ color: "var(--brand-fg)", textDecoration: "none" }}>Comentarios</a>
-            {oc.comparativo && (
+            {comparativoGuardado && (
               <button onClick={() => setVerComparativo(true)} style={{ ...btn, height: 26, fontSize: 13 }}>
                 <Scale size={14} /> Ver comparativo
               </button>
@@ -384,7 +392,8 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
           </span>
         </Campo>
         <Campo label="Entrega esperada">{fechaCorta(oc.fecha_entrega_esperada)}</Campo>
-        <Campo label="Proveedor">
+        {/* Una cotización no tiene proveedor ni contacto: va a todos los de "Cotizar con". */}
+        {!esCot && <Campo label="Proveedor">
           {oc.proveedor ? (
             <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{
@@ -397,15 +406,15 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
               </span>
             </span>
           ) : "Sin proveedor"}
-        </Campo>
-        <Campo label="Atención">
+        </Campo>}
+        {!esCot && <Campo label="Atención">
           {oc.contacto ? (
             <>
               <span style={{ display: "block", color: "var(--fg-1)" }}>{oc.contacto.nombre}{oc.contacto.cargo ? ` · ${oc.contacto.cargo}` : ""}</span>
               <span style={{ display: "block", color: "var(--fg-3)" }}>{[oc.contacto.telefono, oc.contacto.email].filter(Boolean).join(" · ")}</span>
             </>
           ) : "—"}
-        </Campo>
+        </Campo>}
         <Campo label="Emisión">{fechaCorta(oc.fecha_emision)}</Campo>
         <Campo label="Condiciones de pago">{oc.condiciones_pago || "—"}</Campo>
         {oc.cotizacion_numero && (
@@ -458,7 +467,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
                       </td>
                     )}
                     {!esCot && <td style={{ ...celda, color: pendiente > 0 && oc.estado !== "borrador" ? "var(--warning)" : "var(--fg-3)" }}>{pendiente}</td>}
-                    <td style={celda}>{esCot && l.precio_unitario === 0 ? <span style={{ color: "var(--fg-3)" }}>Sin precio</span> : formatearCLP(l.precio_unitario)}</td>
+                    <td style={celda}>{esCot && l.precio_unitario === 0 ? "—" : formatearCLP(l.precio_unitario)}</td>
                     <td style={celda}>{esCot && l.precio_unitario === 0 ? "—" : formatearCLP(l.total)}</td>
                   </tr>
                 );
@@ -483,6 +492,45 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
           </div>
         </div>
       </div>
+
+      {oc.estado === "adjudicada" && (
+        <>
+          <Titulo>Órdenes de compra generadas</Titulo>
+          <div style={{ border: "1px solid var(--border)", borderRadius: "var(--r-md)", overflow: "hidden", marginBottom: 20, background: "var(--surface-1)" }}>
+            {generadasQuery.error ? (
+              <div style={{ padding: "10px 12px", fontSize: 14, color: "var(--danger)" }}>{(generadasQuery.error as Error).message}</div>
+            ) : !generadasQuery.data ? (
+              <div style={{ display: "flex", justifyContent: "center", padding: 16 }}>
+                <Loader2 size={18} className="animate-spin" style={{ color: "var(--fg-4)" }} />
+              </div>
+            ) : generadasQuery.data.length === 0 ? (
+              <div style={{ padding: "10px 12px", fontSize: 14, color: "var(--fg-3)" }}>Ninguna (se eliminaron).</div>
+            ) : generadasQuery.data.map((g, i) => (
+              <div key={g.id} role="button" tabIndex={0}
+                onClick={() => onAbrir(g.id)}
+                onKeyDown={e => { if (e.key === "Enter") onAbrir(g.id); }}
+                onMouseEnter={e => { e.currentTarget.style.background = "var(--surface-hover)"; }}
+                onMouseLeave={e => { e.currentTarget.style.background = ""; }}
+                style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderTop: i === 0 ? "none" : "1px solid var(--border)", fontSize: 14, cursor: "pointer" }}>
+                <span style={{
+                  width: 32, height: 32, borderRadius: "var(--r-sm)", flexShrink: 0, background: "var(--brand-tint)", color: "var(--brand)",
+                  display: "inline-flex", alignItems: "center", justifyContent: "center",
+                }}>
+                  <ShoppingCart size={16} />
+                </span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: "block", color: "var(--fg-1)" }}>
+                    OC {etiquetaNumeroOC({ ...g, numero_cotizacion: null })} · {g.proveedor_nombre}
+                  </span>
+                  <span style={{ display: "block", color: ESTADO_OC_COLOR[g.estado] }}>{ESTADO_OC_LABELS[g.estado]}</span>
+                </span>
+                <span style={{ color: "var(--fg-1)", width: 110, textAlign: "right" }}>{formatearCLP(g.total)}</span>
+                <ChevronRight size={16} style={{ color: "var(--fg-3)", flexShrink: 0 }} />
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       {/* Entregas recibidas. La OC acumula el total por línea, pero sin esto se
           pierde el "llegaron 10 el martes y 493 el jueves", que es justo lo que
@@ -594,34 +642,20 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
         onClose={() => setReciboId(null)}
       />
 
-      <OCCotizarConModal
-        open={cotizandoCon}
-        ocId={oc.id}
-        excluir={[oc.proveedor_id, ...grupo.map(c => c.proveedor_id)].filter(Boolean) as string[]}
-        onClose={() => setCotizandoCon(false)}
-        onCreada={id => {
-          setCotizandoCon(false);
-          void queryClient.invalidateQueries({ queryKey: ["oc-grupo"] });
-          onCambio();
-          onAbrir(id);
-        }}
-      />
-
       {comparando && cotizando && (
         <OCComparativo
-          open
           oc={oc}
           onClose={() => setComparando(false)}
           onConfirmada={ids => {
             setComparando(false);
-            void queryClient.invalidateQueries({ queryKey: ["oc-grupo"] });
-            onCambio();
-            if (ids[0]) onConfirmada(ids[0]);
+            // Sin onCambio: recargaría esta cotización y podría pisar la OC que abre la página.
+            void queryClient.invalidateQueries({ queryKey: ["oc-de-cotizacion", oc.id] });
+            onConfirmada(ids);
           }}
         />
       )}
-      {verComparativo && oc.comparativo && (
-        <OCComparativo open guardado={oc.comparativo} onClose={() => setVerComparativo(false)} />
+      {verComparativo && comparativoGuardado && (
+        <OCComparativo guardado={comparativoGuardado} onClose={() => setVerComparativo(false)} />
       )}
 
       <OCRecepcionModal
