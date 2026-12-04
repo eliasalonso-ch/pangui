@@ -8,7 +8,8 @@ import { Plus, Search, X, Loader2, ShoppingCart } from "lucide-react";
 import { formatearCLP } from "@/lib/tributario";
 import {
   listOrdenesCompra, getOrdenCompra, listLineas,
-  createOrdenCompra, updateOrdenCompra, OC_PAGE_SIZE, type VistaOC,
+  createOrdenCompra, updateOrdenCompra, cotizarTambienCon, listGrupoCotizacion,
+  OC_PAGE_SIZE, type VistaOC,
 } from "@/lib/ordenes-compra-api";
 import { listProveedores } from "@/lib/proveedores-api";
 import { usePartesCatalogo } from "@/lib/queries";
@@ -59,6 +60,7 @@ function OrdenesCompraPageInner() {
   const [rol, setRol] = useState<string | null>(null);
   const [detalle, setDetalle] = useState<OrdenCompra | null>(null);
   const [lineasDetalle, setLineasDetalle] = useState<OrdenCompraLineaForm[]>([]);
+  const [yaCotizan, setYaCotizan] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [vista, setVista] = useState<VistaOC>("ordenes");
   const { selectedId, open, close } = useDeepLinkId("/ordenes-compra");
@@ -216,13 +218,29 @@ function OrdenesCompraPageInner() {
       grupo_linea_id: x.grupo_linea_id,
       exenta: x.exenta,
     })));
+    setYaCotizan(esCotizacion(detalle.estado)
+      ? (await listGrupoCotizacion(detalle)).map(c => c.proveedor_id).filter((id): id is string => !!id)
+      : []);
     setModo("editar");
   }
 
-  async function handleCreate(v: OrdenCompraForm) {
+  // Copia la cotización a cada proveedor extra. Si una falla, la cotización ya
+  // quedó guardada: se avisa en vez de dejar el formulario abierto (reintentar
+  // crearía otra).
+  async function cotizarConVarios(ocId: string, proveedores: string[]) {
+    try {
+      for (const p of proveedores) await cotizarTambienCon(ocId, p);
+    } catch (e) {
+      setError(`La cotización se guardó, pero no se pudo copiar a todos los proveedores: ${(e as Error).message}`);
+    }
+    if (proveedores.length) queryClient.invalidateQueries({ queryKey: ["oc-grupo"] });
+  }
+
+  async function handleCreate(v: OrdenCompraForm, tambienCon: string[]) {
     setGuardando(true); setError(null);
     try {
       const nueva = await createOrdenCompra({ ...v, estado: vista === "cotizaciones" ? "cotizacion" : "borrador" });
+      if (vista === "cotizaciones") await cotizarConVarios(nueva.id, tambienCon);
       await recargar();
       open(nueva.id);
       setModo("ver");
@@ -231,11 +249,12 @@ function OrdenesCompraPageInner() {
     } finally { setGuardando(false); }
   }
 
-  async function handleUpdate(v: OrdenCompraForm) {
+  async function handleUpdate(v: OrdenCompraForm, tambienCon: string[]) {
     if (!detalle) return;
     setGuardando(true); setError(null);
     try {
       await updateOrdenCompra(detalle.id, v);
+      if (esCotizacion(detalle.estado)) await cotizarConVarios(detalle.id, tambienCon);
       setDetalle(await getOrdenCompra(detalle.id));
       queryClient.invalidateQueries({ queryKey: ["oc-lineas", detalle.id] });
       queryClient.invalidateQueries({ queryKey: ["oc-grupo"] });
@@ -442,6 +461,7 @@ function OrdenesCompraPageInner() {
               key={detalle.id}
               inicial={detalle}
               cotizacion={esCotizacion(detalle.estado)}
+              yaCotizan={yaCotizan}
               lineasIniciales={lineasDetalle}
               wsId={wsId}
               guardando={guardando}

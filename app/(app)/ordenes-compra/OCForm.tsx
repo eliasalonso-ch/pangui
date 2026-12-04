@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from "react";
 import {
-  Truck, Hash, CalendarDays, DollarSign, FileText, MapPin, Package, Percent, Tag, UserRound,
+  Truck, Hash, CalendarDays, DollarSign, FileText, MapPin, Package, Percent, Tag, UserRound, Users,
 } from "lucide-react";
+import { MultiSelect } from "@/components/ordenes/CategoriaMultiSelect";
 import { useContactos } from "../proveedores/ProveedorContactos";
 import { createClient } from "@/lib/supabase";
 import {
@@ -20,7 +21,7 @@ import CostosPicker from "./CostosPicker";
 import type { OrdenCompra, OrdenCompraForm, OrdenCompraLineaForm } from "@/types/ordenes-compra";
 
 export default function OCForm({
-  inicial, lineasIniciales, wsId, guardando, error, onCancel, onSubmit, cotizacion,
+  inicial, lineasIniciales, wsId, guardando, error, onCancel, onSubmit, cotizacion, yaCotizan = [],
 }: {
   inicial?: OrdenCompra | null;
   lineasIniciales?: OrdenCompraLineaForm[];
@@ -28,9 +29,13 @@ export default function OCForm({
   guardando: boolean;
   error?: string | null;
   onCancel: () => void;
-  onSubmit: (v: OrdenCompraForm) => void;
+  /** tambienCon: proveedores a los que se les copia la cotización al guardar. */
+  onSubmit: (v: OrdenCompraForm, tambienCon: string[]) => void;
   cotizacion?: boolean;
+  /** Al editar: proveedor_id que ya cotizan esta compra (no se ofrecen). */
+  yaCotizan?: string[];
 }) {
+  const [tambienCon, setTambienCon] = useState<string[]>([]);
   const [proveedores, setProveedores] = useState<{ id: string; label: string; sub?: string; condiciones_pago: string | null }[]>([]);
   const [v, setV] = useState<OrdenCompraForm>({
     proveedor_id: inicial?.proveedor_id ?? null,
@@ -103,7 +108,7 @@ export default function OCForm({
       error={error}
       textoGuardar={inicial ? "Guardar" : (cotizacion ? "Crear cotización" : "Crear orden")}
       onCancel={onCancel}
-      onSubmit={() => onSubmit(v)}
+      onSubmit={() => onSubmit(v, tambienCon.filter(id => id !== v.proveedor_id))}
     >
       {/* Un campo por fila, como "Nueva OT": primero a quién se le compra,
           después el qué y al final los montos. */}
@@ -195,6 +200,21 @@ export default function OCForm({
           max={hoy}
         />
       </FieldRow>
+
+      {/* Lo mismo que "Cotizar también con…" del detalle, pero sin tener que
+          guardar primero: al guardar se copia la lista, sin precios, a cada uno. */}
+      {cotizacion && (
+        <FieldRow icon={<Users size={16} />} label="También cotizar con">
+          <MultiSelect
+            options={proveedores
+              .filter(p => p.id !== v.proveedor_id && !yaCotizan.includes(p.id))
+              .map(p => ({ id: p.id, label: p.label }))}
+            value={tambienCon.filter(id => id !== v.proveedor_id)}
+            onChange={setTambienCon}
+            vacio="No quedan otros proveedores"
+          />
+        </FieldRow>
+      )}
 
       <FieldRow icon={<Package size={16} />} label="Materiales">
         <LineasPicker
