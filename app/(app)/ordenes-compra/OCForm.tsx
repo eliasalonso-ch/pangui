@@ -21,7 +21,7 @@ import CostosPicker from "./CostosPicker";
 import type { OrdenCompra, OrdenCompraForm, OrdenCompraLineaForm } from "@/types/ordenes-compra";
 
 export default function OCForm({
-  inicial, lineasIniciales, wsId, guardando, error, onCancel, onSubmit, cotizacion, yaCotizan = [],
+  inicial, lineasIniciales, wsId, guardando, error, onCancel, onSubmit, cotizacion,
 }: {
   inicial?: OrdenCompra | null;
   lineasIniciales?: OrdenCompraLineaForm[];
@@ -29,16 +29,13 @@ export default function OCForm({
   guardando: boolean;
   error?: string | null;
   onCancel: () => void;
-  /** tambienCon: proveedores a los que se les copia la cotización al guardar. */
-  onSubmit: (v: OrdenCompraForm, tambienCon: string[]) => void;
+  onSubmit: (v: OrdenCompraForm) => void;
   cotizacion?: boolean;
-  /** Al editar: proveedor_id que ya cotizan esta compra (no se ofrecen). */
-  yaCotizan?: string[];
 }) {
-  const [tambienCon, setTambienCon] = useState<string[]>([]);
   const [proveedores, setProveedores] = useState<{ id: string; label: string; sub?: string; condiciones_pago: string | null }[]>([]);
   const [v, setV] = useState<OrdenCompraForm>({
     proveedor_id: inicial?.proveedor_id ?? null,
+    cotizar_con: inicial?.cotizar_con ?? [],
     contacto_id: inicial?.contacto_id ?? null,
     numero_manual: inicial?.numero_manual ?? "",
     fecha_emision: inicial?.fecha_emision ?? new Date().toISOString().slice(0, 10),
@@ -56,7 +53,9 @@ export default function OCForm({
 
   // Proveedores activos, más el de esta OC aunque esté archivado: si no, al
   // editarla el selector quedaba vacío y guardar le borraba el proveedor.
+  // En una cotización los "ya elegidos" son `cotizar_con`.
   const proveedorInicial = inicial?.proveedor_id ?? null;
+  const cotizarConInicial = (inicial?.cotizar_con ?? []).join(",");
   useEffect(() => {
     if (!wsId) return;
     let active = true;
@@ -64,7 +63,8 @@ export default function OCForm({
       .from("proveedores")
       .select("id, nombre, rut, condiciones_pago")
       .eq("workspace_id", wsId);
-    q = proveedorInicial ? q.or(`activo.eq.true,id.eq.${proveedorInicial}`) : q.eq("activo", true);
+    const incluir = [proveedorInicial, ...(cotizarConInicial ? cotizarConInicial.split(",") : [])].filter(Boolean);
+    q = incluir.length ? q.or(`activo.eq.true,id.in.(${incluir.join(",")})`) : q.eq("activo", true);
     q.order("nombre").then(({ data }) => {
       if (!active) return;
       setProveedores((data ?? []).map((p: any) => ({
@@ -72,7 +72,7 @@ export default function OCForm({
       })));
     });
     return () => { active = false; };
-  }, [wsId, proveedorInicial]);
+  }, [wsId, proveedorInicial, cotizarConInicial]);
 
   const { data: contactos = [] } = useContactos(v.proveedor_id ?? null);
 
@@ -104,14 +104,25 @@ export default function OCForm({
         ? (inicial ? "Editar cotización" : "Nueva cotización")
         : (inicial ? "Editar orden de compra" : "Nueva orden de compra")}
       guardando={guardando}
-      puedeGuardar={(v.lineas?.length ?? 0) > 0}
+      puedeGuardar={(v.lineas?.length ?? 0) > 0 && (!cotizacion || (v.cotizar_con?.length ?? 0) > 0)}
       error={error}
       textoGuardar={inicial ? "Guardar" : (cotizacion ? "Crear cotización" : "Crear orden")}
       onCancel={onCancel}
-      onSubmit={() => onSubmit(v, tambienCon.filter(id => id !== v.proveedor_id))}
+      onSubmit={() => onSubmit(v)}
     >
       {/* Un campo por fila, como "Nueva OT": primero a quién se le compra,
           después el qué y al final los montos. */}
+      {cotizacion ? (
+        <FieldRow icon={<Users size={16} />} label="Cotizar con">
+          <MultiSelect
+            options={proveedores.map(p => ({ id: p.id, label: p.label }))}
+            value={v.cotizar_con ?? []}
+            onChange={ids => set("cotizar_con", ids)}
+            vacio="No hay proveedores"
+          />
+        </FieldRow>
+      ) : (
+        <>
       <FieldRow icon={<Truck size={16} />} label="Proveedor">
         <SearchSelect
           placeholder="Elegir proveedor…"
@@ -139,7 +150,10 @@ export default function OCForm({
           )}
         </FieldRow>
       )}
+        </>
+      )}
 
+      {!cotizacion && (
       <FieldRow icon={<DollarSign size={16} />} label="Condiciones de pago">
         <input
           value={v.condiciones_pago ?? ""}
@@ -149,6 +163,7 @@ export default function OCForm({
           {...focoInput}
         />
       </FieldRow>
+      )}
 
       <FieldRow icon={<Hash size={16} />} label="N° de orden (opcional)">
         {/* Si la empresa arrastra su propia nomenclatura, manda sobre el
@@ -181,6 +196,8 @@ export default function OCForm({
         />
       </FieldRow>
 
+      {!cotizacion && (
+        <>
       {/* Respaldo de los precios: una OC declara "precios acordados". Opcional
           porque una compra chica no pasa por cotizacion formal. */}
       <FieldRow icon={<FileText size={16} />} label="N° de cotización (opcional)">
@@ -200,20 +217,7 @@ export default function OCForm({
           max={hoy}
         />
       </FieldRow>
-
-      {/* Lo mismo que "Cotizar también con…" del detalle, pero sin tener que
-          guardar primero: al guardar se copia la lista, sin precios, a cada uno. */}
-      {cotizacion && (
-        <FieldRow icon={<Users size={16} />} label="También cotizar con">
-          <MultiSelect
-            options={proveedores
-              .filter(p => p.id !== v.proveedor_id && !yaCotizan.includes(p.id))
-              .map(p => ({ id: p.id, label: p.label }))}
-            value={tambienCon.filter(id => id !== v.proveedor_id)}
-            onChange={setTambienCon}
-            vacio="No quedan otros proveedores"
-          />
-        </FieldRow>
+        </>
       )}
 
       <FieldRow icon={<Package size={16} />} label="Materiales">

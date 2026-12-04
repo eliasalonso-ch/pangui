@@ -8,7 +8,7 @@ import { Plus, Search, X, Loader2, ShoppingCart } from "lucide-react";
 import { formatearCLP } from "@/lib/tributario";
 import {
   listOrdenesCompra, getOrdenCompra, listLineas,
-  createOrdenCompra, updateOrdenCompra, cotizarTambienCon, listGrupoCotizacion,
+  createOrdenCompra, updateOrdenCompra,
   OC_PAGE_SIZE, type VistaOC,
 } from "@/lib/ordenes-compra-api";
 import { listProveedores } from "@/lib/proveedores-api";
@@ -60,7 +60,6 @@ function OrdenesCompraPageInner() {
   const [rol, setRol] = useState<string | null>(null);
   const [detalle, setDetalle] = useState<OrdenCompra | null>(null);
   const [lineasDetalle, setLineasDetalle] = useState<OrdenCompraLineaForm[]>([]);
-  const [yaCotizan, setYaCotizan] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [vista, setVista] = useState<VistaOC>("ordenes");
   const { selectedId, open, close } = useDeepLinkId("/ordenes-compra");
@@ -151,6 +150,13 @@ function OrdenesCompraPageInner() {
     staleTime: 15 * 60 * 1000,
   });
 
+  /** "Grez y Ulloa, Electrocom +1": los destinatarios de una cotización, del caché de proveedores. */
+  function nombresCotizarCon(ids: string[]): string {
+    const nombres = ids.map(id => proveedores.find(p => p.id === id)?.nombre).filter((n): n is string => !!n);
+    if (nombres.length === 0) return "Sin proveedores";
+    return nombres.slice(0, 2).join(", ") + (nombres.length > 2 ? ` +${nombres.length - 2}` : "");
+  }
+
   /** Opciones del filtro por material: el catalogo ya cacheado 15 min. */
   const { data: partes = [] } = usePartesCatalogo();
 
@@ -218,29 +224,13 @@ function OrdenesCompraPageInner() {
       grupo_linea_id: x.grupo_linea_id,
       exenta: x.exenta,
     })));
-    setYaCotizan(esCotizacion(detalle.estado)
-      ? (await listGrupoCotizacion(detalle)).map(c => c.proveedor_id).filter((id): id is string => !!id)
-      : []);
     setModo("editar");
   }
 
-  // Copia la cotización a cada proveedor extra. Si una falla, la cotización ya
-  // quedó guardada: se avisa en vez de dejar el formulario abierto (reintentar
-  // crearía otra).
-  async function cotizarConVarios(ocId: string, proveedores: string[]) {
-    try {
-      for (const p of proveedores) await cotizarTambienCon(ocId, p);
-    } catch (e) {
-      setError(`La cotización se guardó, pero no se pudo copiar a todos los proveedores: ${(e as Error).message}`);
-    }
-    if (proveedores.length) queryClient.invalidateQueries({ queryKey: ["oc-grupo"] });
-  }
-
-  async function handleCreate(v: OrdenCompraForm, tambienCon: string[]) {
+  async function handleCreate(v: OrdenCompraForm) {
     setGuardando(true); setError(null);
     try {
       const nueva = await createOrdenCompra({ ...v, estado: vista === "cotizaciones" ? "cotizacion" : "borrador" });
-      if (vista === "cotizaciones") await cotizarConVarios(nueva.id, tambienCon);
       await recargar();
       open(nueva.id);
       setModo("ver");
@@ -249,15 +239,13 @@ function OrdenesCompraPageInner() {
     } finally { setGuardando(false); }
   }
 
-  async function handleUpdate(v: OrdenCompraForm, tambienCon: string[]) {
+  async function handleUpdate(v: OrdenCompraForm) {
     if (!detalle) return;
     setGuardando(true); setError(null);
     try {
       await updateOrdenCompra(detalle.id, v);
-      if (esCotizacion(detalle.estado)) await cotizarConVarios(detalle.id, tambienCon);
       setDetalle(await getOrdenCompra(detalle.id));
       queryClient.invalidateQueries({ queryKey: ["oc-lineas", detalle.id] });
-      queryClient.invalidateQueries({ queryKey: ["oc-grupo"] });
       await recargar();
       setModo("ver");
     } catch (e) {
@@ -427,7 +415,7 @@ function OrdenesCompraPageInner() {
                       </span>
                     </span>
                     <span style={{ display: "block", fontSize: 14, color: "var(--fg-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {oc.proveedor_nombre ?? "Sin proveedor"} · {oc.lineas_count} ítem{oc.lineas_count === 1 ? "" : "s"}
+                      {esCotizacion(oc.estado) ? nombresCotizarCon(oc.cotizar_con) : (oc.proveedor_nombre ?? "Sin proveedor")} · {oc.lineas_count} ítem{oc.lineas_count === 1 ? "" : "s"}
                     </span>
                   </span>
                   <span style={{ fontSize: 14, color: "var(--fg-1)", flexShrink: 0 }}>
@@ -461,7 +449,6 @@ function OrdenesCompraPageInner() {
               key={detalle.id}
               inicial={detalle}
               cotizacion={esCotizacion(detalle.estado)}
-              yaCotizan={yaCotizan}
               lineasIniciales={lineasDetalle}
               wsId={wsId}
               guardando={guardando}

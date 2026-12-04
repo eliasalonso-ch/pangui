@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase";
 import { desglosarNeto } from "@/lib/tributario";
 import { quedanPendientes } from "@/lib/oc-recepcion";
-import { atencionOC } from "@/types/ordenes-compra";
+import { atencionOC, esCotizacion } from "@/types/ordenes-compra";
 import type {
   OrdenCompra,
   OrdenCompraCosto,
@@ -11,7 +11,7 @@ import type {
   OrdenCompraListItem,
   OrdenCompraRecepcion,
   OrdenCompraComentario,
-  CotizacionDelGrupo,
+  PrecioCotizacion,
   ComparativoGuardado,
 } from "@/types/ordenes-compra";
 import type { ItemConfirmacion } from "@/lib/oc-cotizacion";
@@ -133,6 +133,9 @@ export function validarLineasOC(lineas: OrdenCompraLineaForm[]): void {
   });
 }
 
+/** Las cotizaciones viven en la misma tabla; cada lista muestra lo suyo. */
+export type VistaOC = "ordenes" | "cotizaciones";
+
 /**
  * Una pagina de ordenes de compra.
  *
@@ -140,9 +143,6 @@ export function validarLineasOC(lineas: OrdenCompraLineaForm[]): void {
  * traer las lineas completas para contarlas es el patron de egreso que ya costo
  * caro en /ordenes.
  */
-/** Las cotizaciones viven en la misma tabla; cada lista muestra lo suyo. */
-export type VistaOC = "ordenes" | "cotizaciones";
-
 export async function listOrdenesCompra(
   desde = 0,
   limite = OC_PAGE_SIZE,
@@ -155,12 +155,12 @@ export async function listOrdenesCompra(
     .select(`
       id, numero, numero_manual, numero_cotizacion, estado, origen, total,
       fecha_emision, fecha_entrega_esperada, created_at,
-      proveedor_id,
+      proveedor_id, cotizar_con,
       proveedores ( nombre )
     `);
   q = vista === "cotizaciones"
-    ? q.in("estado", ["cotizacion", "descartada"])
-    : q.not("estado", "in", "(cotizacion,descartada)");
+    ? q.in("estado", ["cotizacion", "adjudicada", "descartada"])
+    : q.not("estado", "in", "(cotizacion,adjudicada,descartada)");
   const { data, error } = await q
     .order("created_at", { ascending: false })
     .range(desde, desde + limite - 1);
@@ -202,6 +202,7 @@ export async function listOrdenesCompra(
     fecha_entrega_esperada: f.fecha_entrega_esperada,
     created_at: f.created_at,
     proveedor_id: f.proveedor_id ?? null,
+    cotizar_con: f.cotizar_con ?? [],
     proveedor_nombre: f.proveedores?.nombre ?? null,
     lineas_count: conteo.get(f.id) ?? 0,
     parte_ids: partesPorOC.get(f.id) ?? [],
@@ -316,8 +317,10 @@ export async function createOrdenCompra(form: OrdenCompraForm): Promise<OrdenCom
     .from("ordenes_compra")
     .insert({
       workspace_id: perfil.workspace_id,
-      proveedor_id: form.proveedor_id || null,
-      contacto_id: form.contacto_id || null,
+      // Una cotización no tiene proveedor: va a todos los de `cotizar_con`.
+      proveedor_id: form.estado === "cotizacion" ? null : form.proveedor_id || null,
+      contacto_id: form.estado === "cotizacion" ? null : form.contacto_id || null,
+      cotizar_con: form.cotizar_con ?? [],
       numero_manual: form.numero_manual?.trim() || null,
       estado: form.estado ?? "borrador",
       origen: "manual",
@@ -369,6 +372,12 @@ export async function updateOrdenCompra(
   }
   for (const k of ["proveedor_id", "contacto_id", "fecha_entrega_esperada", "cotizacion_fecha"]) {
     if (limpio[k] === "") limpio[k] = null;
+  }
+
+  // Una cotización no tiene proveedor ni contacto: sus destinatarios son `cotizar_con`.
+  if (Array.isArray(patch.cotizar_con)) {
+    limpio.proveedor_id = null;
+    limpio.contacto_id = null;
   }
 
   if (lineas) {
@@ -521,54 +530,66 @@ export async function reabrirOC(
   if (error) throw error;
 }
 
-/** Copia la cotización para otro proveedor (mismas líneas, sin precios). */
-export async function cotizarTambienCon(ocId: string, proveedorId: string): Promise<string> {
-  const { data, error } = await createClient().rpc("cotizar_tambien_con", {
-    p_oc_id: ocId, p_proveedor_id: proveedorId,
-  });
+/** Precios ingresados por proveedor en una cotización. */
+export async function listPreciosCotizacion(ocId: string): Promise<PrecioCotizacion[]> {
+  const { data, error } = await createClient()
+    .from("ordenes_compra_cotizacion_precios")
+    .select("grupo_linea_id, proveedor_id, precio_unitario")
+    .eq("orden_compra_id", ocId);
   if (error) throw error;
-  return data as string;
-}
-
-/** Las cotizaciones vivas de la compra, en el orden en que se crearon. */
-export async function listGrupoCotizacion(
-  oc: Pick<OrdenCompra, "id" | "grupo_id">,
-): Promise<CotizacionDelGrupo[]> {
-  const sb = createClient();
-  let q = sb
-    .from("ordenes_compra")
-    .select("id, proveedor_id, numero_cotizacion, descuento, otros_costos, costos, created_at, proveedor:proveedores!proveedor_id(nombre)")
-    .eq("estado", "cotizacion");
-  // Correcto aunque grupo_id esté desactualizado: el original queda con grupo_id = su propio id.
-  const g = oc.grupo_id ?? oc.id;
-  q = q.or(`id.eq.${g},grupo_id.eq.${g}`);
-  const { data, error } = await q.order("created_at");
-  if (error) throw error;
-
-  const cots = (data ?? []) as any[];
-  const lineas = await Promise.all(cots.map(c => listLineas(c.id)));
-  return cots.map((c, i) => ({
-    oc_id: c.id,
-    proveedor_id: c.proveedor_id ?? null,
-    proveedor_nombre: c.proveedor?.nombre ?? "Sin proveedor",
-    numero_cotizacion: c.numero_cotizacion,
-    descuento: Number(c.descuento) || 0,
-    otros_costos: Number(c.otros_costos) || 0,
-    costos: c.costos ?? [],
-    lineas: lineas[i],
+  return ((data ?? []) as any[]).map(r => ({
+    grupo_linea_id: r.grupo_linea_id,
+    proveedor_id: r.proveedor_id,
+    precio_unitario: Number(r.precio_unitario),
   }));
 }
 
-/** Convierte las cotizaciones del grupo en OC (todo o nada). Devuelve las OC. */
+/** precio > 0 guarda; 0 o menos borra la celda (la tabla exige precio > 0). */
+export async function guardarPrecioCotizacion(
+  ocId: string, grupoLineaId: string, proveedorId: string, precio: number,
+): Promise<void> {
+  const sb = createClient();
+  const { error } = precio > 0
+    ? await sb.from("ordenes_compra_cotizacion_precios").upsert(
+        {
+          orden_compra_id: ocId, grupo_linea_id: grupoLineaId,
+          proveedor_id: proveedorId, precio_unitario: precio,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "orden_compra_id,grupo_linea_id,proveedor_id" },
+      )
+    : await sb.from("ordenes_compra_cotizacion_precios").delete()
+        .eq("orden_compra_id", ocId).eq("grupo_linea_id", grupoLineaId).eq("proveedor_id", proveedorId);
+  if (error) throw error;
+}
+
+/** Adjudica la cotización: crea una OC por proveedor ganador (todo o nada). Devuelve las OC. */
 export async function confirmarCotizacion(
+  ocId: string,
   items: ItemConfirmacion[],
   comparativo: ComparativoGuardado,
 ): Promise<string[]> {
   const { data, error } = await createClient().rpc("confirmar_cotizacion", {
-    p_items: items, p_comparativo: comparativo,
+    p_oc_id: ocId, p_items: items, p_comparativo: comparativo,
   });
   if (error) throw error;
   return (data ?? []) as string[];
+}
+
+/** Las OC que salieron de una cotización. */
+export async function listOCsDeCotizacion(
+  cotizacionId: string,
+): Promise<(Pick<OrdenCompra, "id" | "numero" | "numero_manual" | "estado" | "total"> & { proveedor_nombre: string })[]> {
+  const { data, error } = await createClient()
+    .from("ordenes_compra")
+    .select("id, numero, numero_manual, estado, total, proveedor:proveedores!proveedor_id(nombre)")
+    .eq("cotizacion_id", cotizacionId)
+    .order("created_at");
+  if (error) throw error;
+  return ((data ?? []) as any[]).map(r => ({
+    id: r.id, numero: r.numero, numero_manual: r.numero_manual, estado: r.estado,
+    total: Number(r.total), proveedor_nombre: r.proveedor?.nombre ?? "Sin proveedor",
+  }));
 }
 
 export async function descartarCotizacion(id: string): Promise<void> {
@@ -715,7 +736,7 @@ export async function generarPDF(ocId: string): Promise<File> {
     body: JSON.stringify({
       oc, lineas, emisor,
       // El template imprime `proveedor.contacto`: ahí va la persona elegida.
-      proveedor: proveedorRes.data
+      proveedor: !esCotizacion(oc.estado) && proveedorRes.data
         ? { ...proveedorRes.data, contacto: atencionOC(oc.contacto) ?? proveedorRes.data.contacto }
         : null,
       exportadoPor,
@@ -729,7 +750,9 @@ export async function generarPDF(ocId: string): Promise<File> {
   }
 
   const blob = await res.blob();
-  return new File([blob], `OC-${oc.numero_manual || oc.numero || ocId.slice(-8)}.pdf`, {
+  return new File([blob], esCotizacion(oc.estado)
+    ? `Cotizacion-C-${oc.numero_cotizacion ?? ocId.slice(-8)}.pdf`
+    : `OC-${oc.numero_manual || oc.numero || ocId.slice(-8)}.pdf`, {
     type: "application/pdf",
   });
 }

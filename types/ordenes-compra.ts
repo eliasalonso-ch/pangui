@@ -161,6 +161,8 @@ export interface OrdenCompraListItem
     | "fecha_emision" | "fecha_entrega_esperada" | "created_at"
   > {
   proveedor_id: string | null;
+  /** Destinatarios de una cotización; [] en una OC. */
+  cotizar_con: string[];
   proveedor_nombre: string | null;
   /** Cuantas lineas trae, para no cargarlas en la lista. */
   lineas_count: number;
