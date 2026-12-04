@@ -108,7 +108,9 @@ export default function OCForm({
       error={error}
       textoGuardar={inicial ? "Guardar" : (cotizacion ? "Crear cotización" : "Crear orden")}
       onCancel={onCancel}
-      onSubmit={() => onSubmit(v)}
+      // `cotizar_con` solo viaja en cotizaciones: updateOrdenCompra lo lee como
+      // "esto es una cotización" y suelta el proveedor. En una OC lo borraría.
+      onSubmit={() => onSubmit(cotizacion ? v : { ...v, cotizar_con: undefined })}
     >
       {/* Un campo por fila, como "Nueva OT": primero a quién se le compra,
           después el qué y al final los montos. */}
