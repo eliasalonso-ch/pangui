@@ -223,6 +223,8 @@ export interface OrdenCompraRecepcion {
   factura_numero: string | null;
   /** Foto o PDF de la guía/factura firmada (R2). */
   documento_url: string | null;
+  guia_url: string | null;
+  factura_url: string | null;
   /** Si después de esta entrega seguía faltando algo. */
   quedaron_pendientes: boolean;
   /** Qué llegó en esta entrega, copiado de cada línea al recibir. */

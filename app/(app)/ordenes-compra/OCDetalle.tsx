@@ -559,8 +559,12 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
                   <span style={{ display: "block", color: "var(--fg-3)" }}>
                     {fechaCorta(r.created_at.slice(0, 10))}
                     {r.receptor?.nombre ? ` · ${r.receptor.nombre}` : ""}
-                    {r.guia_numero ? ` · Guía ${r.guia_numero}` : ""}
-                    {r.factura_numero ? ` · Factura ${r.factura_numero}` : ""}
+                    {r.guia_numero || r.guia_url ? <> · {r.guia_url
+                      ? <a href={r.guia_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ color: "var(--brand-fg)", textDecoration: "none" }}>Guía {r.guia_numero ?? ""} ›</a>
+                      : <>Guía {r.guia_numero}</>}</> : null}
+                    {r.factura_numero || r.factura_url ? <> · {r.factura_url
+                      ? <a href={r.factura_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ color: "var(--brand-fg)", textDecoration: "none" }}>Factura {r.factura_numero ?? ""} ›</a>
+                      : <>Factura {r.factura_numero}</>}</> : null}
                     {r.nota ? ` · ${r.nota}` : ""}
                   </span>
                   {r.documento_url && (

@@ -72,6 +72,16 @@ export default function OCReciboModal({ recibo, titulo, onClose }: {
           Ver guía/factura
         </a>
       )}
+      {recibo.guia_url && (
+        <a href={recibo.guia_url} target="_blank" rel="noreferrer" style={{ display: "block", color: "var(--brand-fg)", textDecoration: "none" }}>
+          Guía {recibo.guia_numero ?? ""} ›
+        </a>
+      )}
+      {recibo.factura_url && (
+        <a href={recibo.factura_url} target="_blank" rel="noreferrer" style={{ display: "block", color: "var(--brand-fg)", textDecoration: "none" }}>
+          Factura {recibo.factura_numero ?? ""} ›
+        </a>
+      )}
       </>
     </Modal>
   );

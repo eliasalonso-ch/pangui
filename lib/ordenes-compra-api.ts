@@ -644,7 +644,7 @@ export async function listRecepciones(ocId: string): Promise<OrdenCompraRecepcio
   const sb = createClient();
   const { data, error } = await sb
     .from("ordenes_compra_recepciones")
-    .select("id, orden_compra_id, numero, nota, unidades, items, valor, recibido_por, created_at, guia_numero, factura_numero, documento_url, quedaron_pendientes, detalle, receptor:usuarios!recibido_por(id, nombre)")
+    .select("id, orden_compra_id, numero, nota, unidades, items, valor, recibido_por, created_at, guia_numero, factura_numero, documento_url, guia_url, factura_url, quedaron_pendientes, detalle, receptor:usuarios!recibido_por(id, nombre)")
     .eq("orden_compra_id", ocId)
     .order("numero", { ascending: false });
   if (error) throw error;
