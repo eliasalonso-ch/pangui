@@ -207,6 +207,8 @@ Electrilam empieza a emitir OC ya, así que:
 2. Críticos + salidas + rendición + material afuera (incluye kardex de críticos).
 3. Entradas sin OC de críticos + QR + conteos/alertas.
 4. Solicitud + comparativo Grez y Ulloa / Electrocom → OC por proveedor.
+   **Reemplazado y adelantado** por `2026-12-04-cotizaciones-compra-design.md`
+   (la cotización es una OC en estado `cotizacion`).
 5. Cruce OC / guía / factura con `/facturas` de la app de Electrilam.
 
 ### Fase 1 — OC en uso real
