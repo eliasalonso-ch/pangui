@@ -65,6 +65,19 @@ El escaneo queda nítido en el teléfono; lo que se sube va comprimido una sola 
   las imágenes y engorda el PDF, se mide y se decide (plan B: PDF armado en el módulo nativo
   con PDFKit).
 
+## Riesgo: resolución del timbre (medido 2026-12-04)
+
+Un escaneo de CamScanner de una factura real (Max Service, 1864 px de ancho ≈ 220 dpi) **no
+se pudo decodificar** con zxing-cpp (recortes, umbrales, escalado, nitidez): el PDF417 del
+SII es denso y a esa resolución cada módulo queda en ~1,5 px suavizado por JPEG. VisionKit
+puede entregar páginas en resoluciones parecidas.
+
+Respaldo, dentro de esta etapa: si no se encuentra timbre en las páginas escaneadas, la fila
+del documento ofrece **"Leer timbre"**, que abre la cámara en vivo (`expo-camera`,
+`barcodeTypes: ["pdf417"]`) para acercarse al código; el resultado pasa por el mismo
+`leerTimbre`. La prueba en dispositivo decide si el camino principal (desde el escaneo) basta
+o si "Leer timbre" queda como paso normal.
+
 ## Componentes
 
 ### Móvil (`pangui-native-sdk57`)
@@ -120,9 +133,10 @@ Migración `20261205140000_oc_recepcion_documentos.sql`:
 
 ## Pruebas
 
-- Vitest de `timbre-sii.ts` con un TED real de factura (33) y uno de guía (52) — el usuario
-  aporta una foto de un timbre de Grez y Ulloa o Electrocom para sacar el texto —, más casos
-  inválidos (no TED, TD 61, RUT con puntos).
+- Vitest de `timbre-sii.ts`: TED de factura armado con el formato estándar del SII y los
+  datos de una factura real (Max Service: RE 76756768-5, TD 33, F 1651398, FE 2026-12-02,
+  MNT 66795), uno de guía (52), y casos inválidos (no TED, TD 61, RUT con puntos). Si aparece
+  el XML del DTE de un proveedor, se reemplaza el armado por el TED real.
 - pgTAP de la RPC (arriba).
 - En dispositivo (iOS y Android): escanear guía y factura reales de una misma entrega;
   verificar N° llenados, aviso de RUT con un proveedor distinto, tamaño por página y nitidez
