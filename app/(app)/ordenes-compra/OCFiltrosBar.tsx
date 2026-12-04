@@ -6,7 +6,7 @@ import {
   OptionRow, TokenSearch, SinResultados, OptionList,
   FilterDropdown, AddFilterMenu, BarraFiltros, toggle,
 } from "@/components/filtros/primitivas";
-import { ESTADO_OC_LABELS, ESTADO_OC_COLOR, type EstadoOrdenCompra } from "@/types/ordenes-compra";
+import { ESTADO_OC_LABELS, ESTADO_OC_COLOR, esCotizacion, type EstadoOrdenCompra } from "@/types/ordenes-compra";
 import {
   FILTER_META_OC, FILTER_ORDER_OC, EMPTY_FILTROS_OC, contarFiltrosOC,
   type FiltrosOC, type FilterKeyOC, type FechaOCPreset,
@@ -20,7 +20,8 @@ import {
  * de components/filtros para que las dos barras no se separen con el tiempo.
  */
 
-const ESTADOS_OC = Object.keys(ESTADO_OC_LABELS) as EstadoOrdenCompra[];
+// Las cotizaciones tienen su propia lista: sus estados no van en el filtro de OC.
+const ESTADOS_OC = (Object.keys(ESTADO_OC_LABELS) as EstadoOrdenCompra[]).filter(e => !esCotizacion(e));
 
 const FECHAS: { value: FechaOCPreset; label: string }[] = [
   { value: "hoy",       label: "Hoy" },

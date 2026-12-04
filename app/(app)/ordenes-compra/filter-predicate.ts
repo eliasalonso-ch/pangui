@@ -36,17 +36,17 @@ export function aplicarFiltrosOC(
   });
 }
 
-/** Búsqueda por texto: "#12" y "12" van al correlativo exacto. */
+/** Búsqueda por texto: "#12", "C-12" y "12" van al correlativo exacto (orden o cotización). */
 export function aplicarBusquedaOC(
   items: OrdenCompraListItem[],
   search: string,
 ): OrdenCompraListItem[] {
   const q = search.trim().toLowerCase();
   if (!q) return items;
-  const soloDigitos = q.replace(/^#/, "");
+  const soloDigitos = q.replace(/^(#|c-?)/, "");
   const esNumero = /^\d+$/.test(soloDigitos);
   return items.filter(oc =>
-    (esNumero && oc.numero === Number(soloDigitos)) ||
+    (esNumero && (oc.numero === Number(soloDigitos) || oc.numero_cotizacion === Number(soloDigitos))) ||
     (oc.numero_manual ?? "").toLowerCase().includes(q) ||
     (oc.proveedor_nombre ?? "").toLowerCase().includes(q));
 }

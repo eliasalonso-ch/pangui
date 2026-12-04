@@ -20,7 +20,7 @@ import CostosPicker from "./CostosPicker";
 import type { OrdenCompra, OrdenCompraForm, OrdenCompraLineaForm } from "@/types/ordenes-compra";
 
 export default function OCForm({
-  inicial, lineasIniciales, wsId, guardando, error, onCancel, onSubmit,
+  inicial, lineasIniciales, wsId, guardando, error, onCancel, onSubmit, cotizacion,
 }: {
   inicial?: OrdenCompra | null;
   lineasIniciales?: OrdenCompraLineaForm[];
@@ -29,6 +29,7 @@ export default function OCForm({
   error?: string | null;
   onCancel: () => void;
   onSubmit: (v: OrdenCompraForm) => void;
+  cotizacion?: boolean;
 }) {
   const [proveedores, setProveedores] = useState<{ id: string; label: string; sub?: string; condiciones_pago: string | null }[]>([]);
   const [v, setV] = useState<OrdenCompraForm>({
@@ -94,7 +95,9 @@ export default function OCForm({
 
   return (
     <PanelCatalogo
-      titulo={inicial ? "Editar orden de compra" : "Nueva orden de compra"}
+      titulo={cotizacion
+        ? (inicial ? "Editar cotización" : "Nueva cotización")
+        : (inicial ? "Editar orden de compra" : "Nueva orden de compra")}
       guardando={guardando}
       puedeGuardar={(v.lineas?.length ?? 0) > 0}
       error={error}

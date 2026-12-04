@@ -1,0 +1,18 @@
+import { describe, it, expect } from "vitest";
+import { aplicarBusquedaOC } from "@/app/(app)/ordenes-compra/filter-predicate";
+import type { OrdenCompraListItem } from "@/types/ordenes-compra";
+
+const oc = (p: Partial<OrdenCompraListItem>) => p as OrdenCompraListItem;
+const items = [
+  oc({ numero: 45, numero_cotizacion: null, numero_manual: null }),
+  oc({ numero: null, numero_cotizacion: 12, numero_manual: null }),
+];
+
+describe("aplicarBusquedaOC con cotizaciones", () => {
+  it.each(["C-12", "c12", "12"])("%s encuentra la cotización C-12", q => {
+    expect(aplicarBusquedaOC(items, q)).toEqual([items[1]]);
+  });
+  it("#45 sigue encontrando la orden", () => {
+    expect(aplicarBusquedaOC(items, "#45")).toEqual([items[0]]);
+  });
+});

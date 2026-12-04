@@ -8,7 +8,7 @@ import { Plus, Search, X, Loader2, ShoppingCart } from "lucide-react";
 import { formatearCLP } from "@/lib/tributario";
 import {
   listOrdenesCompra, getOrdenCompra, listLineas,
-  createOrdenCompra, updateOrdenCompra, OC_PAGE_SIZE,
+  createOrdenCompra, updateOrdenCompra, OC_PAGE_SIZE, type VistaOC,
 } from "@/lib/ordenes-compra-api";
 import { listProveedores } from "@/lib/proveedores-api";
 import { usePartesCatalogo } from "@/lib/queries";
@@ -24,7 +24,7 @@ import {
   type FiltrosOC, type FilterKeyOC,
 } from "./filter-registry";
 import { aplicarFiltrosOC, aplicarBusquedaOC } from "./filter-predicate";
-import { ESTADO_OC_LABELS, ESTADO_OC_COLOR } from "@/types/ordenes-compra";
+import { ESTADO_OC_LABELS, ESTADO_OC_COLOR, esCotizacion, etiquetaNumeroOC } from "@/types/ordenes-compra";
 import type {
   OrdenCompra, OrdenCompraForm, OrdenCompraLineaForm, OrdenCompraListItem,
 } from "@/types/ordenes-compra";
@@ -60,6 +60,7 @@ function OrdenesCompraPageInner() {
   const [detalle, setDetalle] = useState<OrdenCompra | null>(null);
   const [lineasDetalle, setLineasDetalle] = useState<OrdenCompraLineaForm[]>([]);
   const [search, setSearch] = useState("");
+  const [vista, setVista] = useState<VistaOC>("ordenes");
   const { selectedId, open, close } = useDeepLinkId("/ordenes-compra");
   const [modo, setModo] = useState<"ver" | "crear" | "editar">("ver");
   const [guardando, setGuardando] = useState(false);
@@ -128,8 +129,8 @@ function OrdenesCompraPageInner() {
    * scrollear re-pide TODAS las paginas una por una.
    */
   const query = useInfiniteQuery({
-    queryKey: ["ordenes-compra", "lista"],
-    queryFn: ({ pageParam }) => listOrdenesCompra(pageParam as number),
+    queryKey: ["ordenes-compra", "lista", vista],
+    queryFn: ({ pageParam }) => listOrdenesCompra(pageParam as number, OC_PAGE_SIZE, vista),
     initialPageParam: 0,
     // Una pagina incompleta significa que no hay mas: no hace falta un count().
     getNextPageParam: (ultima, todas) =>
@@ -207,6 +208,8 @@ function OrdenesCompraPageInner() {
       parte_id: x.parte_id, descripcion: x.descripcion, codigo: x.codigo,
       unidad: x.unidad, cantidad: x.cantidad,
       precio_unitario: x.precio_unitario, descuento: x.descuento,
+      grupo_linea_id: x.grupo_linea_id,
+      exenta: x.exenta,
     })));
     setModo("editar");
   }
@@ -214,7 +217,7 @@ function OrdenesCompraPageInner() {
   async function handleCreate(v: OrdenCompraForm) {
     setGuardando(true); setError(null);
     try {
-      const nueva = await createOrdenCompra(v);
+      const nueva = await createOrdenCompra({ ...v, estado: vista === "cotizaciones" ? "cotizacion" : "borrador" });
       await recargar();
       open(nueva.id);
       setModo("ver");
@@ -285,6 +288,21 @@ function OrdenesCompraPageInner() {
             )}
           </div>
 
+          <div role="tablist" style={{ gridColumn: 1, gridRow: 1, display: "flex", gap: 4, alignSelf: "center" }}>
+            {(["ordenes", "cotizaciones"] as const).map(v => (
+              <button key={v} role="tab" aria-selected={vista === v}
+                onClick={() => { setVista(v); close(); setModo("ver"); }}
+                style={{
+                  height: 32, padding: "0 12px", borderRadius: 8, cursor: "pointer", fontFamily: "inherit", fontSize: 14,
+                  border: "1px solid " + (vista === v ? "var(--brand)" : "var(--border)"),
+                  background: vista === v ? "var(--brand-tint)" : "var(--surface-1)",
+                  color: vista === v ? "var(--brand)" : "var(--fg-2)",
+                }}>
+                {v === "ordenes" ? "Órdenes" : "Cotizaciones"}
+              </button>
+            ))}
+          </div>
+
           <div style={{ gridColumn: 1, gridRow: 2 }}>
           <OCFiltrosBar
             filtros={filtros}
@@ -309,7 +327,7 @@ function OrdenesCompraPageInner() {
               onMouseLeave={e => { e.currentTarget.style.background = "var(--brand)"; }}
             >
               <Plus size={16} strokeWidth={2} />
-              Nueva orden
+              {vista === "cotizaciones" ? "Nueva cotización" : "Nueva orden"}
             </button>
           )}
         </div>
@@ -337,10 +355,12 @@ function OrdenesCompraPageInner() {
               icon={<ShoppingCart size={38} strokeWidth={1.4} />}
               title={
                 hayBusqueda || hayFiltros
-                  ? "Ninguna orden coincide con la búsqueda"
-                  : "Todavía no hay órdenes de compra"
+                  ? (vista === "cotizaciones" ? "Ninguna cotización coincide con la búsqueda" : "Ninguna orden coincide con la búsqueda")
+                  : (vista === "cotizaciones" ? "Todavía no hay cotizaciones" : "Todavía no hay órdenes de compra")
               }
-              description="Una orden de compra registra lo que se le pide a un proveedor y se va cerrando a medida que llega la mercadería. Se crean a mano, o solas desde un plan de mantención con materiales."
+              description={vista === "cotizaciones"
+                ? "Una cotización es la lista de lo que se quiere comprar. Se manda a uno o más proveedores, se comparan los precios y al confirmar se convierte en orden de compra."
+                : "Una orden de compra registra lo que se le pide a un proveedor y se va cerrando a medida que llega la mercadería. Se crean a mano, o solas desde un plan de mantención con materiales."}
               onCreate={isAdmin ? () => { setModo("crear"); close(); } : undefined}
               createLabel="Crear la primera"
               hasSearch={hayBusqueda || hayFiltros}
@@ -374,7 +394,7 @@ function OrdenesCompraPageInner() {
                   <span style={{ minWidth: 0, flex: 1 }}>
                     <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
                       <span style={{ fontSize: 14, color: "var(--fg-1)" }}>
-                        {oc.numero_manual || (oc.numero != null ? `#${oc.numero}` : "—")}
+                        {etiquetaNumeroOC(oc)}
                       </span>
                       <span style={{ fontSize: 14, color: ESTADO_OC_COLOR[oc.estado] }}>
                         {ESTADO_OC_LABELS[oc.estado]}
@@ -403,6 +423,7 @@ function OrdenesCompraPageInner() {
         <div style={{ flex: 1, minWidth: 0, overflowY: "auto", background: "var(--surface-canvas)" }}>
           {modo === "crear" ? (
             <OCForm
+              cotizacion={vista === "cotizaciones"}
               wsId={wsId}
               guardando={guardando}
               error={error}
@@ -413,6 +434,7 @@ function OrdenesCompraPageInner() {
             <OCForm
               key={detalle.id}
               inicial={detalle}
+              cotizacion={esCotizacion(detalle.estado)}
               lineasIniciales={lineasDetalle}
               wsId={wsId}
               guardando={guardando}
