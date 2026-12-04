@@ -17,7 +17,7 @@ import type {
 import type { ItemConfirmacion } from "@/lib/oc-cotizacion";
 
 const OC_SELECT = `
-  id, workspace_id, numero, numero_manual, numero_cotizacion, grupo_id, comparativo, proveedor_id, contacto_id, estado, origen,
+  id, workspace_id, numero, numero_manual, numero_cotizacion, cotizar_con, cotizacion_id, comparativo, proveedor_id, contacto_id, estado, origen,
   plan_id, plan_ocurrencia_id, orden_trabajo_id,
   fecha_emision, fecha_entrega_esperada, direccion_despacho, condiciones_pago, moneda,
   neto, descuento, otros_costos, iva, total, costos,
