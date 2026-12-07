@@ -28,7 +28,7 @@ export default function OCReciboModal({ recibo, titulo, onClose }: {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead>
             <tr style={{ color: "var(--fg-3)", textAlign: "right" }}>
-              <th style={{ ...celda, textAlign: "left", fontWeight: 400 }}>Ítem</th>
+              <th style={{ ...celda, textAlign: "left", fontWeight: 400, minWidth: 200 }}>Ítem</th>
               <th style={{ ...celda, fontWeight: 400 }}>Recibido</th>
               <th style={{ ...celda, fontWeight: 400 }}>Costo unit.</th>
               <th style={{ ...celda, fontWeight: 400 }}>Costo</th>
