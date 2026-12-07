@@ -14,6 +14,7 @@ import {
   updateOrdenCompra,
 } from "@/lib/ordenes-compra-api";
 import { textoWhatsApp } from "@/lib/oc-cotizacion";
+import { avatarStyle } from "@/lib/avatar";
 import { plazoReclamo } from "@/lib/oc-recepcion";
 import {
   btnSecundario as btn, btnPrimarioDetalle as btnPrimario, btnIcono, seccionDetalle,
@@ -397,10 +398,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
         {!esCot && <Campo label="Proveedor">
           {oc.proveedor ? (
             <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span style={{
-                width: 32, height: 32, borderRadius: 16, flexShrink: 0, background: "var(--brand-tint)", color: "var(--brand)",
-                display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 13,
-              }}>{iniciales(oc.proveedor.nombre)}</span>
+              <span style={avatarStyle(40)}>{iniciales(oc.proveedor.nombre)}</span>
               <span style={{ minWidth: 0 }}>
                 <span style={{ display: "block", color: "var(--fg-1)" }}>{oc.proveedor.nombre}</span>
                 {oc.proveedor.rut && <span style={{ display: "block", color: "var(--fg-3)" }}>{oc.proveedor.rut}</span>}
