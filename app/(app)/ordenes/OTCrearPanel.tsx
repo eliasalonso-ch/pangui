@@ -1520,8 +1520,8 @@ export default function OTCrearPanel({
       <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
         <div style={{ padding: "28px", maxWidth: 1180 }}>
 
-          {/* Title */}
-          <div style={{ marginBottom: 24 }}>
+          {/* Title — sticky: al bajar por el formulario sigue a la vista qué OT se está creando. */}
+          <div style={{ marginBottom: 24, position: "sticky", top: 0, zIndex: 1, background: "var(--surface-canvas)" }}>
             <input
               type="text"
               placeholder="¿Qué trabajo se debe realizar?"
