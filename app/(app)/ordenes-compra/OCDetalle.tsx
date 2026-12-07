@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Children, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Pencil, Check, X, Send, PackageCheck, Loader2, FileDown, AlertTriangle,
@@ -386,7 +386,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
       {oc.rechazada_motivo && <Aviso><span style={{ color: "var(--danger)" }}>Rechazada: {oc.rechazada_motivo}</span></Aviso>}
 
       {/* Detalles */}
-      <div style={{ ...seccionDetalle, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "18px 24px", paddingTop: 20, paddingBottom: 20 }}>
+      <GrillaDos>
         <Campo label="Estado">
           <span style={{ color: ESTADO_OC_COLOR[oc.estado], background: "var(--surface-hover)", padding: "2px 8px", borderRadius: "var(--r-sm)" }}>
             {ESTADO_OC_LABELS[oc.estado]}
@@ -453,7 +453,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
               : oc.enviada_a_email ? `a ${oc.enviada_a_email}` : "por correo"}
           </Campo>
         )}
-      </div>
+      </GrillaDos>
 
       {/* Detalle de costos */}
       <Titulo>Detalle de costos</Titulo>
@@ -612,7 +612,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
       )}
 
       {/* Direcciones */}
-      <div style={{ ...seccionDetalle, borderTop: "1px solid var(--border)", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "18px 24px", paddingTop: 20, paddingBottom: 20 }}>
+      <GrillaDos bordeArriba>
         <Campo label="Facturar a">
           {emisor ? (
             <>
@@ -626,7 +626,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
         {oc.observaciones && (
           <Campo label="Observaciones"><span style={{ whiteSpace: "pre-wrap" }}>{oc.observaciones}</span></Campo>
         )}
-      </div>
+      </GrillaDos>
 
       <OCHistorial oc={oc} recepciones={recepciones} onAbrirRecibo={setReciboId} />
 
@@ -708,6 +708,29 @@ const celda: React.CSSProperties = { padding: "10px 12px", verticalAlign: "top",
 
 function Titulo({ children }: { children: React.ReactNode }) {
   return <p style={{ fontSize: 14, color: "var(--fg-1)", margin: "20px 0 8px" }}>{children}</p>;
+}
+
+/**
+ * Datos en dos columnas con una línea entre cada par, como la ficha de
+ * MaintainX. Los campos son condicionales, así que el índice se toma de los
+ * hijos que de verdad se dibujan.
+ */
+function GrillaDos({ children, bordeArriba }: { children: React.ReactNode; bordeArriba?: boolean }) {
+  const campos = Children.toArray(children);
+  return (
+    <div style={{
+      ...seccionDetalle, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+      paddingTop: 4, paddingBottom: 4, ...(bordeArriba ? { borderTop: "1px solid var(--border)" } : {}),
+    }}>
+      {campos.map((c, i) => (
+        <div key={i} style={{
+          padding: i % 2 === 0 ? "16px 24px 16px 0" : "16px 0",
+          borderTop: i >= 2 ? "1px solid var(--border)" : undefined,
+          minWidth: 0,
+        }}>{c}</div>
+      ))}
+    </div>
+  );
 }
 
 function Campo({ label, children }: { label: string; children: React.ReactNode }) {
