@@ -180,7 +180,7 @@ export default function OCComparativo(props: Props) {
     >
       {!guardado && (
         <div style={{ color: "var(--fg-3)" }}>
-          Escribe el precio unitario que dio cada proveedor (Enter baja a la fila siguiente). Gana el más barato; clic en una celda para elegir otro.
+          Escribe el precio unitario que dio cada proveedor (Enter baja a la fila siguiente). Se elige solo el más barato; para comprarle a otro, "Elegir este".
         </div>
       )}
       <div style={{ border: "1px solid var(--border)", borderRadius: "var(--r-md)", overflowX: "auto" }}>
@@ -191,7 +191,8 @@ export default function OCComparativo(props: Props) {
               {c.columnas.map(col => (
                 // Nombres largos bajan de línea; ancho mínimo holgado sobre el input.
                 <th key={col.proveedor_id} style={{ ...celda, fontWeight: 400, whiteSpace: "normal", minWidth: 180 }}>
-                  <div>{col.proveedor_nombre}</div>
+                  <div style={{ color: "var(--fg-1)" }}>{col.proveedor_nombre}</div>
+                  <div>Precio unitario neto</div>
                   {!guardado && varias && (
                     <button onClick={() => setElegidos(todoA(c, col.proveedor_id))} tabIndex={-1}
                       style={{ background: "none", border: 0, padding: 0, marginTop: 2, font: "inherit", color: "var(--brand-fg)", cursor: "pointer" }}>
@@ -223,7 +224,6 @@ export default function OCComparativo(props: Props) {
                       style={{
                         ...celda,
                         cursor: !guardado && o ? "pointer" : "default",
-                        background: gana ? "var(--brand-tint)" : undefined,
                       }}>
                       {guardado ? (
                         <div style={{ color: o ? undefined : "var(--fg-4)" }}>
@@ -243,17 +243,24 @@ export default function OCComparativo(props: Props) {
                           style={{ ...inputStyle, width: 140, height: 34, textAlign: "right" }}
                         />
                       )}
-                      <div style={{ marginTop: 4, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, color: gana ? "var(--brand)" : "var(--fg-3)" }}>
-                        {gana && <Check size={13} />}
-                        {o ? formatearCLP(o.total) : guardado ? "" : "No tiene"}
+                      {/* Dicho en palabras, como el recibo: qué es cada número y cuál se compra. */}
+                      <div style={{ marginTop: 4, color: "var(--fg-3)" }}>
+                        {o ? `Total ${formatearCLP(o.total)}` : guardado ? "" : "No tiene"}
                       </div>
+                      {gana ? (
+                        <div style={{ marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, fontWeight: 500 }}>
+                          <Check size={14} style={{ color: "var(--success)" }} /> Se compra acá
+                        </div>
+                      ) : o && !guardado ? (
+                        <div style={{ marginTop: 2, color: "var(--brand-fg)" }}>Elegir este</div>
+                      ) : null}
                     </td>
                   );
                 })}
               </tr>
             ))}
             <tr style={{ borderTop: "1px solid var(--border)" }}>
-              <td style={{ ...celda, textAlign: "left", color: "var(--fg-3)" }}>Compra a cada uno (neto)</td>
+              <td style={{ ...celda, textAlign: "left", color: "var(--fg-3)" }}>Se le compra a cada uno (neto)</td>
               {c.columnas.map(col => (
                 <td key={col.proveedor_id} style={celda}>
                   {formatearCLP(resumen.porProveedor[col.proveedor_id] ?? 0)}
