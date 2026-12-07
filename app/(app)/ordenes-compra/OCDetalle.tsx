@@ -20,7 +20,7 @@ import { plazoReclamo } from "@/lib/oc-recepcion";
 import {
   btnSecundario as btn, btnPrimarioDetalle as btnPrimario, btnIcono, seccionDetalle,
 } from "@/components/catalogo/PanelCatalogo";
-import { esCotizacion, etiquetaNumeroOC } from "@/types/ordenes-compra";
+import { esCotizacion, etiquetaNumeroOC, etiquetaOTDestino } from "@/types/ordenes-compra";
 import type { OrdenCompra } from "@/types/ordenes-compra";
 import OCRecepcionModal from "./OCRecepcionModal";
 import OCHistorial from "./OCHistorial";
@@ -420,23 +420,12 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
             </>
           ) : "—"}
         </Campo>}
-        {/* Mismo armado que Proveedor: ícono, OT y su título. Elegir, cambiar
-            o quitar van al menú ⋮, como el resto de las acciones de la OC. */}
+        {/* Solo el dato, con link a la OT. Elegir, cambiar o quitar van al
+            menú ⋮, como el resto de las acciones de la OC. */}
         <Campo label="OT de destino">
           {oc.orden_trabajo ? (
-            <a href={`/ordenes?id=${oc.orden_trabajo.id}`} style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none" }}>
-              <span style={{
-                width: 40, height: 40, borderRadius: "var(--r-md)", flexShrink: 0, background: "var(--surface-hover)",
-                color: "var(--fg-2)", display: "inline-flex", alignItems: "center", justifyContent: "center",
-              }}><Wrench size={18} /></span>
-              <span style={{ minWidth: 0 }}>
-                <span style={{ display: "block", color: "var(--brand-fg)" }}>
-                  {oc.orden_trabajo.numero != null ? `OT #${oc.orden_trabajo.numero}` : "OT"}
-                </span>
-                <span style={{ display: "block", color: "var(--fg-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {[oc.orden_trabajo.presupuesto, oc.orden_trabajo.titulo].filter(Boolean).join(" · ") || "Sin título"}
-                </span>
-              </span>
+            <a href={`/ordenes?id=${oc.orden_trabajo.id}`} style={{ color: "var(--brand-fg)", textDecoration: "none" }}>
+              {etiquetaOTDestino(oc.orden_trabajo)}
             </a>
           ) : "Sin OT (va a bodega)"}
         </Campo>
