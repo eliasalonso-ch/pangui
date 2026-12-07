@@ -161,8 +161,8 @@ export default function OCComparativo(props: Props) {
   return (
     <Modal
       open onClose={props.onClose} busy={ocupado} title={titulo}
-      // Como el recibo: angosto con un proveedor, crece por columna hasta 1040.
-      width={Math.min(1040, 440 + 160 * c.columnas.length)}
+      // Crece por proveedor hasta 1320; el Modal igual se topa al ancho de la ventana.
+      width={Math.min(1320, 680 + 220 * c.columnas.length)}
       footer={
         <>
           <span style={{ flex: 1, fontSize: 14, color: error ? "var(--danger)" : "var(--fg-3)" }}>
@@ -189,8 +189,8 @@ export default function OCComparativo(props: Props) {
             <tr style={{ color: "var(--fg-3)" }}>
               <th style={{ ...celda, textAlign: "left", fontWeight: 400 }}>Material</th>
               {c.columnas.map(col => (
-                // Nombres largos bajan de línea; el ancho mínimo es el del input + padding.
-                <th key={col.proveedor_id} style={{ ...celda, fontWeight: 400, whiteSpace: "normal", minWidth: 150 }}>
+                // Nombres largos bajan de línea; ancho mínimo holgado sobre el input.
+                <th key={col.proveedor_id} style={{ ...celda, fontWeight: 400, whiteSpace: "normal", minWidth: 180 }}>
                   <div>{col.proveedor_nombre}</div>
                   {!guardado && varias && (
                     <button onClick={() => setElegidos(todoA(c, col.proveedor_id))} tabIndex={-1}
@@ -240,7 +240,7 @@ export default function OCComparativo(props: Props) {
                           onFocus={e => { focoInput.onFocus(e); e.currentTarget.select(); }}
                           onBlur={e => { focoInput.onBlur(e); void guardar(f, pid, k); }}
                           onKeyDown={e => moverCon(e, fi, ci)}
-                          style={{ ...inputStyle, width: 120, height: 34, textAlign: "right" }}
+                          style={{ ...inputStyle, width: 140, height: 34, textAlign: "right" }}
                         />
                       )}
                       <div style={{ marginTop: 4, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, color: gana ? "var(--brand)" : "var(--fg-3)" }}>
