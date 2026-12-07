@@ -218,6 +218,10 @@ export default function OCComparativo(props: Props) {
                   const pid = col.proveedor_id;
                   const o = f.ofertas[pid];
                   const gana = !!o && ganadores[f.grupo_linea_id] === pid;
+                  // Contra el más barato de la fila, para que se vea aunque se elija otro.
+                  const idBarato = porDefecto[f.grupo_linea_id];
+                  const barato = idBarato ? f.ofertas[idBarato] : undefined;
+                  const conRival = Object.values(f.ofertas).filter(Boolean).length > 1;
                   const k = `${f.grupo_linea_id}|${pid}`;
                   const elegir = () => { if (!guardado && o) setElegidos(g => ({ ...g, [f.grupo_linea_id]: pid })); };
                   return (
@@ -253,6 +257,11 @@ export default function OCComparativo(props: Props) {
                       <div style={{ marginTop: 4, color: "var(--fg-3)" }}>
                         {o ? `Total ${formatearCLP(o.total)}` : guardado ? "" : "No tiene"}
                       </div>
+                      {o && conRival && barato && (
+                        o.total <= barato.total
+                          ? <div style={{ marginTop: 2, color: "var(--success)" }}>Más barato</div>
+                          : <div style={{ marginTop: 2, color: "var(--danger)" }}>{formatearCLP(o.total - barato.total)} más caro</div>
+                      )}
                       {gana ? (
                         <div style={{ marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, fontWeight: 500 }}>
                           <Check size={14} style={{ color: "var(--success)" }} /> Se compra acá
