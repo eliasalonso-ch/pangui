@@ -11,7 +11,7 @@ import {
   listLineas, listRecepciones, aprobarOC, rechazarOC, descargarPDF, enviarAlProveedor,
   confirmarPrecios, marcarEnviada, completarOC, generarPDF, compartirPDF, getEmisorOC,
   reabrirOC, deleteOrdenCompra, descartarCotizacion, getOrdenCompra, listOCsDeCotizacion,
-  updateOrdenCompra,
+  updateOrdenCompra, costoRecibido,
 } from "@/lib/ordenes-compra-api";
 import { textoWhatsApp } from "@/lib/oc-cotizacion";
 import { avatarStyle } from "@/lib/avatar";
@@ -128,6 +128,8 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
     staleTime: Infinity,
   });
   const numero = etiquetaNumeroOC(oc);
+  // Una cotización no recibe: lineas no traen cantidad_recibida > 0.
+  const recibido = costoRecibido(esCot ? [] : lineas);
 
   const aprobar = () => accion(() => aprobarOC(oc.id));
   const marcarWhatsApp = () => {
@@ -154,12 +156,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
       <button onClick={marcarWhatsApp} disabled={ocupado} style={btnPrimario}>
         <MessageCircle size={14} /> Marcar enviada por WhatsApp
       </button>
-    ) : recibible ? (
-      // Completar vive solo en la barra de abajo.
-      <button onClick={() => setRecibiendo(true)} style={btnPrimario}>
-        <PackageCheck size={14} /> Recibir
-      </button>
-    ) : null;
+    ) : null; // Recibir y Completar viven solo en la barra de abajo.
 
   const opcionesMenu: { label: string; icon: React.ReactNode; onClick: () => void; disabled?: boolean; peligro?: boolean }[] = [];
   if (isAdmin && compartible) opcionesMenu.push({
@@ -512,6 +509,48 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
           </div>
         </div>
       </div>
+
+      {/* Lo que llegó, valorizado: cuánto se debe hasta ahora (lo que el
+          proveedor puede facturar), aparte de lo pedido. */}
+      {recibido.filas.length > 0 && (
+        <>
+          <Titulo>Detalle de costos recibidos</Titulo>
+          <div style={{ border: "1px solid var(--border)", borderRadius: "var(--r-md)", overflowX: "auto", background: "var(--surface-1)" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, minWidth: 480 }}>
+              <thead>
+                <tr style={{ color: "var(--fg-3)", textAlign: "right" }}>
+                  <th style={{ ...celda, textAlign: "left", fontWeight: 400 }}>Ítem</th>
+                  <th style={{ ...celda, fontWeight: 400 }}>Recibido</th>
+                  <th style={{ ...celda, fontWeight: 400 }}>Costo unit.</th>
+                  <th style={{ ...celda, fontWeight: 400 }}>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recibido.filas.map(({ linea: l, total }) => (
+                  <tr key={l.id} style={{ borderTop: "1px solid var(--border)", textAlign: "right", color: "var(--fg-1)" }}>
+                    <td style={{ ...celda, textAlign: "left" }}>
+                      <span style={{ display: "block" }}>{l.descripcion}</span>
+                      {l.codigo && <span style={{ display: "block", color: "var(--fg-3)" }}>{l.codigo}</span>}
+                    </td>
+                    <td style={celda}>{l.cantidad_recibida} {l.unidad}</td>
+                    <td style={celda}>{formatearCLP(l.precio_unitario)}</td>
+                    <td style={celda}>{formatearCLP(total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ display: "flex", justifyContent: "flex-end", margin: "12px 0 20px" }}>
+            <div style={{ width: 280, display: "flex", flexDirection: "column", gap: 4 }}>
+              <Total label="Neto" valor={recibido.totales.neto} />
+              <Total label="IVA 19%" valor={recibido.totales.iva} />
+              <div style={{ background: "var(--surface-hover)", borderRadius: "var(--r-sm)", padding: "6px 8px", margin: "4px -8px 0" }}>
+                <Total label="Total recibido" valor={recibido.totales.total} fuerte />
+              </div>
+            </div>
+          </div>
+        </>
+      )}
 
       {oc.estado === "adjudicada" && (
         <>

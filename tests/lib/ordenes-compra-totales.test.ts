@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { calcularTotales, totalLinea, validarLineasOC } from "@/lib/ordenes-compra-api";
-import type { OrdenCompraLineaForm } from "@/types/ordenes-compra";
+import { calcularTotales, costoRecibido, totalLinea, validarLineasOC } from "@/lib/ordenes-compra-api";
+import type { OrdenCompraLinea, OrdenCompraLineaForm } from "@/types/ordenes-compra";
 
 /**
  * La invariante que importa es neto + iva === total, para CUALQUIER monto.
@@ -171,5 +171,27 @@ describe("validarLineasOC", () => {
   });
   it("rechaza cantidad cero", () => {
     expect(() => validarLineasOC([{ ...ok, cantidad: 0 }])).toThrow(/no tiene cantidad/);
+  });
+});
+
+describe("costoRecibido", () => {
+  const recibida = (cantidad: number, recibido: number, precio: number, descuento = 0, exenta = false) =>
+    ({ ...linea(cantidad, precio, descuento), exenta, cantidad_recibida: recibido } as OrdenCompraLinea);
+
+  it("cuenta solo lo que llegó, con el IVA por resta", () => {
+    const { filas, totales } = costoRecibido([recibida(5, 4, 56894), recibida(10, 0, 1000)]);
+    expect(filas.map(f => f.total)).toEqual([227576]);
+    expect(totales.neto + totales.iva).toBe(totales.total);
+  });
+
+  it("prorratea el descuento de la línea según lo recibido", () => {
+    const { filas } = costoRecibido([recibida(10, 5, 1000, 2000)]);
+    expect(filas[0].total).toBe(4000); // 5 × 1000 − 2000 × 5/10
+  });
+
+  it("una línea exenta no lleva IVA", () => {
+    const { totales } = costoRecibido([recibida(1, 1, 50000, 0, true)]);
+    expect(totales.iva).toBe(0);
+    expect(totales.total).toBe(50000);
   });
 });

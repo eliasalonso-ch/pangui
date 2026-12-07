@@ -122,6 +122,29 @@ export function totalLinea(l: OrdenCompraLineaForm): number {
 }
 
 /**
+ * Costo de lo que llegó: cada línea por su cantidad recibida, con su descuento
+ * prorrateado (el descuento de línea es un monto sobre la línea completa).
+ * Neto, IVA y total salen de calcularTotales, así que el IVA va por resta igual
+ * que en la OC.
+ *
+ * ponytail: sin el descuento global ni los costos extra (flete) de la OC:
+ * repartirlos entre entregas parciales es una decisión contable; se suman
+ * cuando alguien la tome.
+ */
+export function costoRecibido(lineas: OrdenCompraLinea[]) {
+  const filas = lineas
+    .filter(l => (l.cantidad_recibida || 0) > 0)
+    .map(l => {
+      const proporcion = l.cantidad > 0 ? l.cantidad_recibida / l.cantidad : 0;
+      const linea: OrdenCompraLineaForm = {
+        ...l, cantidad: l.cantidad_recibida, descuento: (l.descuento || 0) * proporcion,
+      };
+      return { linea: l, total: totalLinea(linea), calculo: linea };
+    });
+  return { filas, totales: calcularTotales(filas.map(f => f.calculo)) };
+}
+
+/**
  * Rechaza líneas que no se pueden guardar, ANTES de tocar la base.
  *
  * Antes setLineasOC las descartaba en silencio: la OC quedaba con el total
