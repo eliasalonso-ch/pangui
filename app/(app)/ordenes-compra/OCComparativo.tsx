@@ -242,7 +242,7 @@ export default function OCComparativo(props: Props) {
                           onFocus={e => { focoInput.onFocus(e); e.currentTarget.select(); }}
                           onBlur={e => { focoInput.onBlur(e); void guardar(f, pid, k); }}
                           onKeyDown={e => moverCon(e, fi, ci)}
-                          style={{ ...inputStyle, width: 140, height: 34, textAlign: "right" }}
+                          style={{ ...inputStyle, width: "100%", height: 38, boxSizing: "border-box", textAlign: "right" }}
                         />
                       )}
                       {/* Dicho en palabras, como el recibo: qué es cada número y cuál se compra. */}
