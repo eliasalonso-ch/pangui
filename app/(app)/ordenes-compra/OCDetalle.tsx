@@ -2,9 +2,10 @@
 
 import { Children, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import {
   Pencil, Check, X, Send, PackageCheck, Loader2, FileDown, AlertTriangle,
-  MessageCircle, Share2, Ban, Link2, MoreVertical, ChevronRight, RotateCcw, Trash2, Scale, ShoppingCart,
+  MessageCircle, Share2, Ban, Link2, MoreVertical, ChevronRight, RotateCcw, Trash2, Scale, ShoppingCart, Wrench,
 } from "lucide-react";
 import { formatearCLP } from "@/lib/tributario";
 import {
@@ -19,7 +20,7 @@ import { plazoReclamo } from "@/lib/oc-recepcion";
 import {
   btnSecundario as btn, btnPrimarioDetalle as btnPrimario, btnIcono, seccionDetalle,
 } from "@/components/catalogo/PanelCatalogo";
-import { esCotizacion, etiquetaNumeroOC, etiquetaOTDestino } from "@/types/ordenes-compra";
+import { esCotizacion, etiquetaNumeroOC } from "@/types/ordenes-compra";
 import type { OrdenCompra } from "@/types/ordenes-compra";
 import OCRecepcionModal from "./OCRecepcionModal";
 import OCHistorial from "./OCHistorial";
@@ -59,6 +60,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
   onConfirmada: (ids: string[]) => void;
 }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recibiendo, setRecibiendo] = useState(false);
@@ -225,6 +227,17 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
       }
     },
   });
+  // La OT de destino se elige en la bandeja de Órdenes, con sus filtros.
+  if (isAdmin && oc.estado !== "adjudicada" && oc.estado !== "descartada") {
+    opcionesMenu.push({
+      label: oc.orden_trabajo ? "Cambiar OT de destino" : "Elegir OT de destino", icon: <Wrench size={16} />,
+      onClick: () => { setMenu(false); router.push(`/ordenes?ocDestino=${oc.id}&oc=${encodeURIComponent(numero)}`); },
+    });
+    if (oc.orden_trabajo) opcionesMenu.push({
+      label: "Quitar OT de destino", icon: <X size={16} />,
+      onClick: () => accion(() => updateOrdenCompra(oc.id, { orden_trabajo_id: null })),
+    });
+  }
   if (isAdmin) opcionesMenu.push({
     label: "Eliminar", icon: <Trash2 size={16} />, peligro: true,
     onClick: () => {
@@ -407,29 +420,25 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
             </>
           ) : "—"}
         </Campo>}
-        {/* Se elige en la bandeja de Órdenes (?ocDestino=), con sus filtros y
-            buscador, como copiar una hoja. En cualquier estado: a veces se sabe
-            para qué OT era recién cuando la compra ya va en camino. */}
+        {/* Mismo armado que Proveedor: ícono, OT y su título. Elegir, cambiar
+            o quitar van al menú ⋮, como el resto de las acciones de la OC. */}
         <Campo label="OT de destino">
           {oc.orden_trabajo ? (
-            <a href={`/ordenes?id=${oc.orden_trabajo.id}`} style={{ color: "var(--brand-fg)", textDecoration: "none" }}>
-              {etiquetaOTDestino(oc.orden_trabajo)}
+            <a href={`/ordenes?id=${oc.orden_trabajo.id}`} style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none" }}>
+              <span style={{
+                width: 40, height: 40, borderRadius: "var(--r-md)", flexShrink: 0, background: "var(--surface-hover)",
+                color: "var(--fg-2)", display: "inline-flex", alignItems: "center", justifyContent: "center",
+              }}><Wrench size={18} /></span>
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: "block", color: "var(--brand-fg)" }}>
+                  {oc.orden_trabajo.numero != null ? `OT #${oc.orden_trabajo.numero}` : "OT"}
+                </span>
+                <span style={{ display: "block", color: "var(--fg-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {[oc.orden_trabajo.presupuesto, oc.orden_trabajo.titulo].filter(Boolean).join(" · ") || "Sin título"}
+                </span>
+              </span>
             </a>
           ) : "Sin OT (va a bodega)"}
-          {isAdmin && oc.estado !== "adjudicada" && oc.estado !== "descartada" && (
-            <span style={{ display: "flex", gap: 12, marginTop: 4, fontSize: 13 }}>
-              <a href={`/ordenes?ocDestino=${oc.id}&oc=${encodeURIComponent(numero)}`} style={{ color: "var(--brand-fg)", textDecoration: "none" }}>
-                {oc.orden_trabajo ? "Cambiar" : "Elegir en Órdenes"}
-              </a>
-              {oc.orden_trabajo && (
-                <button type="button" disabled={ocupado}
-                  onClick={() => accion(() => updateOrdenCompra(oc.id, { orden_trabajo_id: null }))}
-                  style={{ padding: 0, border: "none", background: "none", color: "var(--fg-3)", cursor: "pointer", fontSize: 13, fontFamily: "inherit" }}>
-                  Quitar
-                </button>
-              )}
-            </span>
-          )}
         </Campo>
         <Campo label="Emisión">{fechaCorta(oc.fecha_emision)}</Campo>
         <Campo label="Condiciones de pago">{oc.condiciones_pago || "—"}</Campo>
