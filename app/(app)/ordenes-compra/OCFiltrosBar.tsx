@@ -71,9 +71,12 @@ export function OCFiltrosBar({
     onVisibleKeysChange(visibleKeys.filter(k => k !== key));
   };
 
-  const visible = (k: FilterKeyOC) => visibleKeys.includes(k);
+  // El filtro OT sin ninguna OT que elegir solo confunde (p. ej. Cotizaciones
+  // sin OT asignada): no se muestra ni se ofrece hasta que haya alguna.
+  const oculto = (k: FilterKeyOC) => k === "otIds" && ots.length === 0 && filtros.otIds.length === 0;
+  const visible = (k: FilterKeyOC) => visibleKeys.includes(k) && !oculto(k);
   const available = FILTER_ORDER_OC
-    .filter(k => !visibleKeys.includes(k))
+    .filter(k => !visibleKeys.includes(k) && !oculto(k))
     .map(k => ({ key: k, label: FILTER_META_OC[k].label }));
 
   const provFiltrados = proveedores.filter(p =>
