@@ -157,6 +157,8 @@ export default function OCComparativo(props: Props) {
   }
 
   const celda: React.CSSProperties = { padding: "10px 12px", textAlign: "right", whiteSpace: "nowrap", verticalAlign: "top" };
+  // Separador vertical entre proveedores (y contra la columna de material).
+  const columna: React.CSSProperties = { borderLeft: "1px solid var(--border)" };
 
   return (
     <Modal
@@ -190,7 +192,7 @@ export default function OCComparativo(props: Props) {
               <th style={{ ...celda, textAlign: "left", fontWeight: 400 }}>Material</th>
               {c.columnas.map(col => (
                 // Nombres largos bajan de línea; ancho mínimo holgado sobre el input.
-                <th key={col.proveedor_id} style={{ ...celda, fontWeight: 400, whiteSpace: "normal", minWidth: 180 }}>
+                <th key={col.proveedor_id} style={{ ...celda, ...columna, fontWeight: 400, whiteSpace: "normal", minWidth: 180 }}>
                   <div style={{ color: "var(--fg-1)" }}>{col.proveedor_nombre}</div>
                   <div>Precio unitario neto</div>
                   {!guardado && varias && (
@@ -222,7 +224,7 @@ export default function OCComparativo(props: Props) {
                     <td key={pid}
                       onClick={e => { if ((e.target as HTMLElement).tagName !== "INPUT") elegir(); }}
                       style={{
-                        ...celda,
+                        ...celda, ...columna,
                         cursor: !guardado && o ? "pointer" : "default",
                       }}>
                       {guardado ? (
@@ -262,7 +264,7 @@ export default function OCComparativo(props: Props) {
             <tr style={{ borderTop: "1px solid var(--border)" }}>
               <td style={{ ...celda, textAlign: "left", color: "var(--fg-3)" }}>Se le compra a cada uno (neto)</td>
               {c.columnas.map(col => (
-                <td key={col.proveedor_id} style={celda}>
+                <td key={col.proveedor_id} style={{ ...celda, ...columna }}>
                   {formatearCLP(resumen.porProveedor[col.proveedor_id] ?? 0)}
                 </td>
               ))}
