@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
-import { Plus, Search, X, ChevronDown, Loader2, ClipboardCheck, ArrowUp, ArrowUpDown, Download, AlertTriangle, Calendar, Check, Copy, DatabaseArrowDown, Eye, EyeOff } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Plus, Search, X, ChevronDown, Loader2, ClipboardCheck, ArrowUp, ArrowUpDown, Download, AlertTriangle, Calendar, Check, Copy, DatabaseArrowDown, Eye, EyeOff, ShoppingCart } from "lucide-react";
 import { createClient, logRealtimeChannel } from "@/lib/supabase";
 import { esAdmin, esElevado } from "@/lib/roles";
 import { fetchOrdenesPage, fetchAllOrdenesForExport, fetchAllOrdenesBulk, fetchOrdenesCalendarExtras, fetchOrdenListItem, searchOrdenes, searchPapelera, restoreOrden, ORDENES_SEARCH_LIMIT, deleteOrden, ORDENES_PAGE_SIZE, parseDescMeta, fetchMarcadasIds, toggleMarcada, matchesSearch, ELECTRILAM_WORKSPACE_ID } from "@/lib/ordenes-api";
@@ -39,6 +39,7 @@ import {
   type PendingScopeKey,
 } from "./pending-scope";
 import { copyHojaToOrden } from "@/lib/hojas-api";
+import { updateOrdenCompra } from "@/lib/ordenes-compra-api";
 import { clearPendingHojaCopy, getPendingHojaCopy, type PendingHojaCopy } from "@/lib/hoja-copy-store";
 
 import type {
@@ -635,13 +636,48 @@ export default function OrdenesBandeja({
     }
   }, [pendingCopy, wsId, myId, openOT]);
 
+  // ── "OT de destino de una OC" mode ─────────────────────────────────────────
+  // Entered from the OC detail (?ocDestino=<id>&oc=<N°>), same idea as copying
+  // a sheet: the bandeja keeps its filters and search, and clicking an OT makes
+  // it the OC's destination and goes back to the OC. Kept in state because the
+  // bandeja rewrites the URL as you filter.
+  const router = useRouter();
+  const [pendingOC, setPendingOC] = useState<{ id: string; numero: string } | null>(null);
+  const [savingOC, setSavingOC] = useState(false);
+
+  useEffect(() => {
+    const ocId = searchParams?.get("ocDestino");
+    if (ocId) setPendingOC({ id: ocId, numero: searchParams?.get("oc") ?? "" });
+  }, [searchParams]);
+
+  const volverAOC = useCallback((ocId: string) => {
+    setPendingOC(null);
+    router.push(`/ordenes-compra?id=${encodeURIComponent(ocId)}`);
+  }, [router]);
+
+  const confirmOCDestino = useCallback(async (target: OrdenListItem) => {
+    if (!pendingOC || savingOC) return;
+    const label = `${target.numero != null ? `OT-${target.numero} · ` : ""}${target.titulo ?? "Orden sin título"}`;
+    if (!confirm(`¿Los materiales de la OC ${pendingOC.numero} van a ${label}?`)) return;
+    setSavingOC(true);
+    try {
+      await updateOrdenCompra(pendingOC.id, { orden_trabajo_id: target.id });
+      queryClient.invalidateQueries({ queryKey: ["ordenes-compra"] });
+      volverAOC(pendingOC.id);
+    } catch (err) {
+      alert(err instanceof Error ? `No se pudo guardar la OT: ${err.message}` : "No se pudo guardar la OT.");
+    } finally {
+      setSavingOC(false);
+    }
+  }, [pendingOC, savingOC, queryClient, volverAOC]);
+
   const handleRowClick = useCallback((id: string) => {
-    if (pendingCopy) {
+    if (pendingCopy || pendingOC) {
       const target = ordenes.find(o => o.id === id);
-      if (target) { void confirmCopyTo(target); return; }
+      if (target) { void (pendingOC ? confirmOCDestino(target) : confirmCopyTo(target)); return; }
     }
     openOT(id, true);
-  }, [openOT, pendingCopy, ordenes, confirmCopyTo]);
+  }, [openOT, pendingCopy, pendingOC, ordenes, confirmCopyTo, confirmOCDestino]);
 
   // Asignar desde la tarjeta. Como en removeOrdenLocal, la OT vive en la página
   // visible, en el snapshot del workspace (de ahí sale la lista con pestaña o
@@ -1791,6 +1827,34 @@ export default function OrdenesBandeja({
                 padding: "5px 12px", border: "1px solid var(--border-strong)", borderRadius: 6,
                 background: "var(--surface-1)", color: "var(--fg-2)", cursor: copyingSheet ? "default" : "pointer",
                 fontSize: 14, fontWeight: 400, fontFamily: "inherit", flexShrink: 0, opacity: copyingSheet ? 0.6 : 1,
+              }}
+            >
+              Cancelar
+            </button>
+          </div>
+        )}
+
+        {/* OC destination mode banner — same as the copy one. */}
+        {pendingOC && (
+          <div style={{
+            display: "flex", alignItems: "center", gap: 10,
+            padding: "10px 20px", background: "var(--st-wait-bg)",
+            borderTop: "1px solid var(--border-strong)", borderBottom: "1px solid var(--border-strong)",
+          }}>
+            <ShoppingCart size={14} style={{ color: "var(--st-wait-fg)", flexShrink: 0 }} />
+            <span style={{ fontSize: 14, color: "var(--st-wait-fg)", flex: 1 }}>
+              {savingOC
+                ? <>Guardando…</>
+                : <>Selecciona la OT a la que van los materiales de la OC <strong>{pendingOC.numero}</strong>. Puedes filtrar y buscar normalmente.</>}
+            </span>
+            <button
+              type="button"
+              onClick={() => volverAOC(pendingOC.id)}
+              disabled={savingOC}
+              style={{
+                padding: "5px 12px", border: "1px solid var(--border-strong)", borderRadius: 6,
+                background: "var(--surface-1)", color: "var(--fg-2)", cursor: savingOC ? "default" : "pointer",
+                fontSize: 14, fontWeight: 400, fontFamily: "inherit", flexShrink: 0, opacity: savingOC ? 0.6 : 1,
               }}
             >
               Cancelar

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import {
-  Truck, Hash, CalendarDays, DollarSign, FileText, MapPin, Package, Percent, Tag, UserRound, Users, Wrench,
+  Truck, Hash, CalendarDays, DollarSign, FileText, MapPin, Package, Percent, Tag, UserRound, Users,
 } from "lucide-react";
 import { MultiSelect } from "@/components/ordenes/CategoriaMultiSelect";
 import { useContactos } from "../proveedores/ProveedorContactos";
@@ -18,7 +18,6 @@ import { formatearCLP } from "@/lib/tributario";
 import { calcularTotales } from "@/lib/ordenes-compra-api";
 import LineasPicker from "./LineasPicker";
 import CostosPicker from "./CostosPicker";
-import OTDestinoSelect from "./OTDestinoSelect";
 import type { OrdenCompra, OrdenCompraForm, OrdenCompraLineaForm } from "@/types/ordenes-compra";
 
 export default function OCForm({
@@ -38,7 +37,6 @@ export default function OCForm({
     proveedor_id: inicial?.proveedor_id ?? null,
     cotizar_con: inicial?.cotizar_con ?? [],
     contacto_id: inicial?.contacto_id ?? null,
-    orden_trabajo_id: inicial?.orden_trabajo_id ?? null,
     numero_manual: inicial?.numero_manual ?? "",
     fecha_emision: inicial?.fecha_emision ?? new Date().toISOString().slice(0, 10),
     fecha_entrega_esperada: inicial?.fecha_entrega_esperada ?? "",
@@ -156,11 +154,6 @@ export default function OCForm({
       )}
         </>
       )}
-
-      {/* En una cotización también: las OC que salgan de ella heredan la OT. */}
-      <FieldRow icon={<Wrench size={16} />} label="OT de destino">
-        <OTDestinoSelect wsId={wsId} value={v.orden_trabajo_id ?? null} onChange={id => set("orden_trabajo_id", id)} />
-      </FieldRow>
 
       {!cotizacion && (
       <FieldRow icon={<DollarSign size={16} />} label="Condiciones de pago">

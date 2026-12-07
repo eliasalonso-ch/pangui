@@ -24,7 +24,6 @@ import OCRecepcionModal from "./OCRecepcionModal";
 import OCHistorial from "./OCHistorial";
 import OCReciboModal from "./OCReciboModal";
 import OCComparativo, { useProveedoresActivos, nombreProveedor } from "./OCComparativo";
-import OTDestinoSelect from "./OTDestinoSelect";
 
 /** Fechas 'date' de Postgres: se parten a mano para no pasar por el parser de
  *  Date, que interpreta "2026-10-01" como UTC y puede restar un día. */
@@ -417,25 +416,28 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
             </>
           ) : "—"}
         </Campo>}
-        {/* Se puede cambiar en cualquier estado: a veces se sabe para qué OT
-            era recién cuando la compra ya va en camino. */}
+        {/* Se elige en la bandeja de Órdenes (?ocDestino=), con sus filtros y
+            buscador, como copiar una hoja. En cualquier estado: a veces se sabe
+            para qué OT era recién cuando la compra ya va en camino. */}
         <Campo label="OT de destino">
-          {isAdmin && oc.estado !== "adjudicada" && oc.estado !== "descartada" ? (
-            <OTDestinoSelect
-              wsId={oc.workspace_id}
-              value={oc.orden_trabajo_id}
-              disabled={ocupado}
-              onChange={id => accion(() => updateOrdenCompra(oc.id, { orden_trabajo_id: id }))}
-            />
-          ) : oc.orden_trabajo ? (
+          {oc.orden_trabajo ? (
             <a href={`/ordenes?id=${oc.orden_trabajo.id}`} style={{ color: "var(--brand-fg)", textDecoration: "none" }}>
               {etiquetaOTDestino(oc.orden_trabajo)}
             </a>
           ) : "Sin OT (va a bodega)"}
-          {isAdmin && oc.orden_trabajo && (
-            <a href={`/ordenes?id=${oc.orden_trabajo.id}`} style={{ display: "block", marginTop: 4, fontSize: 13, color: "var(--brand-fg)", textDecoration: "none" }}>
-              Abrir OT
-            </a>
+          {isAdmin && oc.estado !== "adjudicada" && oc.estado !== "descartada" && (
+            <span style={{ display: "flex", gap: 12, marginTop: 4, fontSize: 13 }}>
+              <a href={`/ordenes?ocDestino=${oc.id}&oc=${encodeURIComponent(numero)}`} style={{ color: "var(--brand-fg)", textDecoration: "none" }}>
+                {oc.orden_trabajo ? "Cambiar" : "Elegir en Órdenes"}
+              </a>
+              {oc.orden_trabajo && (
+                <button type="button" disabled={ocupado}
+                  onClick={() => accion(() => updateOrdenCompra(oc.id, { orden_trabajo_id: null }))}
+                  style={{ padding: 0, border: "none", background: "none", color: "var(--fg-3)", cursor: "pointer", fontSize: 13, fontFamily: "inherit" }}>
+                  Quitar
+                </button>
+              )}
+            </span>
           )}
         </Campo>
         <Campo label="Emisión">{fechaCorta(oc.fecha_emision)}</Campo>

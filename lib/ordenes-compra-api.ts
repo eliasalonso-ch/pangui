@@ -218,25 +218,6 @@ export async function listOrdenesCompra(
 }
 
 /**
- * OTs que pueden ser destino de una OC: las abiertas, más la que ya tiene
- * (aunque esté cerrada, para que editar no la borre). Electrilam tiene ~200
- * abiertas: caben enteras en el SearchSelect, que filtra en memoria.
- */
-export async function listOTsDestino(wsId: string, incluirId?: string | null): Promise<OTDestino[]> {
-  let q = createClient()
-    .from("ordenes_trabajo")
-    .select("id, numero, titulo, presupuesto")
-    .eq("workspace_id", wsId)
-    .is("deleted_at", null);
-  q = incluirId
-    ? q.or(`estado.not.in.(completado,cancelado),id.eq.${incluirId}`)
-    : q.not("estado", "in", "(completado,cancelado)");
-  const { data, error } = await q.order("numero", { ascending: false });
-  if (error) throw error;
-  return (data ?? []) as OTDestino[];
-}
-
-/**
  * Opciones del filtro por OT: las OT que tienen alguna OC o cotización. Una
  * fila por OC, deduplicada acá; son pocas (una OC por compra).
  */
