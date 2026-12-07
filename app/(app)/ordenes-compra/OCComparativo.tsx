@@ -232,6 +232,9 @@ export default function OCComparativo(props: Props) {
                           {o ? formatearCLP(o.precio_unitario) : "No tiene"}
                         </div>
                       ) : (
+                        // "$" fijo a la izquierda: se tipea un monto en pesos, no una cantidad.
+                        <div style={{ position: "relative" }}>
+                        <span aria-hidden style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--fg-3)", pointerEvents: "none" }}>$</span>
                         <input
                           type="text" inputMode="decimal" placeholder="—"
                           aria-label={`Precio unitario de ${col.proveedor_nombre} para ${f.descripcion}`}
@@ -242,8 +245,9 @@ export default function OCComparativo(props: Props) {
                           onFocus={e => { focoInput.onFocus(e); e.currentTarget.select(); }}
                           onBlur={e => { focoInput.onBlur(e); void guardar(f, pid, k); }}
                           onKeyDown={e => moverCon(e, fi, ci)}
-                          style={{ ...inputStyle, width: "100%", height: 38, boxSizing: "border-box", textAlign: "right" }}
+                          style={{ ...inputStyle, width: "100%", height: 38, boxSizing: "border-box", textAlign: "right", paddingLeft: 26 }}
                         />
+                        </div>
                       )}
                       {/* Dicho en palabras, como el recibo: qué es cada número y cuál se compra. */}
                       <div style={{ marginTop: 4, color: "var(--fg-3)" }}>
