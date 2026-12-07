@@ -608,7 +608,6 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
           proveedor puede facturar), aparte de lo pedido. */}
       {recibido.filas.length > 0 && (
         <>
-          <Separador />
           <Titulo>Detalle de costos recibidos</Titulo>
           <div style={{ border: "1px solid var(--border)", borderRadius: "var(--r-md)", overflowX: "auto", background: "var(--surface-1)" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, minWidth: 480 }}>
