@@ -19,12 +19,13 @@ import { plazoReclamo } from "@/lib/oc-recepcion";
 import {
   btnSecundario as btn, btnPrimarioDetalle as btnPrimario, btnIcono, seccionDetalle,
 } from "@/components/catalogo/PanelCatalogo";
-import { ESTADO_OC_LABELS, ESTADO_OC_COLOR, esCotizacion, etiquetaNumeroOC, etiquetaOTDestino } from "@/types/ordenes-compra";
+import { esCotizacion, etiquetaNumeroOC, etiquetaOTDestino } from "@/types/ordenes-compra";
 import type { OrdenCompra } from "@/types/ordenes-compra";
 import OCRecepcionModal from "./OCRecepcionModal";
 import OCHistorial from "./OCHistorial";
 import OCReciboModal from "./OCReciboModal";
 import OCComparativo, { useProveedoresActivos, nombreProveedor } from "./OCComparativo";
+import EstadoOC from "./EstadoOC";
 
 /** Fechas 'date' de Postgres: se parten a mano para no pasar por el parser de
  *  Date, que interpreta "2026-10-01" como UTC y puede restar un día. */
@@ -383,9 +384,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
       {/* Detalles */}
       <GrillaDos>
         <Campo label="Estado">
-          <span style={{ color: ESTADO_OC_COLOR[oc.estado], background: "var(--surface-hover)", padding: "2px 8px", borderRadius: "var(--r-sm)" }}>
-            {ESTADO_OC_LABELS[oc.estado]}
-          </span>
+          <EstadoOC estado={oc.estado} />
         </Campo>
         <Campo label="Entrega esperada">{fechaCorta(oc.fecha_entrega_esperada)}</Campo>
         {/* Una cotización no tiene proveedor ni contacto: va a todos los de "Cotizar con". */}
@@ -539,7 +538,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
                   <span style={{ display: "block", color: "var(--fg-1)" }}>
                     OC {etiquetaNumeroOC({ ...g, numero_cotizacion: null })} · {g.proveedor_nombre}
                   </span>
-                  <span style={{ display: "block", color: ESTADO_OC_COLOR[g.estado] }}>{ESTADO_OC_LABELS[g.estado]}</span>
+                  <span style={{ display: "block" }}><EstadoOC estado={g.estado} size={14} /></span>
                 </span>
                 <span style={{ color: "var(--fg-1)", width: 110, textAlign: "right" }}>{formatearCLP(g.total)}</span>
                 <ChevronRight size={16} style={{ color: "var(--fg-3)", flexShrink: 0 }} />

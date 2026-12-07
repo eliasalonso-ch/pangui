@@ -25,7 +25,8 @@ import {
   type FiltrosOC, type FilterKeyOC,
 } from "./filter-registry";
 import { aplicarFiltrosOC, aplicarBusquedaOC } from "./filter-predicate";
-import { ESTADO_OC_LABELS, ESTADO_OC_COLOR, esCotizacion, etiquetaNumeroOC, etiquetaOTDestino } from "@/types/ordenes-compra";
+import { esCotizacion, etiquetaNumeroOC, etiquetaOTDestino } from "@/types/ordenes-compra";
+import EstadoOC from "./EstadoOC";
 import type {
   OrdenCompra, OrdenCompraForm, OrdenCompraLineaForm, OrdenCompraListItem,
 } from "@/types/ordenes-compra";
@@ -430,8 +431,8 @@ function OrdenesCompraPageInner() {
                       <span style={{ fontSize: 14, color: "var(--fg-1)" }}>
                         {etiquetaNumeroOC(oc)}
                       </span>
-                      <span style={{ fontSize: 14, color: ESTADO_OC_COLOR[oc.estado] }}>
-                        {ESTADO_OC_LABELS[oc.estado]}
+                      <span style={{ fontSize: 14 }}>
+                        <EstadoOC estado={oc.estado} size={14} />
                       </span>
                     </span>
                     <span style={{ display: "block", fontSize: 14, color: "var(--fg-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>

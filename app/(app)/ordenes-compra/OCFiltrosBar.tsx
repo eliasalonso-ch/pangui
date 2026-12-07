@@ -7,13 +7,14 @@ import {
   FilterDropdown, AddFilterMenu, BarraFiltros, toggle,
 } from "@/components/filtros/primitivas";
 import {
-  ESTADO_OC_LABELS, ESTADO_OC_COLOR, esCotizacion, etiquetaOTDestino,
+  ESTADO_OC_LABELS, esCotizacion, etiquetaOTDestino,
   type EstadoOrdenCompra, type OTDestino,
 } from "@/types/ordenes-compra";
 import {
   FILTER_META_OC, FILTER_ORDER_OC, EMPTY_FILTROS_OC, contarFiltrosOC,
   type FiltrosOC, type FilterKeyOC, type FechaOCPreset,
 } from "./filter-registry";
+import { EstadoOCIcono } from "./EstadoOC";
 
 /**
  * Barra de filtros de ordenes de compra.
@@ -103,12 +104,9 @@ export function OCFiltrosBar({
                 active={filtros.estados.includes(e)}
                 onClick={() => set({ estados: toggle(filtros.estados, e) })}
               >
-                {/* El punto lleva el color del estado, igual que en la tarjeta:
-                    el filtro tiene que verse como la fila que va a devolver. */}
-                <span style={{
-                  width: 8, height: 8, borderRadius: "50%", flexShrink: 0,
-                  background: ESTADO_OC_COLOR[e],
-                }} />
+                {/* El ícono del estado, igual que en el detalle: el filtro
+                    tiene que verse como la fila que va a devolver. */}
+                <EstadoOCIcono estado={e} />
                 <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: "var(--fg-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {ESTADO_OC_LABELS[e]}
                 </span>
