@@ -154,11 +154,8 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
       <button onClick={marcarWhatsApp} disabled={ocupado} style={btnPrimario}>
         <MessageCircle size={14} /> Marcar enviada por WhatsApp
       </button>
-    ) : oc.estado === "recibida" ? (
-      <button onClick={() => completar()} disabled={ocupado} style={btnPrimario}>
-        <Check size={14} /> Completar
-      </button>
     ) : recibible ? (
+      // Completar vive solo en la barra de abajo.
       <button onClick={() => setRecibiendo(true)} style={btnPrimario}>
         <PackageCheck size={14} /> Recibir
       </button>
