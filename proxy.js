@@ -77,6 +77,7 @@ const APP_ONLY_PREFIXES = [
   "/login",
   "/registro",
   "/recuperar-contrasena",
+  "/c", // link de cotización para proveedores: vive en el host de la app
 ];
 
 /**
@@ -203,6 +204,10 @@ export async function proxy(request) {
     // inside the route and therefore do not have a web session cookie.
     pathname === "/api/soporte" ||
     pathname === "/api/catalogos/cargos-oficios" ||
+    // Link de cotización: el proveedor no tiene sesión de Pangui. La página y
+    // sus API routes validan el token y su propia cookie (lib/cotizacion-portal-server).
+    pathname.startsWith("/c/") ||
+    pathname.startsWith("/api/cotizar/") ||
     pathname === "/api/suscripcion/webhook" ||
     pathname === "/api/suscripcion/register/callback" ||
     pathname === "/api/suscripcion/card/change/callback";
