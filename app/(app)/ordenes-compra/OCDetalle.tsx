@@ -632,26 +632,28 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
           position: "sticky", bottom: 0, margin: "24px -28px 0", padding: "12px 28px 16px",
           background: "var(--surface-canvas)", borderTop: "1px solid var(--border)",
         }}>
-          <div style={{ display: "flex", gap: 8 }}>
+          {/* A la derecha, como el "Fulfill / Complete" de MaintainX: la
+              secundaria en texto, la principal sólida; 38px como el buscador. */}
+          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 16 }}>
             {/* Se recibe las veces que haga falta. La OC no se completa sola:
                 con todo recibido, Completar pasa a ser la acción principal. */}
             {oc.estado === "recibida" ? (
               <>
-                <button onClick={() => setRecibiendo(true)} style={{ ...btn, height: 40 }}>
+                <button onClick={() => setRecibiendo(true)} style={btnBarraTexto}>
                   <PackageCheck size={16} /> Recibir más
                 </button>
-                <button onClick={completar} disabled={ocupado} style={{ ...btnPrimario, flex: 1, justifyContent: "center", height: 40 }}>
+                <button onClick={completar} disabled={ocupado} style={btnBarraPrincipal}>
                   <Check size={16} /> Completar
                 </button>
               </>
             ) : (
               <>
                 {oc.estado === "recibida_parcial" && (
-                  <button onClick={completar} disabled={ocupado} style={{ ...btn, height: 40 }}>
+                  <button onClick={completar} disabled={ocupado} style={btnBarraTexto}>
                     <Ban size={16} /> Completar
                   </button>
                 )}
-                <button onClick={() => setRecibiendo(true)} style={{ ...btnPrimario, flex: 1, justifyContent: "center", height: 40 }}>
+                <button onClick={() => setRecibiendo(true)} style={btnBarraPrincipal}>
                   <PackageCheck size={16} /> Recibir
                 </button>
               </>
@@ -704,6 +706,13 @@ const celda: React.CSSProperties = { padding: "10px 12px", verticalAlign: "top",
 function Titulo({ children }: { children: React.ReactNode }) {
   return <p style={{ fontSize: 14, color: "var(--fg-1)", margin: "20px 0 8px" }}>{children}</p>;
 }
+
+/** Botones de la barra de abajo: alto del buscador de la lista (38). */
+const btnBarraPrincipal: React.CSSProperties = { ...btnPrimario, height: 38, padding: "0 16px", fontWeight: 600 };
+const btnBarraTexto: React.CSSProperties = {
+  ...btn, height: 38, padding: "0 8px", border: "none", background: "transparent",
+  color: "var(--brand-fg)", fontWeight: 600,
+};
 
 /**
  * Datos en dos columnas con una línea entre cada par, como la ficha de
