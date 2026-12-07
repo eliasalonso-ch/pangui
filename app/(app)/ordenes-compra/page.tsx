@@ -440,7 +440,7 @@ function OrdenesCompraPageInner() {
                     </span>
                     {oc.orden_trabajo && (
                       <span style={{ display: "block", fontSize: 13, color: "var(--fg-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        → {etiquetaOTDestino(oc.orden_trabajo)}
+                        {etiquetaOTDestino(oc.orden_trabajo)}
                       </span>
                     )}
                   </span>
