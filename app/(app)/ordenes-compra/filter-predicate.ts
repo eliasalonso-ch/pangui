@@ -18,8 +18,10 @@ export function aplicarFiltrosOC(
   return items.filter(oc => {
     if (f.estados.length > 0 && !f.estados.includes(oc.estado)) return false;
 
+    // Una cotización no tiene proveedor: cuenta a quiénes se les pidió precio.
     if (f.proveedorIds.length > 0) {
-      if (!oc.proveedor_id || !f.proveedorIds.includes(oc.proveedor_id)) return false;
+      const provs = oc.proveedor_id ? [oc.proveedor_id] : (oc.cotizar_con ?? []);
+      if (!provs.some(id => f.proveedorIds.includes(id))) return false;
     }
 
     // Coincide si la OC toca CUALQUIERA de los materiales elegidos: elegir dos
@@ -44,6 +46,8 @@ export function aplicarFiltrosOC(
 export function aplicarBusquedaOC(
   items: OrdenCompraListItem[],
   search: string,
+  /** Para encontrar una cotización por el nombre de a quién se le cotizó. */
+  proveedores: { id: string; nombre: string }[] = [],
 ): OrdenCompraListItem[] {
   const q = search.trim().toLowerCase();
   if (!q) return items;
@@ -53,6 +57,7 @@ export function aplicarBusquedaOC(
     (esNumero && (oc.numero === Number(soloDigitos) || oc.numero_cotizacion === Number(soloDigitos))) ||
     (oc.numero_manual ?? "").toLowerCase().includes(q) ||
     (oc.proveedor_nombre ?? "").toLowerCase().includes(q) ||
+    (oc.cotizar_con ?? []).some(id => (proveedores.find(p => p.id === id)?.nombre ?? "").toLowerCase().includes(q)) ||
     (oc.orden_trabajo?.presupuesto ?? "").toLowerCase().includes(q) ||
     (oc.orden_trabajo?.titulo ?? "").toLowerCase().includes(q));
 }

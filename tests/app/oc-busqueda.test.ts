@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { aplicarBusquedaOC } from "@/app/(app)/ordenes-compra/filter-predicate";
+import { aplicarBusquedaOC, aplicarFiltrosOC } from "@/app/(app)/ordenes-compra/filter-predicate";
+import { EMPTY_FILTROS_OC } from "@/app/(app)/ordenes-compra/filter-registry";
 import type { OrdenCompraListItem } from "@/types/ordenes-compra";
 
 const oc = (p: Partial<OrdenCompraListItem>) => p as OrdenCompraListItem;
@@ -22,5 +23,18 @@ describe("aplicarBusquedaOC por OT de destino", () => {
   const sinOT = oc({ numero: 8, orden_trabajo: null });
   it.each(["P123", "p123", "tablero"])("%s encuentra la OC de esa OT", q => {
     expect(aplicarBusquedaOC([conOT, sinOT], q)).toEqual([conOT]);
+  });
+});
+
+describe("cotizaciones por proveedor", () => {
+  const cot = oc({ numero: null, numero_cotizacion: 3, proveedor_id: null, cotizar_con: ["p1", "p2"], parte_ids: [] });
+  const orden = oc({ numero: 9, proveedor_id: "p3", cotizar_con: [], parte_ids: [] });
+  const provs = [{ id: "p1", nombre: "Grez y Ulloa" }, { id: "p3", nombre: "Electrocom" }];
+  it("el filtro Proveedor encuentra la cotización por cotizar_con", () => {
+    expect(aplicarFiltrosOC([cot, orden], { ...EMPTY_FILTROS_OC, proveedorIds: ["p2"] })).toEqual([cot]);
+    expect(aplicarFiltrosOC([cot, orden], { ...EMPTY_FILTROS_OC, proveedorIds: ["p3"] })).toEqual([orden]);
+  });
+  it("la búsqueda encuentra la cotización por el nombre del proveedor", () => {
+    expect(aplicarBusquedaOC([cot, orden], "grez", provs)).toEqual([cot]);
   });
 });

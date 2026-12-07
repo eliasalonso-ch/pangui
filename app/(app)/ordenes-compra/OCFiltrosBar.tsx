@@ -24,8 +24,10 @@ import { EstadoOCIcono } from "./EstadoOC";
  * de components/filtros para que las dos barras no se separen con el tiempo.
  */
 
-// Las cotizaciones tienen su propia lista: sus estados no van en el filtro de OC.
-const ESTADOS_OC = (Object.keys(ESTADO_OC_LABELS) as EstadoOrdenCompra[]).filter(e => !esCotizacion(e));
+// Cada pestaña filtra por sus propios estados: una cotización nunca está "aprobada".
+const TODOS = Object.keys(ESTADO_OC_LABELS) as EstadoOrdenCompra[];
+const ESTADOS_OC = TODOS.filter(e => !esCotizacion(e));
+const ESTADOS_COT = TODOS.filter(esCotizacion);
 
 const FECHAS: { value: FechaOCPreset; label: string }[] = [
   { value: "hoy",       label: "Hoy" },
@@ -43,11 +45,13 @@ const FILTER_ICONS_OC: Record<FilterKeyOC, React.ReactNode> = {
 };
 
 export function OCFiltrosBar({
-  filtros, onChange, proveedores, materiales, ots, visibleKeys, onVisibleKeysChange,
+  filtros, onChange, proveedores, materiales, ots, visibleKeys, onVisibleKeysChange, cotizaciones = false,
 }: {
   filtros: FiltrosOC;
   onChange: (f: FiltrosOC) => void;
   proveedores: { id: string; nombre: string }[];
+  /** Pestaña Cotizaciones: cambia los estados que se ofrecen. */
+  cotizaciones?: boolean;
   materiales: { id: string; nombre: string }[];
   /** OT con alguna OC. */
   ots: OTDestino[];
@@ -98,7 +102,7 @@ export function OCFiltrosBar({
           onRemove={() => removeFilter("estados")}
         >
           <OptionList>
-            {ESTADOS_OC.map(e => (
+            {(cotizaciones ? ESTADOS_COT : ESTADOS_OC).map(e => (
               <OptionRow
                 key={e}
                 active={filtros.estados.includes(e)}

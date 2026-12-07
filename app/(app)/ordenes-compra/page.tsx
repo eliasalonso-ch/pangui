@@ -190,11 +190,16 @@ function OrdenesCompraPageInner() {
     return () => { active = false; };
   }, [selectedId]);
 
+  // Los estados de una pestaña no existen en la otra: al cambiar, la lista quedaba vacía.
+  useEffect(() => {
+    setFiltros(f => (f.estados.length ? { ...f, estados: [] } : f));
+  }, [vista]);
+
   const isAdmin = rol === "admin" || rol === "owner";
 
   const filtered = useMemo(
-    () => aplicarBusquedaOC(aplicarFiltrosOC(items, filtros), search),
-    [items, filtros, search],
+    () => aplicarBusquedaOC(aplicarFiltrosOC(items, filtros), search, proveedores),
+    [items, filtros, search, proveedores],
   );
 
   const hayFiltros = contarFiltrosOC(filtros) > 0;
@@ -344,6 +349,7 @@ function OrdenesCompraPageInner() {
             proveedores={proveedores}
             materiales={partes}
             ots={otsConOC}
+            cotizaciones={vista === "cotizaciones"}
             visibleKeys={visibleKeys}
             onVisibleKeysChange={cambiarVisibleKeys}
           />
