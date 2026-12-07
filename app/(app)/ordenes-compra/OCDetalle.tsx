@@ -554,6 +554,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
           se reclama cuando el proveedor factura distinto a lo que despachó. */}
       {recepciones.length > 0 && (
         <>
+          <Separador />
           <Titulo>Entregas recibidas</Titulo>
           <div style={{ border: "1px solid var(--border)", borderRadius: "var(--r-md)", overflow: "hidden", marginBottom: 20, background: "var(--surface-1)" }}>
             {recepciones.map((r, i) => (
@@ -607,6 +608,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
           proveedor puede facturar), aparte de lo pedido. */}
       {recibido.filas.length > 0 && (
         <>
+          <Separador />
           <Titulo>Detalle de costos recibidos</Titulo>
           <div style={{ border: "1px solid var(--border)", borderRadius: "var(--r-md)", overflowX: "auto", background: "var(--surface-1)" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, minWidth: 480 }}>
@@ -741,6 +743,11 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
 }
 
 const celda: React.CSSProperties = { padding: "10px 12px", verticalAlign: "top", whiteSpace: "nowrap" };
+
+/** Línea entre secciones, de borde a borde del panel (como seccionDetalle). */
+function Separador() {
+  return <div style={{ margin: "0 -28px", borderTop: "1px solid var(--border)" }} />;
+}
 
 function Titulo({ children }: { children: React.ReactNode }) {
   return <p style={{ fontSize: 14, color: "var(--fg-1)", margin: "20px 0 8px" }}>{children}</p>;
