@@ -21,6 +21,22 @@ const MIME: Record<string, string> = {
 };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * ¿Es el service role? La FIRMA del JWT ya la validó el gateway (verify_jwt
+ * activo: esta función no está en config.toml con verify_jwt = false), así que
+ * basta mirar el rol. Comparar el texto de la clave falla cuando Next y la
+ * función tienen dos claves válidas distintas (la legacy y la rotada).
+ */
+function esServiceRole(token: string): boolean {
+  if (token === SERVICE_ROLE_KEY) return true;
+  try {
+    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(payload)).role === "service_role";
+  } catch {
+    return false;
+  }
+}
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -28,7 +44,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!token || token !== SERVICE_ROLE_KEY) return json({ error: "forbidden" }, 403);
+  if (!token || !esServiceRole(token)) return json({ error: "forbidden" }, 403);
 
   let body: { invitacionId?: string; ext?: string; size?: number };
   try { body = await req.json(); } catch { return json({ error: "invalid_json" }, 400); }
