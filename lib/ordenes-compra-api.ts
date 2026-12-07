@@ -244,15 +244,19 @@ export async function listOrdenesCompra(
  * Opciones del filtro por OT: las OT que tienen alguna OC o cotización. Una
  * fila por OC, deduplicada acá; son pocas (una OC por compra).
  */
-export async function listOTsConOC(): Promise<OTDestino[]> {
+export async function listOTsConOC(): Promise<Record<VistaOC, OTDestino[]>> {
   const { data, error } = await createClient()
     .from("ordenes_compra")
-    .select("orden_trabajo:ordenes_trabajo!orden_trabajo_id(id, numero, titulo, presupuesto)")
+    .select("estado, orden_trabajo:ordenes_trabajo!orden_trabajo_id(id, numero, titulo, presupuesto)")
     .not("orden_trabajo_id", "is", null);
   if (error) throw error;
-  const porId = new Map<string, OTDestino>();
-  for (const f of (data ?? []) as any[]) if (f.orden_trabajo) porId.set(f.orden_trabajo.id, f.orden_trabajo);
-  return [...porId.values()].sort((a, b) => (b.numero ?? 0) - (a.numero ?? 0));
+  // Por pestaña: ofrecer en Cotizaciones una OT que solo tiene órdenes deja la lista vacía.
+  const porVista = { ordenes: new Map<string, OTDestino>(), cotizaciones: new Map<string, OTDestino>() };
+  for (const f of (data ?? []) as any[]) {
+    if (f.orden_trabajo) porVista[esCotizacion(f.estado) ? "cotizaciones" : "ordenes"].set(f.orden_trabajo.id, f.orden_trabajo);
+  }
+  const orden = (m: Map<string, OTDestino>) => [...m.values()].sort((a, b) => (b.numero ?? 0) - (a.numero ?? 0));
+  return { ordenes: orden(porVista.ordenes), cotizaciones: orden(porVista.cotizaciones) };
 }
 
 /** Cuántas OC apuntan a una OT (para el link desde la OT). */

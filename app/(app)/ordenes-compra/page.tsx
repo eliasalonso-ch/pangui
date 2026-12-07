@@ -167,11 +167,20 @@ function OrdenesCompraPageInner() {
   }
 
   /** Opciones del filtro por OT: las que tienen alguna OC. */
-  const { data: otsConOC = [] } = useQuery({
+  const { data: otsConOC } = useQuery({
     queryKey: ["ordenes-compra", "ots-con-oc"],
     queryFn: listOTsConOC,
     staleTime: 2 * 60 * 1000,
   });
+  // Las de esta pestaña, más las ya elegidas: el filtro sigue al cambiar de
+  // pestaña (las órdenes y cotizaciones de la misma OT) y el chip no pierde su nombre.
+  const otsOpciones = useMemo(() => {
+    if (!otsConOC) return [];
+    const propias = otsConOC[vista];
+    const elegidas = otsConOC[vista === "ordenes" ? "cotizaciones" : "ordenes"]
+      .filter(o => filtros.otIds.includes(o.id) && !propias.some(x => x.id === o.id));
+    return [...elegidas, ...propias];
+  }, [otsConOC, vista, filtros.otIds]);
 
   /** Opciones del filtro por material: el catalogo ya cacheado 15 min. */
   const { data: partes = [] } = usePartesCatalogo();
@@ -348,7 +357,7 @@ function OrdenesCompraPageInner() {
             onChange={setFiltros}
             proveedores={proveedores}
             materiales={partes}
-            ots={otsConOC}
+            ots={otsOpciones}
             cotizaciones={vista === "cotizaciones"}
             visibleKeys={visibleKeys}
             onVisibleKeysChange={cambiarVisibleKeys}
