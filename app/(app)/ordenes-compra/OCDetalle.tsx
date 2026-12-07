@@ -392,7 +392,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
         {!esCot && <Campo label="Proveedor">
           {oc.proveedor ? (
             <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span style={avatarStyle(40)}>{iniciales(oc.proveedor.nombre)}</span>
+              <span style={{ ...avatarStyle(40), fontSize: 17 }}>{iniciales(oc.proveedor.nombre)}</span>
               <span style={{ minWidth: 0 }}>
                 <span style={{ display: "block", color: "var(--fg-1)" }}>{oc.proveedor.nombre}</span>
                 {oc.proveedor.rut && <span style={{ display: "block", color: "var(--fg-3)" }}>{oc.proveedor.rut}</span>}
