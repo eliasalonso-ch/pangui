@@ -720,11 +720,14 @@ function GrillaDos({ children, bordeArriba }: { children: React.ReactNode; borde
   return (
     <div style={{
       ...seccionDetalle, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-      paddingTop: 4, paddingBottom: 4, ...(bordeArriba ? { borderTop: "1px solid var(--border)" } : {}),
+      // Sin padding lateral: las líneas entre filas van de borde a borde del
+      // panel, como las de las secciones; el inset de 28 lo llevan las celdas.
+      paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0,
+      ...(bordeArriba ? { borderTop: "1px solid var(--border)" } : {}),
     }}>
       {campos.map((c, i) => (
         <div key={i} style={{
-          padding: i % 2 === 0 ? "16px 24px 16px 0" : "16px 0",
+          padding: i % 2 === 0 ? "16px 24px 16px 28px" : "16px 28px 16px 0",
           borderTop: i >= 2 ? "1px solid var(--border)" : undefined,
           minWidth: 0,
         }}>{c}</div>
