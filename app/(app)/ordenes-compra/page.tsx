@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase";
 import { Plus, Search, X, Loader2, ShoppingCart } from "lucide-react";
 import { formatearCLP } from "@/lib/tributario";
 import {
-  listOrdenesCompra, getOrdenCompra, listLineas, listOTsConOC,
+  listOrdenesCompra, getOrdenCompra, listLineas, listOTsConOC, listOCsAbiertas, resumenComprasOT,
   createOrdenCompra, updateOrdenCompra,
   OC_PAGE_SIZE, type VistaOC,
 } from "@/lib/ordenes-compra-api";
@@ -22,6 +22,7 @@ import { UpgradePrompt } from "@/components/UpgradePrompt";
 import {
   EMPTY_FILTROS_OC, FILTER_ORDER_OC, FILTER_META_OC,
   contarFiltrosOC, initialFilterKeysOC, filterKeysStorageKeyOC,
+  ESTADOS_POR_RECIBIR, ESTADOS_POR_APROBAR, estaAtrasada, hoyYmd,
   type FiltrosOC, type FilterKeyOC,
 } from "./filter-registry";
 import { aplicarFiltrosOC, aplicarBusquedaOC } from "./filter-predicate";
@@ -139,8 +140,10 @@ function OrdenesCompraPageInner() {
    * scrollear re-pide TODAS las paginas una por una.
    */
   const query = useInfiniteQuery({
-    queryKey: ["ordenes-compra", "lista", vista, filtros.otIds],
-    queryFn: ({ pageParam }) => listOrdenesCompra(pageParam as number, OC_PAGE_SIZE, vista, filtros.otIds),
+    queryKey: ["ordenes-compra", "lista", vista, filtros.otIds, filtros.estados, filtros.atrasadas],
+    queryFn: ({ pageParam }) => listOrdenesCompra(
+      pageParam as number, OC_PAGE_SIZE, vista, filtros.otIds, filtros.estados, filtros.atrasadas ? hoyYmd() : null,
+    ),
     initialPageParam: 0,
     // Una pagina incompleta significa que no hay mas: no hace falta un count().
     getNextPageParam: (ultima, todas) =>
@@ -201,7 +204,7 @@ function OrdenesCompraPageInner() {
 
   // Los estados de una pestaña no existen en la otra: al cambiar, la lista quedaba vacía.
   useEffect(() => {
-    setFiltros(f => (f.estados.length ? { ...f, estados: [] } : f));
+    setFiltros(f => (f.estados.length || f.atrasadas ? { ...f, estados: [], atrasadas: false } : f));
   }, [vista]);
 
   const isAdmin = rol === "admin" || rol === "owner";
@@ -212,8 +215,31 @@ function OrdenesCompraPageInner() {
   );
 
   const hayFiltros = contarFiltrosOC(filtros) > 0;
-  // El de OT ya viene del servidor: con solo ese, seguir paginando sí trae más.
-  const hayFiltrosLocales = contarFiltrosOC({ ...filtros, otIds: [] }) > 0;
+  // OT, estados y atrasadas ya vienen del servidor: con solo esos, seguir paginando sí trae más.
+  const hayFiltrosLocales = contarFiltrosOC({ ...filtros, otIds: [], estados: [], atrasadas: false }) > 0;
+
+  /** Atajos de la pestaña Órdenes: un clic arma el filtro; otro clic lo quita. */
+  const { data: abiertas } = useQuery({
+    queryKey: ["ordenes-compra", "abiertas"],
+    queryFn: listOCsAbiertas,
+    enabled: vista === "ordenes",
+    staleTime: 60 * 1000,
+  });
+  const hoy = hoyYmd();
+  const mismos = (a: string[], b: string[]) => a.length === b.length && a.every(x => b.includes(x));
+  const atajos = [
+    { label: "Por recibir", estados: ESTADOS_POR_RECIBIR, atrasadas: false, n: abiertas?.filter(o => ESTADOS_POR_RECIBIR.includes(o.estado)).length },
+    { label: "Atrasadas", estados: [], atrasadas: true, n: abiertas?.filter(o => estaAtrasada(o, hoy)).length },
+    { label: "Por aprobar", estados: ESTADOS_POR_APROBAR, atrasadas: false, n: abiertas?.filter(o => ESTADOS_POR_APROBAR.includes(o.estado)).length },
+  ].map(a => ({ ...a, activo: mismos(filtros.estados, a.estados) && filtros.atrasadas === a.atrasadas }));
+
+  /** Con el filtro OT: cuánto va comprado y recibido para esa(s) OT. Mismo caché que el detalle de la OT. */
+  const { data: comprasOT } = useQuery({
+    queryKey: ["ordenes-compra", "de-ot", ...filtros.otIds],
+    queryFn: () => resumenComprasOT(filtros.otIds),
+    enabled: vista === "ordenes" && filtros.otIds.length > 0,
+    staleTime: 2 * 60 * 1000,
+  });
   const hayBusqueda = search.trim().length > 0;
 
   // Mantiene el detalle util desde el primer render de una lista con datos.
@@ -243,9 +269,8 @@ function OrdenesCompraPageInner() {
   }, [puedeCargarMas, query.fetchNextPage, items.length]);
 
   async function recargar() {
-    // Las opciones del filtro por OT cambian cuando una OC cambia de OT.
-    queryClient.invalidateQueries({ queryKey: ["ordenes-compra", "ots-con-oc"] });
-    await queryClient.invalidateQueries({ queryKey: ["ordenes-compra", "lista"] });
+    // Todo lo de OC: la lista, las opciones del filtro OT, los atajos y los totales por OT.
+    await queryClient.invalidateQueries({ queryKey: ["ordenes-compra"] });
   }
 
   async function abrirEdicion() {
@@ -396,6 +421,39 @@ function OrdenesCompraPageInner() {
           overflowY: "auto", background: "var(--surface-canvas)",
           display: "flex", flexDirection: "column", gap: 8, padding: "8px 10px",
         }}>
+          {vista === "ordenes" && (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", flexShrink: 0 }}>
+              {atajos.map(a => (
+                <button key={a.label} aria-pressed={a.activo}
+                  onClick={() => setFiltros(f => a.activo
+                    ? { ...f, estados: [], atrasadas: false }
+                    : { ...f, estados: a.estados, atrasadas: a.atrasadas })}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 6, height: 30, padding: "0 10px",
+                    borderRadius: "var(--r-md)", cursor: "pointer", fontFamily: "inherit", fontSize: 13,
+                    border: "1px solid " + (a.activo ? "var(--brand)" : "var(--border)"),
+                    background: a.activo ? "var(--brand-tint)" : "var(--surface-1)",
+                    color: a.activo ? "var(--brand-fg)" : "var(--fg-1)",
+                  }}>
+                  {a.label}
+                  {a.n != null && (
+                    <span style={{ color: a.activo ? "inherit" : a.atrasadas && a.n > 0 ? "var(--danger)" : "var(--fg-3)" }}>{a.n}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+          {vista === "ordenes" && filtros.otIds.length > 0 && comprasOT && (
+            <div style={{ flexShrink: 0, background: "var(--surface-hover)", borderRadius: "var(--r-sm)", padding: "10px 12px", fontSize: 14 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <span>Comprado para {filtros.otIds.length === 1 ? "esta OT" : `estas ${filtros.otIds.length} OT`}</span>
+                <span style={{ fontWeight: 500 }}>{formatearCLP(comprasOT.comprado)}</span>
+              </div>
+              <div style={{ color: "var(--fg-3)" }}>
+                {comprasOT.ocs} OC · {formatearCLP(comprasOT.recibido)} recibido · neto
+              </div>
+            </div>
+          )}
           {loading ? (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 200 }}>
               <Loader2 size={20} className="animate-spin" style={{ color: "var(--fg-4)" }} />

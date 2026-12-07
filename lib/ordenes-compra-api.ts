@@ -5,6 +5,7 @@ import { atencionOC, esCotizacion } from "@/types/ordenes-compra";
 import type {
   OrdenCompra,
   OrdenCompraCosto,
+  EstadoOrdenCompra,
   OrdenCompraForm,
   OrdenCompraLinea,
   OrdenCompraLineaForm,
@@ -172,8 +173,11 @@ export async function listOrdenesCompra(
   desde = 0,
   limite = OC_PAGE_SIZE,
   vista: VistaOC = "ordenes",
-  /** Filtro por OT de destino, en el servidor (ver FiltrosOC.otIds). */
+  /** Filtros que van al servidor (ver FiltrosOC): OT de destino, estados y atrasadas. */
   otIds: string[] = [],
+  estados: EstadoOrdenCompra[] = [],
+  /** Fecha de hoy "AAAA-MM-DD" para "atrasadas"; null = sin ese filtro. */
+  atrasadasAl: string | null = null,
 ): Promise<OrdenCompraListItem[]> {
   const sb = createClient();
 
@@ -190,6 +194,10 @@ export async function listOrdenesCompra(
     ? q.in("estado", ["cotizacion", "adjudicada", "descartada"])
     : q.not("estado", "in", "(cotizacion,adjudicada,descartada)");
   if (otIds.length > 0) q = q.in("orden_trabajo_id", otIds);
+  if (estados.length > 0) q = q.in("estado", estados);
+  if (atrasadasAl) {
+    q = q.in("estado", ["aprobada", "enviada", "recibida_parcial"]).lt("fecha_entrega_esperada", atrasadasAl);
+  }
   const { data, error } = await q
     .order("created_at", { ascending: false })
     .range(desde, desde + limite - 1);
@@ -259,15 +267,76 @@ export async function listOTsConOC(): Promise<Record<VistaOC, OTDestino[]>> {
   return { ordenes: orden(porVista.ordenes), cotizaciones: orden(porVista.cotizaciones) };
 }
 
-/** Cuántas OC apuntan a una OT (para el link desde la OT). */
-export async function contarOCsDeOT(otId: string): Promise<number> {
-  const { count, error } = await createClient()
+/**
+ * Estado y entrega de las OC abiertas, para contar los atajos de la lista
+ * (los cuenta filter-registry). Dos columnas por OC: barato aunque sean cientos.
+ */
+export async function listOCsAbiertas(): Promise<{ estado: EstadoOrdenCompra; fecha_entrega_esperada: string | null }[]> {
+  const { data, error } = await createClient()
     .from("ordenes_compra")
-    .select("id", { count: "exact", head: true })
-    .eq("orden_trabajo_id", otId)
-    .not("estado", "in", "(cotizacion,adjudicada,descartada)");
+    .select("estado, fecha_entrega_esperada")
+    .in("estado", ["borrador", "pendiente_aprobacion", "aprobada", "enviada", "recibida_parcial"]);
   if (error) throw error;
-  return count ?? 0;
+  return (data ?? []) as { estado: EstadoOrdenCompra; fecha_entrega_esperada: string | null }[];
+}
+
+export interface ResumenComprasOT {
+  /** OC vigentes: sin cotizaciones, canceladas ni rechazadas. */
+  ocs: number;
+  /** Neto de esas OC, con descuento global y costos extra. */
+  comprado: number;
+  /** Neto de lo que ya llegó (costoRecibido: sin descuento global ni costos extra). */
+  recibido: number;
+}
+
+/** Suma las OC de una o más OT. Aparte del fetch para poder probarla. */
+export function resumirComprasOT(ocs: { neto: number; lineas: OrdenCompraLinea[] }[]): ResumenComprasOT {
+  return {
+    ocs: ocs.length,
+    comprado: ocs.reduce((a, oc) => a + (Number(oc.neto) || 0), 0),
+    recibido: ocs.reduce((a, oc) => a + costoRecibido(oc.lineas).totales.neto, 0),
+  };
+}
+
+/** Cuánto se ha comprado para estas OT (link desde la OT y filtro OT de la lista). */
+export async function resumenComprasOT(otIds: string[]): Promise<ResumenComprasOT> {
+  const { data, error } = await createClient()
+    .from("ordenes_compra")
+    .select("neto, lineas:ordenes_compra_lineas(cantidad, cantidad_recibida, precio_unitario, descuento, exenta)")
+    .in("orden_trabajo_id", otIds)
+    .not("estado", "in", "(cotizacion,adjudicada,descartada,cancelada,rechazada)");
+  if (error) throw error;
+  return resumirComprasOT(((data ?? []) as any[]).map(oc => ({
+    neto: Number(oc.neto),
+    lineas: (oc.lineas ?? []).map((l: any) => ({
+      ...l, cantidad: Number(l.cantidad), cantidad_recibida: Number(l.cantidad_recibida),
+      precio_unitario: Number(l.precio_unitario), descuento: Number(l.descuento),
+    })),
+  })));
+}
+
+/**
+ * Cotización con los materiales de la OT, ya apuntando a ella. Sin precios ni
+ * proveedores: eso se completa en la cotización. Los materiales sacados de
+ * una reserva (withdrawal_id) no van: ya están en bodega.
+ */
+export async function crearCotizacionDesdeOT(otId: string): Promise<OrdenCompra> {
+  const { data, error } = await createClient()
+    .from("orden_partes")
+    .select("parte_id, cantidad, parte:partes!parte_id(nombre, codigo, unidad)")
+    .eq("orden_id", otId)
+    .is("withdrawal_id", null)
+    .order("created_at");
+  if (error) throw error;
+  const lineas: OrdenCompraLineaForm[] = ((data ?? []) as any[]).map(r => {
+    const p = Array.isArray(r.parte) ? r.parte[0] : r.parte;
+    return {
+      parte_id: r.parte_id, descripcion: p?.nombre ?? "Material", codigo: p?.codigo ?? null,
+      unidad: p?.unidad ?? "un", cantidad: Number(r.cantidad), precio_unitario: 0,
+    };
+  });
+  if (lineas.length === 0) throw new Error("La OT no tiene materiales para cotizar.");
+  return createOrdenCompra({ estado: "cotizacion", orden_trabajo_id: otId, lineas });
 }
 
 export async function getOrdenCompra(id: string): Promise<OrdenCompra | null> {

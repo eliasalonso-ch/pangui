@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Truck, Clock, Package, Wrench } from "lucide-react";
+import { Check, Truck, Clock, Package, Wrench, AlarmClock } from "lucide-react";
 import {
   OptionRow, TokenSearch, SinResultados, OptionList,
   FilterDropdown, AddFilterMenu, BarraFiltros, toggle,
@@ -42,6 +42,7 @@ const FILTER_ICONS_OC: Record<FilterKeyOC, React.ReactNode> = {
   otIds:        <Wrench size={16} />,
   fecha:        <Clock size={16} />,
   parteIds:     <Package size={16} />,
+  atrasadas:    <AlarmClock size={16} />,
 };
 
 export function OCFiltrosBar({

@@ -59,7 +59,8 @@ import { esElevado, esAdmin } from "@/lib/roles";
 import EnvioContratista from "./EnvioContratista";
 import FichaPtsUdec from "./FichaPtsUdec";
 import PendientesOT from "@/components/ordenes/PendientesOT";
-import { contarOCsDeOT } from "@/lib/ordenes-compra-api";
+import { resumenComprasOT, crearCotizacionDesdeOT } from "@/lib/ordenes-compra-api";
+import { formatearCLP } from "@/lib/tributario";
 import { fetchPendientes } from "@/lib/pendientes-api";
 import { armarFichaPts, PTS_PROCEDIMIENTO_ID, type FilaPts, type RespuestaPts } from "@/lib/pts-udec";
 import { CategoriaIcon } from "@/components/ordenes/categoria-icon";
@@ -995,12 +996,13 @@ export default function OTDetail({
   });
 
   // Órdenes de compra cuyo destino es esta OT (las OC son de owner/admin).
-  const { data: ocsDeOT = 0 } = useQuery({
+  const { data: compras } = useQuery({
     queryKey: ["ordenes-compra", "de-ot", orden.id],
-    queryFn: () => contarOCsDeOT(orden.id),
+    queryFn: () => resumenComprasOT([orden.id]),
     enabled: tab === "materiales" && esAdmin(myRol),
     staleTime: 2 * 60 * 1000,
   });
+  const [creandoCotizacion, setCreandoCotizacion] = useState(false);
 
   // El stock lo mueve la base (trg_orden_partes_stock): descuenta al completar
   // la OT y devuelve al quitar. Tras un cambio sólo se refresca el catálogo.
@@ -4546,15 +4548,44 @@ export default function OTDetail({
         {tab === "materiales" && (
           <div style={{ padding: "24px 28px 32px" }}>
 
-            {ocsDeOT > 0 && (
-              <a href={`/ordenes-compra?ot=${orden.id}`} style={{
-                display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14,
+            {/* Compras de la OT: cuánto va comprado y recibido, y armar la
+                cotización con estos materiales sin pasar por /ordenes-compra. */}
+            {esAdmin(myRol) && ((compras?.ocs ?? 0) > 0 || ordenPartes.some(op => !op.withdrawal_id)) && (
+              <div style={{
+                display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14,
                 padding: "10px 12px", border: "1px solid var(--border)", borderRadius: "var(--r-md)",
-                fontSize: 14, color: "var(--fg-1)", textDecoration: "none", background: "var(--surface-1)",
+                fontSize: 14, background: "var(--surface-1)",
               }}>
-                <span>Órdenes de compra para esta OT</span>
-                <span style={{ color: "var(--brand-fg)" }}>{ocsDeOT} →</span>
-              </a>
+                {compras && compras.ocs > 0 ? (
+                  <a href={`/ordenes-compra?ot=${orden.id}`} style={{ minWidth: 0, color: "var(--fg-1)", textDecoration: "none" }}>
+                    <span style={{ display: "block" }}>Órdenes de compra para esta OT</span>
+                    <span style={{ display: "block", color: "var(--fg-3)" }}>
+                      {compras.ocs} OC · {formatearCLP(compras.comprado)} comprado · {formatearCLP(compras.recibido)} recibido (neto)
+                    </span>
+                  </a>
+                ) : (
+                  <span style={{ color: "var(--fg-3)" }}>Sin órdenes de compra para esta OT</span>
+                )}
+                {ordenPartes.some(op => !op.withdrawal_id) && (
+                  <button
+                    type="button" disabled={creandoCotizacion}
+                    onClick={async () => {
+                      const n = ordenPartes.filter(op => !op.withdrawal_id).length;
+                      if (!confirm(`Se crea una cotización con ${n === 1 ? "el material" : `los ${n} materiales`} de esta OT, sin precios ni proveedores. ¿Seguir?`)) return;
+                      setCreandoCotizacion(true);
+                      try {
+                        const cot = await crearCotizacionDesdeOT(orden.id);
+                        router.push(`/ordenes-compra?id=${cot.id}`);
+                      } catch (e: any) {
+                        alert(e?.message ?? "No se pudo crear la cotización.");
+                        setCreandoCotizacion(false);
+                      }
+                    }}
+                    style={{ flexShrink: 0, background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer", color: "var(--brand-fg)", whiteSpace: "nowrap" }}>
+                    {creandoCotizacion ? "Creando…" : "Cotizar materiales"}
+                  </button>
+                )}
+              </div>
             )}
 
             {/* Search catalogue */}

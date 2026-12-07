@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcularTotales, costoRecibido, totalLinea, validarLineasOC } from "@/lib/ordenes-compra-api";
+import { calcularTotales, costoRecibido, resumirComprasOT, totalLinea, validarLineasOC } from "@/lib/ordenes-compra-api";
 import type { OrdenCompraLinea, OrdenCompraLineaForm } from "@/types/ordenes-compra";
 
 /**
@@ -193,5 +193,20 @@ describe("costoRecibido", () => {
     const { totales } = costoRecibido([recibida(1, 1, 50000, 0, true)]);
     expect(totales.iva).toBe(0);
     expect(totales.total).toBe(50000);
+  });
+});
+
+describe("resumirComprasOT", () => {
+  const l = (cantidad: number, recibida: number, precio: number) =>
+    ({ cantidad, cantidad_recibida: recibida, precio_unitario: precio, descuento: 0, exenta: false }) as OrdenCompraLinea;
+  it("suma el neto de las OC y lo recibido de cada una", () => {
+    const r = resumirComprasOT([
+      { neto: 10000, lineas: [l(10, 4, 1000)] },
+      { neto: 5000, lineas: [l(5, 5, 1000)] },
+    ]);
+    expect(r).toEqual({ ocs: 2, comprado: 15000, recibido: 9000 });
+  });
+  it("sin OC, todo en cero", () => {
+    expect(resumirComprasOT([])).toEqual({ ocs: 0, comprado: 0, recibido: 0 });
   });
 });

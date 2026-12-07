@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { aplicarBusquedaOC, aplicarFiltrosOC } from "@/app/(app)/ordenes-compra/filter-predicate";
-import { EMPTY_FILTROS_OC } from "@/app/(app)/ordenes-compra/filter-registry";
+import { EMPTY_FILTROS_OC, estaAtrasada } from "@/app/(app)/ordenes-compra/filter-registry";
 import type { OrdenCompraListItem } from "@/types/ordenes-compra";
 
 const oc = (p: Partial<OrdenCompraListItem>) => p as OrdenCompraListItem;
@@ -36,5 +36,21 @@ describe("cotizaciones por proveedor", () => {
   });
   it("la búsqueda encuentra la cotización por el nombre del proveedor", () => {
     expect(aplicarBusquedaOC([cot, orden], "grez", provs)).toEqual([cot]);
+  });
+});
+
+describe("atajo Atrasadas", () => {
+  const base = { proveedor_id: null, cotizar_con: [], parte_ids: [] };
+  const vencida = oc({ ...base, numero: 1, estado: "enviada", fecha_entrega_esperada: "2026-12-01" });
+  const aTiempo = oc({ ...base, numero: 2, estado: "enviada", fecha_entrega_esperada: "2026-12-20" });
+  const yaLlego = oc({ ...base, numero: 3, estado: "recibida", fecha_entrega_esperada: "2026-12-01" });
+  const sinFecha = oc({ ...base, numero: 4, estado: "aprobada", fecha_entrega_esperada: null });
+  it("solo las que esperan mercadería con la fecha ya pasada", () => {
+    const hoy = "2026-12-07";
+    expect([vencida, aTiempo, yaLlego, sinFecha].filter(o => estaAtrasada(o, hoy))).toEqual([vencida]);
+  });
+  it("vence el día siguiente a la fecha, no el mismo día", () => {
+    expect(estaAtrasada(vencida, "2026-12-01")).toBe(false);
+    expect(estaAtrasada(vencida, "2026-12-02")).toBe(true);
   });
 });

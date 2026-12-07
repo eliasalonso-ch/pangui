@@ -1,5 +1,5 @@
 import type { OrdenCompraListItem } from "@/types/ordenes-compra";
-import { desdeDePreset, type FiltrosOC } from "./filter-registry";
+import { desdeDePreset, estaAtrasada, hoyYmd, type FiltrosOC } from "./filter-registry";
 
 /**
  * Aplica los filtros a la lista cargada.
@@ -13,10 +13,12 @@ export function aplicarFiltrosOC(
   f: FiltrosOC,
 ): OrdenCompraListItem[] {
   const desde = f.fecha ? desdeDePreset(f.fecha).getTime() : null;
+  const hoy = hoyYmd();
   // f.otIds no se aplica aca: ya vino filtrado del servidor (ver filter-registry).
 
   return items.filter(oc => {
     if (f.estados.length > 0 && !f.estados.includes(oc.estado)) return false;
+    if (f.atrasadas && !estaAtrasada(oc, hoy)) return false;
 
     // Una cotización no tiene proveedor: cuenta a quiénes se les pidió precio.
     if (f.proveedorIds.length > 0) {

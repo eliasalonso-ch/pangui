@@ -28,11 +28,35 @@ export interface FiltrosOC {
    */
   otIds: string[];
   fecha: FechaOCPreset | null;
+  /**
+   * Entrega esperada ya pasada y no ha llegado todo. Lo prende el atajo
+   * "Atrasadas"; no tiene chip propio en la barra.
+   */
+  atrasadas: boolean;
 }
 
 export const EMPTY_FILTROS_OC: FiltrosOC = {
-  estados: [], proveedorIds: [], parteIds: [], otIds: [], fecha: null,
+  estados: [], proveedorIds: [], parteIds: [], otIds: [], fecha: null, atrasadas: false,
 };
+
+/**
+ * Atajos de un clic sobre la lista de Órdenes. Estados y atrasadas van al
+ * servidor junto con otIds: con 20 por página, filtrar solo lo cargado se
+ * perdía las OC más viejas justo en "qué está por llegar".
+ */
+export const ESTADOS_POR_RECIBIR: EstadoOrdenCompra[] = ["enviada", "recibida_parcial"];
+export const ESTADOS_POR_APROBAR: EstadoOrdenCompra[] = ["borrador", "pendiente_aprobacion"];
+/** Las que todavía esperan mercadería: solo estas pueden estar atrasadas. */
+export const ESTADOS_ATRASABLES: EstadoOrdenCompra[] = ["aprobada", "enviada", "recibida_parcial"];
+
+/** Hoy en hora local, como "AAAA-MM-DD" (el formato de fecha_entrega_esperada). */
+export function hoyYmd(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function estaAtrasada(oc: { estado: EstadoOrdenCompra; fecha_entrega_esperada: string | null }, hoy = hoyYmd()): boolean {
+  return ESTADOS_ATRASABLES.includes(oc.estado) && !!oc.fecha_entrega_esperada && oc.fecha_entrega_esperada < hoy;
+}
 
 export type FilterKeyOC = keyof FiltrosOC;
 
@@ -69,6 +93,11 @@ export const FILTER_META_OC: Record<FilterKeyOC, FilterMetaOC> = {
     clear: () => ({ fecha: null }),
     count: f => (f.fecha ? 1 : 0),
   },
+  atrasadas: {
+    key: "atrasadas", label: "Atrasadas",
+    clear: () => ({ atrasadas: false }),
+    count: f => (f.atrasadas ? 1 : 0),
+  },
 };
 
 export const FILTER_ORDER_OC: FilterKeyOC[] = ["estados", "proveedorIds", "otIds", "fecha", "parteIds"];
@@ -101,9 +130,9 @@ export function initialFilterKeysOC(
   return FILTER_ORDER_OC.filter(k => merged.has(k));
 }
 
-/** Cuantos filtros tienen valores ahora mismo. */
+/** Cuantos filtros tienen valores ahora mismo (también los sin chip, como atrasadas). */
 export function contarFiltrosOC(f: FiltrosOC): number {
-  return FILTER_ORDER_OC.reduce((n, k) => n + FILTER_META_OC[k].count(f), 0);
+  return (Object.keys(FILTER_META_OC) as FilterKeyOC[]).reduce((n, k) => n + FILTER_META_OC[k].count(f), 0);
 }
 
 /** Fecha de corte de un preset, o null si el preset no aplica. */
