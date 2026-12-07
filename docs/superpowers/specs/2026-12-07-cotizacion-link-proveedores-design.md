@@ -243,7 +243,7 @@ El webhook `on_notification_insert` manda el push, igual que todo lo demás.
     la cotización.
   - `prefijoValido()`: rechaza URLs fuera de `cotizaciones/<invitacion_id>/`.
 - **QA manual:**
-  - Flujo completo desde el celular con un correo real del proveedor de prueba.
+  - Flujo completo desde el celular con "Proveedor de prueba" (creado 2026-12-07 en Electrilam, `f1168559…`, con el correo del owner). Archivarlo al terminar.
   - Un correo no registrado no recibe código.
   - El link de otra cotización no abre con la cookie de esta.
   - Al adjudicar, el link aparece cerrado.
