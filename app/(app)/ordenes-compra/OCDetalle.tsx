@@ -27,6 +27,7 @@ import OCHistorial from "./OCHistorial";
 import OCReciboModal from "./OCReciboModal";
 import OCComparativo, { useProveedoresActivos, nombreProveedor } from "./OCComparativo";
 import EstadoOC from "./EstadoOC";
+import OCProveedoresCotizacion from "./OCProveedoresCotizacion";
 
 /** Fechas 'date' de Postgres: se parten a mano para no pasar por el parser de
  *  Date, que interpreta "2026-10-01" como UTC y puede restar un día. */
@@ -440,6 +441,9 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
           </Campo>
         )}
       </GrillaDos>
+
+      {/* Link por proveedor: suben su cotización en PDF y queda el seguimiento. */}
+      {isAdmin && esCot && <OCProveedoresCotizacion oc={oc} materiales={lineas.length} />}
 
       {/* Detalle de costos */}
       <Titulo>Detalle de costos</Titulo>

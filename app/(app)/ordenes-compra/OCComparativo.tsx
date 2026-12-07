@@ -10,7 +10,7 @@ import {
 } from "@/components/catalogo/PanelCatalogo";
 import { listProveedores } from "@/lib/proveedores-api";
 import {
-  listLineas, listPreciosCotizacion, guardarPrecioCotizacion, confirmarCotizacion,
+  listLineas, listPreciosCotizacion, guardarPrecioCotizacion, confirmarCotizacion, invitacionesDeCotizacion,
 } from "@/lib/ordenes-compra-api";
 import {
   armarComparativo, ganadoresPorDefecto, todoA, resumirComparativo, armarConfirmacion,
@@ -56,6 +56,14 @@ export default function OCComparativo(props: Props) {
   const preciosQ = useQuery({ queryKey: ["oc-precios", ocId], queryFn: () => listPreciosCotizacion(ocId), enabled: !!oc, staleTime: 0 });
   const proveedoresQ = useProveedoresActivos();
   const cotizarCon = oc?.cotizar_con;
+  // Lo que subió cada proveedor por su link: el PDF a mano al tipear sus precios.
+  // Misma llave que la sección Proveedores del detalle, así viene del caché.
+  const invQ = useQuery({
+    queryKey: ["cotizacion-invitaciones", ocId, oc?.estado, cotizarCon],
+    queryFn: () => invitacionesDeCotizacion(oc!),
+    enabled: !!oc,
+    staleTime: 30 * 1000,
+  });
 
   // Entradas estables (data de react-query y el arreglo de la OC): nada de
   // `?? []` acá, que crea un arreglo nuevo por render y rearma todo.
@@ -195,6 +203,15 @@ export default function OCComparativo(props: Props) {
                 <th key={col.proveedor_id} style={{ ...celda, ...columna, fontWeight: 400, whiteSpace: "normal", minWidth: 180 }}>
                   <div style={{ color: "var(--fg-1)" }}>{col.proveedor_nombre}</div>
                   <div>Precio unitario neto</div>
+                  {(() => {
+                    const archivo = invQ.data?.find(i => i.proveedor_id === col.proveedor_id)?.respuestas[0]?.archivos[0];
+                    return archivo ? (
+                      <a href={archivo.url} target="_blank" rel="noreferrer" tabIndex={-1}
+                        style={{ display: "block", marginTop: 2, color: "var(--brand-fg)", textDecoration: "none" }}>
+                        Ver su cotización
+                      </a>
+                    ) : null;
+                  })()}
                   {!guardado && varias && (
                     <button onClick={() => setElegidos(todoA(c, col.proveedor_id))} tabIndex={-1}
                       style={{ background: "none", border: 0, padding: 0, marginTop: 2, font: "inherit", color: "var(--brand-fg)", cursor: "pointer" }}>

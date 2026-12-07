@@ -941,3 +941,95 @@ export async function getEmisorOC(wsId: string): Promise<{ razon_social: string 
   if (error) throw error;
   return data;
 }
+
+// ── Link de cotización para proveedores ────────────────────────────────────
+
+export interface RespuestaCotizacion {
+  id: string;
+  created_at: string;
+  archivos: { url: string; nombre: string; tipo: string; tamano: number }[];
+  plazo_entrega: string | null;
+  nota: string | null;
+  email: string;
+}
+
+export interface InvitacionCotizacion {
+  id: string;
+  proveedor_id: string;
+  contacto_id: string | null;
+  token: string;
+  enviada_at: string | null;
+  abierta_at: string | null;
+  respondida_at: string | null;
+  revocada_at: string | null;
+  expira_at: string;
+  respuestas: RespuestaCotizacion[];
+}
+
+export interface ProveedorParaCotizar {
+  id: string;
+  nombre: string;
+  email: string | null;
+  telefono: string | null;
+  contactos: { id: string; nombre: string; email: string | null; telefono: string | null }[];
+}
+
+/**
+ * Las invitaciones de una cotización, creando las que falten: un link por
+ * proveedor de "Cotizar con". Se crean al abrir la sección y no al apretar un
+ * botón, para que "Enviar por WhatsApp" y "Copiar link" no esperen al servidor
+ * (el navegador bloquea la ventana o el portapapeles si hay un await antes).
+ */
+export async function invitacionesDeCotizacion(oc: Pick<OrdenCompra, "id" | "workspace_id" | "cotizar_con" | "estado">): Promise<InvitacionCotizacion[]> {
+  const sb = createClient();
+  if (oc.estado === "cotizacion" && oc.cotizar_con.length > 0) {
+    const { error } = await sb.from("cotizacion_invitaciones").upsert(
+      oc.cotizar_con.map(pid => ({ workspace_id: oc.workspace_id, orden_compra_id: oc.id, proveedor_id: pid })),
+      { onConflict: "orden_compra_id,proveedor_id", ignoreDuplicates: true },
+    );
+    if (error) throw error;
+  }
+  const { data, error } = await sb
+    .from("cotizacion_invitaciones")
+    .select("id, proveedor_id, contacto_id, token, enviada_at, abierta_at, respondida_at, revocada_at, expira_at, respuestas:cotizacion_respuestas(id, created_at, archivos, plazo_entrega, nota, email)")
+    .eq("orden_compra_id", oc.id);
+  if (error) throw error;
+  return ((data ?? []) as any[]).map(i => ({
+    ...i,
+    respuestas: [...(i.respuestas ?? [])].sort((a: RespuestaCotizacion, b: RespuestaCotizacion) => b.created_at.localeCompare(a.created_at)),
+  }));
+}
+
+/** Proveedores con sus contactos, para elegir a quién mandar el WhatsApp y avisar si no hay correo. */
+export async function proveedoresParaCotizar(ids: string[]): Promise<ProveedorParaCotizar[]> {
+  if (ids.length === 0) return [];
+  const { data, error } = await createClient()
+    .from("proveedores")
+    .select("id, nombre, email, telefono, contactos:proveedor_contactos(id, nombre, email, telefono)")
+    .in("id", ids);
+  if (error) throw error;
+  return (data ?? []) as unknown as ProveedorParaCotizar[];
+}
+
+/** Al abrir WhatsApp: queda como enviada y el link vale 30 días más desde hoy. */
+export async function marcarInvitacionEnviada(id: string, contactoId: string | null): Promise<void> {
+  const ahora = new Date();
+  const { error } = await createClient().from("cotizacion_invitaciones").update({
+    enviada_at: ahora.toISOString(),
+    expira_at: new Date(ahora.getTime() + 30 * 86_400_000).toISOString(),
+    contacto_id: contactoId,
+  }).eq("id", id);
+  if (error) throw error;
+}
+
+export async function revocarInvitacion(id: string): Promise<void> {
+  const { error } = await createClient().from("cotizacion_invitaciones")
+    .update({ revocada_at: new Date().toISOString() }).eq("id", id);
+  if (error) throw error;
+}
+
+/** Nombre del workspace, para firmar el mensaje de WhatsApp. */
+export async function nombreWorkspace(id: string): Promise<string> {
+  const { data } = await createClient().from("workspaces").select("nombre").eq("id", id).maybeSingle();
+  return data?.nombre ?? "";
+}
