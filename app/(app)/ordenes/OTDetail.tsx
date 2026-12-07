@@ -59,6 +59,7 @@ import { esElevado, esAdmin } from "@/lib/roles";
 import EnvioContratista from "./EnvioContratista";
 import FichaPtsUdec from "./FichaPtsUdec";
 import PendientesOT from "@/components/ordenes/PendientesOT";
+import { contarOCsDeOT } from "@/lib/ordenes-compra-api";
 import { fetchPendientes } from "@/lib/pendientes-api";
 import { armarFichaPts, PTS_PROCEDIMIENTO_ID, type FilaPts, type RespuestaPts } from "@/lib/pts-udec";
 import { CategoriaIcon } from "@/components/ordenes/categoria-icon";
@@ -991,6 +992,14 @@ export default function OTDetail({
   // died with the component, so every OT reopened refetched the same 500 rows.
   const { data: catalogo = [], isFetching: loadingCatalog } = usePartesCatalogo({
     enabled: tab === "materiales",
+  });
+
+  // Órdenes de compra cuyo destino es esta OT (las OC son de owner/admin).
+  const { data: ocsDeOT = 0 } = useQuery({
+    queryKey: ["ordenes-compra", "de-ot", orden.id],
+    queryFn: () => contarOCsDeOT(orden.id),
+    enabled: tab === "materiales" && esAdmin(myRol),
+    staleTime: 2 * 60 * 1000,
   });
 
   // El stock lo mueve la base (trg_orden_partes_stock): descuenta al completar
@@ -4536,6 +4545,17 @@ export default function OTDetail({
         {/* ── Partes ── */}
         {tab === "materiales" && (
           <div style={{ padding: "24px 28px 32px" }}>
+
+            {ocsDeOT > 0 && (
+              <a href={`/ordenes-compra?ot=${orden.id}`} style={{
+                display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14,
+                padding: "10px 12px", border: "1px solid var(--border)", borderRadius: "var(--r-md)",
+                fontSize: 14, color: "var(--fg-1)", textDecoration: "none", background: "var(--surface-1)",
+              }}>
+                <span>Órdenes de compra para esta OT</span>
+                <span style={{ color: "var(--brand-fg)" }}>{ocsDeOT} →</span>
+              </a>
+            )}
 
             {/* Search catalogue */}
             {(isActive || canManage) && (

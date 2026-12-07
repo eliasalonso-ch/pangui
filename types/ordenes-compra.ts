@@ -124,6 +124,8 @@ export interface OrdenCompra {
 
   proveedor?: Pick<Proveedor, "id" | "nombre" | "rut" | "email" | "contacto" | "telefono"> | null;
   contacto?: OCContacto | null;
+  /** OT de destino: a dónde van los materiales cuando lleguen. */
+  orden_trabajo?: OTDestino | null;
   creador?: { id: string; nombre: string } | null;
   actualizador?: { id: string; nombre: string } | null;
   aprobador?: { id: string; nombre: string } | null;
@@ -164,6 +166,8 @@ export interface OrdenCompraListItem
   /** Destinatarios de una cotización; [] en una OC. */
   cotizar_con: string[];
   proveedor_nombre: string | null;
+  orden_trabajo_id: string | null;
+  orden_trabajo: OTDestino | null;
   /** Cuantas lineas trae, para no cargarlas en la lista. */
   lineas_count: number;
   /**
@@ -278,6 +282,7 @@ export interface OrdenCompraForm {
   /** Proveedores invitados a cotizar (cotización). */
   cotizar_con?: string[];
   contacto_id?: string | null;
+  orden_trabajo_id?: string | null;
   numero_manual?: string | null;
   fecha_emision?: string;
   fecha_entrega_esperada?: string | null;
@@ -329,6 +334,21 @@ export const ESTADO_OC_COLOR: Record<EstadoOrdenCompra, string> = {
 /** Cotización, adjudicada o descartada: el documento de cotizar, no la compra. */
 export function esCotizacion(estado: EstadoOrdenCompra): boolean {
   return estado === "cotizacion" || estado === "adjudicada" || estado === "descartada";
+}
+
+/** La OT a la que van los materiales de una OC. */
+export interface OTDestino {
+  id: string;
+  numero: number | null;
+  titulo: string | null;
+  /** N° de presupuesto ("P123"), si la OT lo tiene. */
+  presupuesto: string | null;
+}
+
+/** "OT #123 · Tablero" (con "P123" si es de presupuesto). */
+export function etiquetaOTDestino(ot: OTDestino): string {
+  const n = ot.numero != null ? `OT #${ot.numero}` : "OT";
+  return [n, ot.presupuesto, ot.titulo].filter(Boolean).join(" · ");
 }
 
 /** "C-12" en cotizaciones, "#45" (o el N° manual) en OC. */

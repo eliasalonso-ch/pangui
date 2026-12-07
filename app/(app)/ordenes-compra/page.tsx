@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase";
 import { Plus, Search, X, Loader2, ShoppingCart } from "lucide-react";
 import { formatearCLP } from "@/lib/tributario";
 import {
-  listOrdenesCompra, getOrdenCompra, listLineas,
+  listOrdenesCompra, getOrdenCompra, listLineas, listOTsConOC,
   createOrdenCompra, updateOrdenCompra,
   OC_PAGE_SIZE, type VistaOC,
 } from "@/lib/ordenes-compra-api";
@@ -25,7 +25,7 @@ import {
   type FiltrosOC, type FilterKeyOC,
 } from "./filter-registry";
 import { aplicarFiltrosOC, aplicarBusquedaOC } from "./filter-predicate";
-import { ESTADO_OC_LABELS, ESTADO_OC_COLOR, esCotizacion, etiquetaNumeroOC } from "@/types/ordenes-compra";
+import { ESTADO_OC_LABELS, ESTADO_OC_COLOR, esCotizacion, etiquetaNumeroOC, etiquetaOTDestino } from "@/types/ordenes-compra";
 import type {
   OrdenCompra, OrdenCompraForm, OrdenCompraLineaForm, OrdenCompraListItem,
 } from "@/types/ordenes-compra";
@@ -67,6 +67,14 @@ function OrdenesCompraPageInner() {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filtros, setFiltros] = useState<FiltrosOC>(EMPTY_FILTROS_OC);
+
+  // `?ot=<id>`: llega desde el detalle de una OT ("Órdenes de compra"). En un
+  // efecto y no en el useState inicial, por lo mismo que los chips de abajo:
+  // el HTML del servidor no ve la URL del cliente.
+  useEffect(() => {
+    const ot = new URLSearchParams(window.location.search).get("ot");
+    if (ot) setFiltros(f => ({ ...f, otIds: [ot] }));
+  }, []);
   const [visibleKeys, setVisibleKeys] = useState<FilterKeyOC[]>(() => initialFilterKeysOC(null));
 
   useEffect(() => {
@@ -130,8 +138,8 @@ function OrdenesCompraPageInner() {
    * scrollear re-pide TODAS las paginas una por una.
    */
   const query = useInfiniteQuery({
-    queryKey: ["ordenes-compra", "lista", vista],
-    queryFn: ({ pageParam }) => listOrdenesCompra(pageParam as number, OC_PAGE_SIZE, vista),
+    queryKey: ["ordenes-compra", "lista", vista, filtros.otIds],
+    queryFn: ({ pageParam }) => listOrdenesCompra(pageParam as number, OC_PAGE_SIZE, vista, filtros.otIds),
     initialPageParam: 0,
     // Una pagina incompleta significa que no hay mas: no hace falta un count().
     getNextPageParam: (ultima, todas) =>
@@ -156,6 +164,13 @@ function OrdenesCompraPageInner() {
     if (nombres.length === 0) return "Sin proveedores";
     return nombres.slice(0, 2).join(", ") + (nombres.length > 2 ? ` +${nombres.length - 2}` : "");
   }
+
+  /** Opciones del filtro por OT: las que tienen alguna OC. */
+  const { data: otsConOC = [] } = useQuery({
+    queryKey: ["ordenes-compra", "ots-con-oc"],
+    queryFn: listOTsConOC,
+    staleTime: 2 * 60 * 1000,
+  });
 
   /** Opciones del filtro por material: el catalogo ya cacheado 15 min. */
   const { data: partes = [] } = usePartesCatalogo();
@@ -182,6 +197,8 @@ function OrdenesCompraPageInner() {
   );
 
   const hayFiltros = contarFiltrosOC(filtros) > 0;
+  // El de OT ya viene del servidor: con solo ese, seguir paginando sí trae más.
+  const hayFiltrosLocales = contarFiltrosOC({ ...filtros, otIds: [] }) > 0;
   const hayBusqueda = search.trim().length > 0;
 
   // Mantiene el detalle util desde el primer render de una lista con datos.
@@ -198,7 +215,7 @@ function OrdenesCompraPageInner() {
    * cargado, asi que traer mas paginas no cambiaria lo que se ve.
    */
   const sentinelaRef = useRef<HTMLDivElement | null>(null);
-  const puedeCargarMas = query.hasNextPage && !hayBusqueda && !hayFiltros;
+  const puedeCargarMas = query.hasNextPage && !hayBusqueda && !hayFiltrosLocales;
   useEffect(() => {
     const el = sentinelaRef.current;
     if (!el || !puedeCargarMas) return;
@@ -211,6 +228,8 @@ function OrdenesCompraPageInner() {
   }, [puedeCargarMas, query.fetchNextPage, items.length]);
 
   async function recargar() {
+    // Las opciones del filtro por OT cambian cuando una OC cambia de OT.
+    queryClient.invalidateQueries({ queryKey: ["ordenes-compra", "ots-con-oc"] });
     await queryClient.invalidateQueries({ queryKey: ["ordenes-compra", "lista"] });
   }
 
@@ -323,6 +342,7 @@ function OrdenesCompraPageInner() {
             onChange={setFiltros}
             proveedores={proveedores}
             materiales={partes}
+            ots={otsConOC}
             visibleKeys={visibleKeys}
             onVisibleKeysChange={cambiarVisibleKeys}
           />
@@ -417,6 +437,11 @@ function OrdenesCompraPageInner() {
                     <span style={{ display: "block", fontSize: 14, color: "var(--fg-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {esCotizacion(oc.estado) ? nombresCotizarCon(oc.cotizar_con) : (oc.proveedor_nombre ?? "Sin proveedor")} · {oc.lineas_count} ítem{oc.lineas_count === 1 ? "" : "s"}
                     </span>
+                    {oc.orden_trabajo && (
+                      <span style={{ display: "block", fontSize: 13, color: "var(--fg-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        → {etiquetaOTDestino(oc.orden_trabajo)}
+                      </span>
+                    )}
                   </span>
                   <span style={{ fontSize: 14, color: "var(--fg-1)", flexShrink: 0 }}>
                     {formatearCLP(oc.total)}

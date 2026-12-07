@@ -11,18 +11,20 @@ import {
   listLineas, listRecepciones, aprobarOC, rechazarOC, descargarPDF, enviarAlProveedor,
   confirmarPrecios, marcarEnviada, completarOC, generarPDF, compartirPDF, getEmisorOC,
   reabrirOC, deleteOrdenCompra, descartarCotizacion, getOrdenCompra, listOCsDeCotizacion,
+  updateOrdenCompra,
 } from "@/lib/ordenes-compra-api";
 import { textoWhatsApp } from "@/lib/oc-cotizacion";
 import { plazoReclamo } from "@/lib/oc-recepcion";
 import {
   btnSecundario as btn, btnPrimarioDetalle as btnPrimario, btnIcono, seccionDetalle,
 } from "@/components/catalogo/PanelCatalogo";
-import { ESTADO_OC_LABELS, ESTADO_OC_COLOR, esCotizacion, etiquetaNumeroOC } from "@/types/ordenes-compra";
+import { ESTADO_OC_LABELS, ESTADO_OC_COLOR, esCotizacion, etiquetaNumeroOC, etiquetaOTDestino } from "@/types/ordenes-compra";
 import type { OrdenCompra } from "@/types/ordenes-compra";
 import OCRecepcionModal from "./OCRecepcionModal";
 import OCHistorial from "./OCHistorial";
 import OCReciboModal from "./OCReciboModal";
 import OCComparativo, { useProveedoresActivos, nombreProveedor } from "./OCComparativo";
+import OTDestinoSelect from "./OTDestinoSelect";
 
 /** Fechas 'date' de Postgres: se parten a mano para no pasar por el parser de
  *  Date, que interpreta "2026-10-01" como UTC y puede restar un día. */
@@ -415,6 +417,27 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
             </>
           ) : "—"}
         </Campo>}
+        {/* Se puede cambiar en cualquier estado: a veces se sabe para qué OT
+            era recién cuando la compra ya va en camino. */}
+        <Campo label="OT de destino">
+          {isAdmin && oc.estado !== "adjudicada" && oc.estado !== "descartada" ? (
+            <OTDestinoSelect
+              wsId={oc.workspace_id}
+              value={oc.orden_trabajo_id}
+              disabled={ocupado}
+              onChange={id => accion(() => updateOrdenCompra(oc.id, { orden_trabajo_id: id }))}
+            />
+          ) : oc.orden_trabajo ? (
+            <a href={`/ordenes?id=${oc.orden_trabajo.id}`} style={{ color: "var(--brand-fg)", textDecoration: "none" }}>
+              {etiquetaOTDestino(oc.orden_trabajo)}
+            </a>
+          ) : "Sin OT (va a bodega)"}
+          {isAdmin && oc.orden_trabajo && (
+            <a href={`/ordenes?id=${oc.orden_trabajo.id}`} style={{ display: "block", marginTop: 4, fontSize: 13, color: "var(--brand-fg)", textDecoration: "none" }}>
+              Abrir OT
+            </a>
+          )}
+        </Campo>
         <Campo label="Emisión">{fechaCorta(oc.fecha_emision)}</Campo>
         <Campo label="Condiciones de pago">{oc.condiciones_pago || "—"}</Campo>
         {oc.cotizacion_numero && (

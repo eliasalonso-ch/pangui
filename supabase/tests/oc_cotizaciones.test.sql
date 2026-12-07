@@ -2,7 +2,7 @@
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT extensions.plan(21);
+SELECT extensions.plan(22);
 DO $g$ DECLARE n text := pg_my_temp_schema()::regnamespace::text; BEGIN
   EXECUTE format('GRANT USAGE ON SCHEMA %I TO authenticated', n);
   EXECUTE format('GRANT ALL ON ALL TABLES IN SCHEMA %I TO authenticated', n);
@@ -26,6 +26,9 @@ INSERT INTO public.proveedores (id, workspace_id, nombre, condiciones_pago) VALU
   ('30000000-0000-0000-0000-0000000000e1', '20000000-0000-0000-0000-0000000000e1', 'Grez y Ulloa', NULL),
   ('30000000-0000-0000-0000-0000000000e2', '20000000-0000-0000-0000-0000000000e1', 'Electrocom', '30 días'),
   ('30000000-0000-0000-0000-0000000000e3', '20000000-0000-0000-0000-0000000000e1', 'Rivam', NULL);
+-- La OT de destino de la cotización.
+INSERT INTO public.ordenes_trabajo (id, tipo, descripcion, titulo, workspace_id)
+VALUES ('60000000-0000-0000-0000-0000000000e1', 'solicitud', 'x', 'Tablero P123', '20000000-0000-0000-0000-0000000000e1');
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-0000000000e1","role":"authenticated"}', true);
@@ -33,9 +36,10 @@ SELECT set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-0000000
 -- ── Correlativos ───────────────────────────────────────────────────────────
 INSERT INTO public.ordenes_compra (id, workspace_id, estado)
 VALUES ('70000000-0000-0000-0000-0000000000e0', '20000000-0000-0000-0000-0000000000e1', 'borrador');
-INSERT INTO public.ordenes_compra (id, workspace_id, estado, cotizar_con)
+INSERT INTO public.ordenes_compra (id, workspace_id, estado, cotizar_con, orden_trabajo_id)
 VALUES ('70000000-0000-0000-0000-0000000000e1', '20000000-0000-0000-0000-0000000000e1', 'cotizacion',
-        ARRAY['30000000-0000-0000-0000-0000000000e1', '30000000-0000-0000-0000-0000000000e2']::uuid[]);
+        ARRAY['30000000-0000-0000-0000-0000000000e1', '30000000-0000-0000-0000-0000000000e2']::uuid[],
+        '60000000-0000-0000-0000-0000000000e1');
 INSERT INTO public.ordenes_compra_lineas (id, orden_compra_id, descripcion, unidad, cantidad, precio_unitario, total, orden) VALUES
   ('80000000-0000-0000-0000-0000000000e1', '70000000-0000-0000-0000-0000000000e1', 'Cordón 3x10', 'm', 100, 0, 0, 1),
   ('80000000-0000-0000-0000-0000000000e2', '70000000-0000-0000-0000-0000000000e1', 'ITM 1x10A', 'un', 10, 0, 0, 2);
@@ -158,6 +162,11 @@ SELECT extensions.ok(
   (SELECT numero = 3 AND total = 47600 AND condiciones_pago = '30 días'
      FROM public.ordenes_compra WHERE id = (current_setting('test.ids')::uuid[])[2]),
   'la OC de Electrocom es N° 3, total 47600 y con las condiciones de pago del proveedor');
+-- 16b
+SELECT extensions.is(
+  (SELECT count(*) FROM public.ordenes_compra
+    WHERE id = ANY (current_setting('test.ids')::uuid[]) AND orden_trabajo_id = '60000000-0000-0000-0000-0000000000e1'),
+  2::bigint, 'las dos OC heredan la OT de destino de la cotización');
 
 -- ── Guardas de estado ──────────────────────────────────────────────────────
 -- 17

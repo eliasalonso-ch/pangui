@@ -16,3 +16,11 @@ describe("aplicarBusquedaOC con cotizaciones", () => {
     expect(aplicarBusquedaOC(items, "#45")).toEqual([items[0]]);
   });
 });
+
+describe("aplicarBusquedaOC por OT de destino", () => {
+  const conOT = oc({ numero: 7, orden_trabajo: { id: "ot1", numero: 1200, titulo: "Tablero UdeC", presupuesto: "P123" } });
+  const sinOT = oc({ numero: 8, orden_trabajo: null });
+  it.each(["P123", "p123", "tablero"])("%s encuentra la OC de esa OT", q => {
+    expect(aplicarBusquedaOC([conOT, sinOT], q)).toEqual([conOT]);
+  });
+});

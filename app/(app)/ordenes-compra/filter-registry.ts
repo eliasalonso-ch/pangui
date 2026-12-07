@@ -21,11 +21,17 @@ export interface FiltrosOC {
   proveedorIds: string[];
   /** Materiales del catalogo presentes en alguna linea de la OC. */
   parteIds: string[];
+  /**
+   * OT de destino. Este va al SERVIDOR (listOrdenesCompra), no a
+   * aplicarFiltrosOC: el link "Órdenes de compra" desde una OT tiene que
+   * encontrar también las OC viejas que no están en las páginas cargadas.
+   */
+  otIds: string[];
   fecha: FechaOCPreset | null;
 }
 
 export const EMPTY_FILTROS_OC: FiltrosOC = {
-  estados: [], proveedorIds: [], parteIds: [], fecha: null,
+  estados: [], proveedorIds: [], parteIds: [], otIds: [], fecha: null,
 };
 
 export type FilterKeyOC = keyof FiltrosOC;
@@ -53,6 +59,11 @@ export const FILTER_META_OC: Record<FilterKeyOC, FilterMetaOC> = {
     clear: () => ({ parteIds: [] }),
     count: f => f.parteIds.length,
   },
+  otIds: {
+    key: "otIds", label: "OT",
+    clear: () => ({ otIds: [] }),
+    count: f => f.otIds.length,
+  },
   fecha: {
     key: "fecha", label: "Fecha de creación",
     clear: () => ({ fecha: null }),
@@ -60,13 +71,13 @@ export const FILTER_META_OC: Record<FilterKeyOC, FilterMetaOC> = {
   },
 };
 
-export const FILTER_ORDER_OC: FilterKeyOC[] = ["estados", "proveedorIds", "fecha", "parteIds"];
+export const FILTER_ORDER_OC: FilterKeyOC[] = ["estados", "proveedorIds", "otIds", "fecha", "parteIds"];
 
 /**
  * Los cuatro filtros caben en la barra, asi que arrancan todos visibles.
  * "+ Anadir filtro" queda igual para cuando se sumen mas.
  */
-export const DEFAULT_FILTER_KEYS_OC: FilterKeyOC[] = ["estados", "proveedorIds", "fecha"];
+export const DEFAULT_FILTER_KEYS_OC: FilterKeyOC[] = ["estados", "proveedorIds", "otIds", "fecha"];
 
 export function filterKeysStorageKeyOC(workspaceId: string): string {
   return `ordenes-compra:filtros:${workspaceId}`;

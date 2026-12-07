@@ -1,12 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Truck, Clock, Package } from "lucide-react";
+import { Check, Truck, Clock, Package, Wrench } from "lucide-react";
 import {
   OptionRow, TokenSearch, SinResultados, OptionList,
   FilterDropdown, AddFilterMenu, BarraFiltros, toggle,
 } from "@/components/filtros/primitivas";
-import { ESTADO_OC_LABELS, ESTADO_OC_COLOR, esCotizacion, type EstadoOrdenCompra } from "@/types/ordenes-compra";
+import {
+  ESTADO_OC_LABELS, ESTADO_OC_COLOR, esCotizacion, etiquetaOTDestino,
+  type EstadoOrdenCompra, type OTDestino,
+} from "@/types/ordenes-compra";
 import {
   FILTER_META_OC, FILTER_ORDER_OC, EMPTY_FILTROS_OC, contarFiltrosOC,
   type FiltrosOC, type FilterKeyOC, type FechaOCPreset,
@@ -33,22 +36,26 @@ const FECHAS: { value: FechaOCPreset; label: string }[] = [
 const FILTER_ICONS_OC: Record<FilterKeyOC, React.ReactNode> = {
   estados:      <Check size={16} />,
   proveedorIds: <Truck size={16} />,
+  otIds:        <Wrench size={16} />,
   fecha:        <Clock size={16} />,
   parteIds:     <Package size={16} />,
 };
 
 export function OCFiltrosBar({
-  filtros, onChange, proveedores, materiales, visibleKeys, onVisibleKeysChange,
+  filtros, onChange, proveedores, materiales, ots, visibleKeys, onVisibleKeysChange,
 }: {
   filtros: FiltrosOC;
   onChange: (f: FiltrosOC) => void;
   proveedores: { id: string; nombre: string }[];
   materiales: { id: string; nombre: string }[];
+  /** OT con alguna OC. */
+  ots: OTDestino[];
   visibleKeys: FilterKeyOC[];
   onVisibleKeysChange: (k: FilterKeyOC[]) => void;
 }) {
   const [provSearch, setProvSearch] = useState("");
   const [matSearch, setMatSearch] = useState("");
+  const [otSearch, setOtSearch] = useState("");
 
   const set = (patch: Partial<FiltrosOC>) => onChange({ ...filtros, ...patch });
 
@@ -69,6 +76,12 @@ export function OCFiltrosBar({
   const matFiltrados = materiales.filter(m =>
     m.nombre.toLowerCase().includes(matSearch.toLowerCase()));
 
+  const otsFiltradas = ots.filter(o =>
+    etiquetaOTDestino(o).toLowerCase().includes(otSearch.toLowerCase()));
+  const nombreOT = (id: string) => {
+    const o = ots.find(x => x.id === id);
+    return o ? etiquetaOTDestino(o) : "OT";
+  };
   const nombreProv = (id: string) => proveedores.find(p => p.id === id)?.nombre ?? id;
   const nombreMat = (id: string) => materiales.find(m => m.id === id)?.nombre ?? id;
 
@@ -135,6 +148,40 @@ export function OCFiltrosBar({
               </OptionRow>
             ))}
             {provFiltrados.length === 0 && <SinResultados />}
+          </OptionList>
+        </FilterDropdown>
+      )}
+
+      {visible("otIds") && (
+        <FilterDropdown
+          label="OT"
+          icon={FILTER_ICONS_OC.otIds}
+          active={filtros.otIds.length > 0}
+          count={filtros.otIds.length}
+          onClear={() => set({ otIds: [] })}
+          onRemove={() => removeFilter("otIds")}
+        >
+          <TokenSearch
+            placeholder="Buscar OT o P123…"
+            value={otSearch}
+            onChange={setOtSearch}
+            tokens={filtros.otIds.map(id => ({ key: id, label: nombreOT(id) }))}
+            onRemove={id => set({ otIds: filtros.otIds.filter(x => x !== id) })}
+            onClearAll={() => set({ otIds: [] })}
+          />
+          <OptionList>
+            {otsFiltradas.map(o => (
+              <OptionRow
+                key={o.id}
+                active={filtros.otIds.includes(o.id)}
+                onClick={() => set({ otIds: toggle(filtros.otIds, o.id) })}
+              >
+                <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: "var(--fg-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {etiquetaOTDestino(o)}
+                </span>
+              </OptionRow>
+            ))}
+            {otsFiltradas.length === 0 && <SinResultados />}
           </OptionList>
         </FilterDropdown>
       )}

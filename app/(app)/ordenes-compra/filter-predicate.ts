@@ -13,6 +13,7 @@ export function aplicarFiltrosOC(
   f: FiltrosOC,
 ): OrdenCompraListItem[] {
   const desde = f.fecha ? desdeDePreset(f.fecha).getTime() : null;
+  // f.otIds no se aplica aca: ya vino filtrado del servidor (ver filter-registry).
 
   return items.filter(oc => {
     if (f.estados.length > 0 && !f.estados.includes(oc.estado)) return false;
@@ -36,7 +37,10 @@ export function aplicarFiltrosOC(
   });
 }
 
-/** Búsqueda por texto: "#12", "C-12" y "12" van al correlativo exacto (orden o cotización). */
+/**
+ * Búsqueda por texto: "#12", "C-12" y "12" van al correlativo exacto (orden o
+ * cotización). "P123" o el título encuentran las OC de esa OT de destino.
+ */
 export function aplicarBusquedaOC(
   items: OrdenCompraListItem[],
   search: string,
@@ -48,5 +52,7 @@ export function aplicarBusquedaOC(
   return items.filter(oc =>
     (esNumero && (oc.numero === Number(soloDigitos) || oc.numero_cotizacion === Number(soloDigitos))) ||
     (oc.numero_manual ?? "").toLowerCase().includes(q) ||
-    (oc.proveedor_nombre ?? "").toLowerCase().includes(q));
+    (oc.proveedor_nombre ?? "").toLowerCase().includes(q) ||
+    (oc.orden_trabajo?.presupuesto ?? "").toLowerCase().includes(q) ||
+    (oc.orden_trabajo?.titulo ?? "").toLowerCase().includes(q));
 }

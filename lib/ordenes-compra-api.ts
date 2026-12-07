@@ -13,6 +13,7 @@ import type {
   OrdenCompraComentario,
   PrecioCotizacion,
   ComparativoGuardado,
+  OTDestino,
 } from "@/types/ordenes-compra";
 import type { ItemConfirmacion } from "@/lib/oc-cotizacion";
 
@@ -27,6 +28,7 @@ const OC_SELECT = `
   creado_por, actualizado_por, created_at, updated_at,
   proveedor:proveedores!proveedor_id(id, nombre, rut, email, contacto, telefono),
   contacto:proveedor_contactos!contacto_id(id, nombre, cargo, email, telefono),
+  orden_trabajo:ordenes_trabajo!orden_trabajo_id(id, numero, titulo, presupuesto),
   creador:usuarios!creado_por(id, nombre),
   actualizador:usuarios!actualizado_por(id, nombre),
   aprobador:usuarios!aprobada_por(id, nombre),
@@ -147,6 +149,8 @@ export async function listOrdenesCompra(
   desde = 0,
   limite = OC_PAGE_SIZE,
   vista: VistaOC = "ordenes",
+  /** Filtro por OT de destino, en el servidor (ver FiltrosOC.otIds). */
+  otIds: string[] = [],
 ): Promise<OrdenCompraListItem[]> {
   const sb = createClient();
 
@@ -155,12 +159,14 @@ export async function listOrdenesCompra(
     .select(`
       id, numero, numero_manual, numero_cotizacion, estado, origen, total,
       fecha_emision, fecha_entrega_esperada, created_at,
-      proveedor_id, cotizar_con,
-      proveedores ( nombre )
+      proveedor_id, cotizar_con, orden_trabajo_id,
+      proveedores ( nombre ),
+      orden_trabajo:ordenes_trabajo!orden_trabajo_id ( id, numero, titulo, presupuesto )
     `);
   q = vista === "cotizaciones"
     ? q.in("estado", ["cotizacion", "adjudicada", "descartada"])
     : q.not("estado", "in", "(cotizacion,adjudicada,descartada)");
+  if (otIds.length > 0) q = q.in("orden_trabajo_id", otIds);
   const { data, error } = await q
     .order("created_at", { ascending: false })
     .range(desde, desde + limite - 1);
@@ -204,9 +210,56 @@ export async function listOrdenesCompra(
     proveedor_id: f.proveedor_id ?? null,
     cotizar_con: f.cotizar_con ?? [],
     proveedor_nombre: f.proveedores?.nombre ?? null,
+    orden_trabajo_id: f.orden_trabajo_id ?? null,
+    orden_trabajo: f.orden_trabajo ?? null,
     lineas_count: conteo.get(f.id) ?? 0,
     parte_ids: partesPorOC.get(f.id) ?? [],
   }));
+}
+
+/**
+ * OTs que pueden ser destino de una OC: las abiertas, más la que ya tiene
+ * (aunque esté cerrada, para que editar no la borre). Electrilam tiene ~200
+ * abiertas: caben enteras en el SearchSelect, que filtra en memoria.
+ */
+export async function listOTsDestino(wsId: string, incluirId?: string | null): Promise<OTDestino[]> {
+  let q = createClient()
+    .from("ordenes_trabajo")
+    .select("id, numero, titulo, presupuesto")
+    .eq("workspace_id", wsId)
+    .is("deleted_at", null);
+  q = incluirId
+    ? q.or(`estado.not.in.(completado,cancelado),id.eq.${incluirId}`)
+    : q.not("estado", "in", "(completado,cancelado)");
+  const { data, error } = await q.order("numero", { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as OTDestino[];
+}
+
+/**
+ * Opciones del filtro por OT: las OT que tienen alguna OC o cotización. Una
+ * fila por OC, deduplicada acá; son pocas (una OC por compra).
+ */
+export async function listOTsConOC(): Promise<OTDestino[]> {
+  const { data, error } = await createClient()
+    .from("ordenes_compra")
+    .select("orden_trabajo:ordenes_trabajo!orden_trabajo_id(id, numero, titulo, presupuesto)")
+    .not("orden_trabajo_id", "is", null);
+  if (error) throw error;
+  const porId = new Map<string, OTDestino>();
+  for (const f of (data ?? []) as any[]) if (f.orden_trabajo) porId.set(f.orden_trabajo.id, f.orden_trabajo);
+  return [...porId.values()].sort((a, b) => (b.numero ?? 0) - (a.numero ?? 0));
+}
+
+/** Cuántas OC apuntan a una OT (para el link desde la OT). */
+export async function contarOCsDeOT(otId: string): Promise<number> {
+  const { count, error } = await createClient()
+    .from("ordenes_compra")
+    .select("id", { count: "exact", head: true })
+    .eq("orden_trabajo_id", otId)
+    .not("estado", "in", "(cotizacion,adjudicada,descartada)");
+  if (error) throw error;
+  return count ?? 0;
 }
 
 export async function getOrdenCompra(id: string): Promise<OrdenCompra | null> {
@@ -320,6 +373,7 @@ export async function createOrdenCompra(form: OrdenCompraForm): Promise<OrdenCom
       // Una cotización no tiene proveedor: va a todos los de `cotizar_con`.
       proveedor_id: form.estado === "cotizacion" ? null : form.proveedor_id || null,
       contacto_id: form.estado === "cotizacion" ? null : form.contacto_id || null,
+      orden_trabajo_id: form.orden_trabajo_id || null,
       cotizar_con: form.cotizar_con ?? [],
       numero_manual: form.numero_manual?.trim() || null,
       estado: form.estado ?? "borrador",
@@ -370,7 +424,7 @@ export async function updateOrdenCompra(
   for (const k of ["numero_manual", "direccion_despacho", "condiciones_pago", "observaciones", "cotizacion_numero"]) {
     if (typeof limpio[k] === "string") limpio[k] = (limpio[k] as string).trim() || null;
   }
-  for (const k of ["proveedor_id", "contacto_id", "fecha_entrega_esperada", "cotizacion_fecha"]) {
+  for (const k of ["proveedor_id", "contacto_id", "orden_trabajo_id", "fecha_entrega_esperada", "cotizacion_fecha"]) {
     if (limpio[k] === "") limpio[k] = null;
   }
 
