@@ -243,6 +243,9 @@ export default function LineasPicker({
 
   return (
     <div>
+      <datalist id="oc-unidades">
+        {["un", "m", "m2", "m3", "kg", "lt", "gl", "caja", "rollo", "par", "juego", "hr"].map(u => <option key={u} value={u} />)}
+      </datalist>
       {value.length > 0 && (
         <div style={{ border: "1px solid var(--border)", borderRadius: 8, overflow: "hidden", marginBottom: 12, background: "var(--surface-1)" }}>
           {value.map((l, i) => (
@@ -283,7 +286,21 @@ export default function LineasPicker({
                 {...focoInput}
                 aria-label="Cantidad"
               />
-              <span style={{ fontSize: 14, color: "var(--fg-3)", width: 28 }}>{l.unidad ?? "un"}</span>
+              {/* La parte de bodega trae la unidad del maestro: el stock se
+                  mueve en esa unidad. Lo creado en la OC se escribe a mano, con
+                  sugerencias del datalist. */}
+              {l.parte_id ? (
+                <span style={{ fontSize: 14, color: "var(--fg-3)", width: 64 }}>{l.unidad ?? "un"}</span>
+              ) : (
+                <input
+                  value={l.unidad ?? ""} list="oc-unidades" placeholder="un"
+                  onChange={e => set(i, { unidad: e.target.value })}
+                  onFocus={focoInput.onFocus}
+                  onBlur={e => { focoInput.onBlur(e); if (!e.target.value.trim()) set(i, { unidad: "un" }); }}
+                  style={{ ...inputStyle, width: 64 }}
+                  aria-label="Unidad"
+                />
+              )}
 
               <input
                 type="number" min={0} step="any" value={l.precio_unitario}
