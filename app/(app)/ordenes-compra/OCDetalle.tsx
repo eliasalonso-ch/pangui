@@ -788,7 +788,7 @@ function GrillaDos({ children, bordeArriba }: { children: React.ReactNode; borde
 function Campo({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div style={{ fontSize: 14, minWidth: 0 }}>
-      <span style={{ display: "block", color: "var(--fg-3)", marginBottom: 6 }}>{label}</span>
+      <span style={{ display: "block", color: "var(--fg-1)", marginBottom: 6 }}>{label}</span>
       <div style={{ color: "var(--fg-2)" }}>{children}</div>
     </div>
   );
