@@ -315,12 +315,6 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
                 De cotización {origen ? etiquetaNumeroOC(origen) : "…"}
               </button>
             )}
-            <a href="#comentarios" style={{ color: "var(--brand-fg)", textDecoration: "none" }}>Comentarios</a>
-            {comparativoGuardado && (
-              <button onClick={() => setVerComparativo(true)} style={{ ...btn, height: 26, fontSize: 13 }}>
-                <Scale size={14} /> Ver comparativo
-              </button>
-            )}
           </div>
         </div>
 
@@ -329,6 +323,9 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
             style={{ ...btnIcono, color: copiado ? "var(--success)" : btnIcono.color }}>
             {copiado ? <Check size={16} /> : <Link2 size={16} />}
           </button>
+          {comparativoGuardado && (
+            <button onClick={() => setVerComparativo(true)} style={btn}><Scale size={14} /> Ver comparativo</button>
+          )}
           {isAdmin && editable && <button onClick={onEdit} style={btn}><Pencil size={14} /> Editar</button>}
           {principal}
           {opcionesMenu.length > 0 && (
