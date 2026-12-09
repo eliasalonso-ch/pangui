@@ -511,9 +511,9 @@ function OrdenesCompraPageInner() {
                     <span style={{ display: "block", fontSize: 14, color: "var(--fg-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {esCotizacion(oc.estado) ? nombresCotizarCon(oc.cotizar_con) : (oc.proveedor_nombre ?? "Sin proveedor")} · {oc.lineas_count} ítem{oc.lineas_count === 1 ? "" : "s"}
                     </span>
-                    {oc.orden_trabajo && (
+                    {(oc.orden_trabajo || oc.cotizacion_numero != null) && (
                       <span style={{ display: "block", fontSize: 13, color: "var(--fg-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {etiquetaOTDestino(oc.orden_trabajo)}
+                        {[oc.cotizacion_numero != null && `de C-${oc.cotizacion_numero}`, oc.orden_trabajo && etiquetaOTDestino(oc.orden_trabajo)].filter(Boolean).join(" · ")}
                       </span>
                     )}
                   </span>

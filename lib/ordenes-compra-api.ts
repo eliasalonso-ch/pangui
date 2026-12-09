@@ -191,8 +191,11 @@ export async function listOrdenesCompra(
       fecha_emision, fecha_entrega_esperada, created_at,
       proveedor_id, cotizar_con, orden_trabajo_id,
       proveedores ( nombre ),
-      orden_trabajo:ordenes_trabajo!orden_trabajo_id ( id, numero, titulo, presupuesto )
+      orden_trabajo:ordenes_trabajo!orden_trabajo_id ( id, numero, titulo, presupuesto ),
+      cotizacion:cotizacion_id ( numero_cotizacion )
     `);
+  // `cotizacion_id ( … )` y no `ordenes_compra!cotizacion_id`: en una FK a la misma
+  // tabla ese hint embebe las hijas (un arreglo), no la cotización de origen.
   q = vista === "cotizaciones"
     ? q.in("estado", ["cotizacion", "adjudicada", "descartada"])
     : q.not("estado", "in", "(cotizacion,adjudicada,descartada)");
@@ -246,6 +249,7 @@ export async function listOrdenesCompra(
     proveedor_nombre: f.proveedores?.nombre ?? null,
     orden_trabajo_id: f.orden_trabajo_id ?? null,
     orden_trabajo: f.orden_trabajo ?? null,
+    cotizacion_numero: f.cotizacion?.numero_cotizacion ?? null,
     lineas_count: conteo.get(f.id) ?? 0,
     parte_ids: partesPorOC.get(f.id) ?? [],
   }));

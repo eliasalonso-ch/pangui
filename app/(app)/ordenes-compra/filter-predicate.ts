@@ -42,8 +42,9 @@ export function aplicarFiltrosOC(
 }
 
 /**
- * Búsqueda por texto: "#12", "C-12" y "12" van al correlativo exacto (orden o
- * cotización). "P123" o el título encuentran las OC de esa OT de destino.
+ * Búsqueda por texto: "#12" es la OC N° 12; "C-12" es la cotización C-12 y las
+ * OC que salieron de ella; "12" solo, cualquiera de los dos correlativos.
+ * "P123" o el título encuentran las OC de esa OT de destino.
  */
 export function aplicarBusquedaOC(
   items: OrdenCompraListItem[],
@@ -54,9 +55,13 @@ export function aplicarBusquedaOC(
   const q = search.trim().toLowerCase();
   if (!q) return items;
   const soloDigitos = q.replace(/^(#|c-?)/, "");
-  const esNumero = /^\d+$/.test(soloDigitos);
+  const n = /^\d+$/.test(soloDigitos) ? Number(soloDigitos) : null;
+  const deCotizacion = q.startsWith("c"), deOrden = q.startsWith("#");
   return items.filter(oc =>
-    (esNumero && (oc.numero === Number(soloDigitos) || oc.numero_cotizacion === Number(soloDigitos))) ||
+    (n !== null && (
+      (!deCotizacion && oc.numero === n) ||
+      (!deOrden && oc.numero_cotizacion === n) ||
+      (deCotizacion && oc.cotizacion_numero === n))) ||
     (oc.numero_manual ?? "").toLowerCase().includes(q) ||
     (oc.proveedor_nombre ?? "").toLowerCase().includes(q) ||
     (oc.cotizar_con ?? []).some(id => (proveedores.find(p => p.id === id)?.nombre ?? "").toLowerCase().includes(q)) ||

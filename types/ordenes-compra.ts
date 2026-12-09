@@ -170,6 +170,8 @@ export interface OrdenCompraListItem
   proveedor_nombre: string | null;
   orden_trabajo_id: string | null;
   orden_trabajo: OTDestino | null;
+  /** En una OC adjudicada: el N° de la cotización de donde salió (C-6 → 6). */
+  cotizacion_numero: number | null;
   /** Cuantas lineas trae, para no cargarlas en la lista. */
   lineas_count: number;
   /**

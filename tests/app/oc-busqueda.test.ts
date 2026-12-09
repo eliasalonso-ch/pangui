@@ -18,6 +18,17 @@ describe("aplicarBusquedaOC con cotizaciones", () => {
   });
 });
 
+describe("aplicarBusquedaOC: las OC de una cotización", () => {
+  const de12 = oc({ numero: 5, numero_cotizacion: null, numero_manual: null, cotizacion_numero: 12 });
+  const otra = oc({ numero: 12, numero_cotizacion: null, numero_manual: null, cotizacion_numero: null });
+  it.each(["C-12", "c12"])("%s trae las OC que salieron de C-12", q => {
+    expect(aplicarBusquedaOC([de12, otra], q)).toEqual([de12]);
+  });
+  it.each(["12", "#12"])("%s es el N° de OC, no la cotización", q => {
+    expect(aplicarBusquedaOC([de12, otra], q)).toEqual([otra]);
+  });
+});
+
 describe("aplicarBusquedaOC por OT de destino", () => {
   const conOT = oc({ numero: 7, orden_trabajo: { id: "ot1", numero: 1200, titulo: "Tablero UdeC", presupuesto: "P123" } });
   const sinOT = oc({ numero: 8, orden_trabajo: null });
