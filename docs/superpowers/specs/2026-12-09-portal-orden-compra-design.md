@@ -20,31 +20,26 @@ Fecha: 2026-12-09 · Sigue a `2026-12-07-cotizacion-link-proveedores-design.md` 
 | Acceso | Basta el token del link: sin código y sin cookie | Se expone poco (precios que puso el mismo proveedor, y la razón social y el RUT, que igual van en la factura), y reenviar el link dentro del proveedor es algo deseado. El token tiene 256 bits y se puede revocar. |
 | Token | Va en la ruta, no en `#` | La página se arma en el servidor. Stripe hace lo mismo con sus links de factura. |
 | Rutas | `app/externo/cotizacion/[token]` y `app/externo/orden-de-compra/[token]`; APIs en `app/api/externo/[token]/*` | Se borra `app/c/` sin dejar redirección: nunca llegó a producción (no está en `origin/main`), así que no hay links con ese formato en manos de proveedores. |
-| Invitaciones | Una fila por (OC, proveedor), como hoy. **El ganador de la cotización usa el mismo token para la OC** | La cotización y la OC son la misma fila de `ordenes_compra`, y `UNIQUE (orden_compra_id, proveedor_id)` ya existe. Así el hilo queda continuo: pedido de cotización, versiones, cierre, OC, confirmación, entregas. |
-| Qué vista muestra un token | La decide `vistaLink()` según el estado de la OC y quién es el proveedor (ver abajo). Si el token se abre en la ruta equivocada, redirige a la correcta | Una sola fuente de verdad, sin columna nueva. |
+| Invitaciones | Se sigue usando `cotizacion_invitaciones`, con una fila por (OC, proveedor). La OC tiene su propia fila, su token y su hilo | Al confirmar, la cotización queda `adjudicada` y se crea **una OC nueva por cada ganador** (con `cotizacion_id`), así que no hay choque con `UNIQUE (orden_compra_id, proveedor_id)`. Renombrar la tabla tocaría unos 15 archivos sin ganar nada: va un comentario. |
+| Qué vista muestra un token | La decide `vistaLink(estadoOC)` (ver abajo). Si el token se abre en la ruta equivocada, redirige a la correcta | Una sola fuente de verdad, sin columna nueva. |
 | Factura y guía | En `cotizacion_respuestas`, con una columna nueva `clase` | Ya tiene archivos en R2, la subida firmada y el evento por trigger. |
 | Confirmación | Columnas `proveedor_confirmo_at` y `entrega_confirmada` en `ordenes_compra`; el evento lo crea un trigger | Al detalle de la OC le basta leer la fila. El trigger hace atómico guardar la confirmación y crear su evento. |
 | Instrucciones de facturación | `workspaces.instrucciones_facturacion`, que se edita en Configuración → Espacio de trabajo | Hoy razón social, RUT, giro y dirección no se editan en la web (Electrilam los tiene cargados por SQL). Solo se agrega este campo. |
 | PDF | El PDF del correo y el del portal salen de la misma función de servidor | Ver § PDF. Las instrucciones de facturación no van en el PDF por ahora, porque el servicio de PDF se despliega aparte. |
 
-## Qué vista muestra un token: `vistaLink(oc, inv)` (pura, en `lib/cotizacion-portal.ts`)
+## Qué vista muestra un token: `vistaLink(estadoOC)` (pura, en `lib/cotizacion-portal.ts`)
 
 ```
 ESTADOS_OC_ABIERTA = aprobada | enviada | recibida_parcial | recibida
-ESTADOS_OC_CERRADA = completada | cancelada
 
-vista = "orden_compra" si inv.proveedor_id = oc.proveedor_id
-                       y oc.estado ∈ ESTADOS_OC_ABIERTA ∪ ESTADOS_OC_CERRADA
-        si no         "cotizacion"
+vista = "cotizacion"    si estadoOC ∈ cotizacion | adjudicada | descartada
+        "orden_compra"  si no
 ```
 
 - La cotización mantiene su `estadoLink` actual (revocada / cerrada / vencida / activa).
-- La OC usa un estado propio: revocada si `revocada_at`; activa si el estado de la OC
-  está en `ESTADOS_OC_ABIERTA`; cerrada si está en `ESTADOS_OC_CERRADA`. **`expira_at` no
-  aplica a la OC.**
-- Los proveedores que perdieron siguen en la vista de cotización, que ya muestra
-  "cerrada". Lo mismo el ganador mientras la OC esté en borrador, pendiente de aprobación
-  o rechazada.
+- La OC usa `estadoLinkOC`: revocada si `revocada_at`; activa si el estado de la OC está
+  en `ESTADOS_OC_ABIERTA`; cerrada en cualquier otro caso (completada, cancelada).
+  **`expira_at` no aplica a la OC.**
 
 ## Base de datos (una migración: `20261210120000_orden_compra_portal.sql`)
 
@@ -84,7 +79,8 @@ vista = "orden_compra" si inv.proveedor_id = oc.proveedor_id
 
 **Mensajes de la empresa en la OC**
 - La policy de INSERT de `cotizacion_eventos` agrega un caso: la OC en `ESTADOS_OC_ABIERTA`
-  y la invitación es la del proveedor de la OC (además del caso actual de cotización).
+  (además del caso actual de cotización). Solo el proveedor de la OC puede tener esa
+  invitación, porque lo exige la policy de invitación.
 
 **Instrucciones de facturación**
 - `workspaces.instrucciones_facturacion text CHECK (char_length(instrucciones_facturacion) <= 1000)`.
@@ -92,8 +88,8 @@ vista = "orden_compra" si inv.proveedor_id = oc.proveedor_id
 
 **Pruebas**: `supabase/tests/orden_compra_portal.test.sql` (pgTAP). Se corre como dry-run
 en el SQL Editor, con el mismo patrón de `cotizacion_eventos.test.sql`. Cubre:
-- la policy de invitación OC: el ganador en una OC abierta pasa; un proveedor que perdió,
-  una OC en borrador o un member no pasan;
+- la policy de invitación OC: el proveedor de la OC, con la OC abierta, pasa; otro
+  proveedor, una OC en borrador o un member no pasan;
 - los cuatro triggers;
 - la versión por clase;
 - la policy de mensajes en OC;
@@ -222,9 +218,11 @@ versiones de una cotización.
 - **OCHistorial**:
   - el compositor con @ queda `abierta` si el estado es `cotizacion` o está en
     `ESTADOS_OC_ABIERTA`;
-  - en OC, `destinos` es solo la invitación del proveedor de la OC;
-  - en la cotización, `invitacionesDeCotizacion` filtra `respuestas` a
-    `clase = 'cotizacion'`, porque ahora la invitación del ganador también trae facturas.
+  - en OC, `destinos` sale de la única invitación de la OC (la misma query trae la de la
+    OC, porque busca por `orden_compra_id`);
+  - `historialOC` no agrega los eventos `orden_enviada`, `recibida` ni `cerrada` de una
+    OC: la app ya muestra esos hitos desde la fila y las recepciones. Esos eventos son
+    para el portal.
 - **Configuración → Espacio de trabajo**: un `SettingCard` nuevo, "Instrucciones de
   facturación" (textarea, se guarda al salir del campo, igual que `saveWsField`), con el
   hint "Lo ven tus proveedores en el link de la orden de compra".
