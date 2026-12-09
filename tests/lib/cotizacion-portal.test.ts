@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  correoPermitido, estadoLink, telefonoWhatsApp, mensajeWhatsApp, prefijoValido,
+  estadoLink, telefonoWhatsApp, mensajeWhatsApp, prefijoValido,
   vistaLink, estadoLinkOC, rutaLink, documentoDe, clasePermitida, fechaEntregaValida, mensajeWhatsAppOC,
 } from "@/lib/cotizacion-portal";
 
@@ -56,18 +56,6 @@ describe("mensajeWhatsAppOC", () => {
   });
   it("sin entrega no inventa la línea", () => {
     expect(mensajeWhatsAppOC({ contacto: null, empresa: "E", numero: "#4", total: 1, entrega: null, link: "l" })).not.toContain("Entrega");
-  });
-});
-
-describe("correoPermitido", () => {
-  const lista = ["Pedro@GrezUlloa.cl", null, " ventas@electrocom.cl "];
-  it("compara sin mayúsculas ni espacios", () => {
-    expect(correoPermitido("  pedro@grezulloa.cl", lista)).toBe(true);
-    expect(correoPermitido("VENTAS@electrocom.cl", lista)).toBe(true);
-  });
-  it("rechaza lo que no está y el vacío", () => {
-    expect(correoPermitido("otro@grezulloa.cl", lista)).toBe(false);
-    expect(correoPermitido("", [""])).toBe(false);
   });
 });
 

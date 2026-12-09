@@ -14,13 +14,6 @@ export function normalizarCorreo(email: string | null | undefined): string {
   return (email ?? "").trim().toLowerCase();
 }
 
-/** ¿Está este correo entre los registrados del proveedor (el suyo y los de sus contactos)? */
-export function correoPermitido(email: string, registrados: (string | null | undefined)[]): boolean {
-  const e = normalizarCorreo(email);
-  if (!e) return false;
-  return registrados.some(r => normalizarCorreo(r) === e);
-}
-
 /**
  * El link acepta respuestas mientras no lo revoquen, no venza y la cotización
  * siga abierta. Cerrada manda sobre vencida: si ya se adjudicó, eso es lo que

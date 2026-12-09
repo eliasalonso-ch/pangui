@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { admin, cargarInvitacion, notificarRespuesta, sesionActual } from "@/lib/cotizacion-portal-server";
-import { prefijoValido } from "@/lib/cotizacion-portal";
+import { admin, avisarAdmins, cargarInvitacion } from "@/lib/cotizacion-portal-server";
+import { clasePermitida, prefijoValido, type ClaseRespuesta } from "@/lib/cotizacion-portal";
 
 export const dynamic = "force-dynamic";
 
@@ -8,14 +8,20 @@ const R2_PUBLIC_URL = process.env.R2_PUBLIC_URL ?? "https://cdn.getpangui.com"; 
 
 interface Archivo { url: string; nombre: string; tipo: string; tamano: number }
 
-/** Guarda la respuesta del proveedor y avisa a owner/admin del workspace. */
+const AVISO: Record<ClaseRespuesta, (n: string) => [string, string]> = {
+  cotizacion: n => ["Cotización respondida", `respondió la cotización ${n}`],
+  factura: n => ["Factura recibida", `subió la factura de la orden de compra ${n}`],
+  guia: n => ["Guía de despacho recibida", `subió la guía de despacho de la orden de compra ${n}`],
+};
+
+/** Guarda lo que sube el proveedor (cotización, factura o guía) y avisa a owner/admin. */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const inv = await cargarInvitacion((await params).token);
   if (!inv || inv.estado !== "activa") return NextResponse.json({ error: "El link no está disponible." }, { status: 410 });
-  const email = await sesionActual(inv);
-  if (!email) return NextResponse.json({ error: "Tu sesión venció. Vuelve a ingresar." }, { status: 401 });
 
   const body = await req.json().catch(() => ({}));
+  const clase = body.clase ?? "cotizacion";
+  if (!clasePermitida(inv.vista, clase)) return NextResponse.json({ error: "Tipo de documento no válido." }, { status: 400 });
   const archivos: Archivo[] = Array.isArray(body.archivos) ? body.archivos : [];
   if (archivos.length === 0 || archivos.length > 10) {
     return NextResponse.json({ error: "Sube al menos un archivo." }, { status: 400 });
@@ -28,16 +34,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
 
   const { error } = await admin.from("cotizacion_respuestas").insert({
     invitacion_id: inv.id,
+    clase,
     archivos: archivos.map(a => ({
       url: a.url, nombre: String(a.nombre ?? "").slice(0, 200), tipo: String(a.tipo ?? "").slice(0, 100), tamano: Number(a.tamano) || 0,
     })),
-    plazo_entrega: texto(body.plazo_entrega, 200),
+    plazo_entrega: clase === "cotizacion" ? texto(body.plazo_entrega, 200) : null,
     nota: texto(body.nota, 2000),
-    email,
   });
-  if (error) return NextResponse.json({ error: "No se pudo guardar la respuesta." }, { status: 500 });
+  if (error) return NextResponse.json({ error: "No se pudo guardar." }, { status: 500 });
 
-  await admin.from("cotizacion_invitaciones").update({ respondida_at: new Date().toISOString() }).eq("id", inv.id);
-  await notificarRespuesta(inv).catch(() => {}); // sin aviso la respuesta igual quedó guardada
+  // "Respondió" es de la cotización: el comparativo lo usa.
+  if (clase === "cotizacion") {
+    await admin.from("cotizacion_invitaciones").update({ respondida_at: new Date().toISOString() }).eq("id", inv.id);
+  }
+  const [titulo, frase] = AVISO[clase](inv.numero);
+  await avisarAdmins(inv, titulo, frase).catch(() => {}); // sin aviso igual quedó guardado
   return NextResponse.json({ ok: true });
 }
