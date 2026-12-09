@@ -189,8 +189,9 @@ export default function PortalOrdenCompra(p: Props) {
           </label>
           <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12 }}>
             {error?.en === "subir" && <span style={{ marginRight: "auto", color: "var(--danger)", fontSize: 14 }}>{error.msg}</span>}
-            <button onClick={subir} disabled={!!ocupado || archivos.length === 0} style={{ ...primario(!!ocupado || archivos.length === 0), padding: "0 22px" }}>
-              {ocupado === "subir" ? <Loader2 size={16} className="animate-spin" /> : null} Enviar {clase === "factura" ? "factura" : "guía"}
+            {/* Mismo tamaño que el Enviar de comentarios. */}
+            <button onClick={subir} disabled={!!ocupado || archivos.length === 0} style={{ ...primario(!!ocupado || archivos.length === 0), height: "auto", fontSize: 15, padding: "7px 18px", gap: 6 }}>
+              {ocupado === "subir" ? <Loader2 size={12} className="animate-spin" /> : null} Enviar {clase === "factura" ? "factura" : "guía"}
             </button>
           </div>
         </section>
