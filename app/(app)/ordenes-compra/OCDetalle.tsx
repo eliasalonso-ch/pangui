@@ -327,11 +327,12 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
           {comparativoGuardado && (
             <button onClick={() => setVerComparativo(true)} style={btn}><Scale size={14} /> Ver comparativo</button>
           )}
-          {isAdmin && editable && <button onClick={onEdit} style={btn}><Pencil size={14} /> Editar</button>}
+          {/* Editar azul y ⋮ con el ícono oscuro, como en el detalle de la OT. */}
+          {isAdmin && editable && <button onClick={onEdit} style={btnPrimario}><Pencil size={14} /> Editar</button>}
           {principal}
           {opcionesMenu.length > 0 && (
             <div style={{ position: "relative" }}>
-              <button onClick={() => setMenu(v => !v)} aria-label="Más acciones" title="Más acciones" style={btnIcono}>
+              <button onClick={() => setMenu(v => !v)} aria-label="Más acciones" title="Más acciones" style={{ ...btnIcono, color: "var(--fg-1)" }}>
                 <MoreVertical size={16} />
               </button>
               {menu && (
