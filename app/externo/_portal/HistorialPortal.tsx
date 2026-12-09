@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, MessageSquare } from "lucide-react";
-import { textoPortal, type EventoCotizacion } from "@/lib/cotizacion-eventos";
+import { textoPortal, type Documento, type EventoCotizacion } from "@/lib/cotizacion-eventos";
 import { avatarStyle, iniciales } from "@/lib/avatar";
 
 function fmtTs(ts: string) {
@@ -11,13 +11,13 @@ function fmtTs(ts: string) {
 }
 
 /**
- * Comentarios e historial del proveedor: lo que pasó con su link y la
+ * Comentarios e historial del proveedor (cotización u orden de compra): lo que pasó con su link y la
  * conversación con la empresa. Se ve igual que "Comentarios e historial" de la
  * OC en la app (OCHistorial): compositor arriba (Enter envía) y lo más nuevo
  * primero. Lleva botón Enviar porque en el celular Enter es salto de línea.
  */
-export default function HistorialPortal({ token, empresa, numero, eventos, puedeEscribir }: {
-  token: string; empresa: string; numero: string; eventos: EventoCotizacion[]; puedeEscribir: boolean;
+export default function HistorialPortal({ token, empresa, documento, eventos, puedeEscribir }: {
+  token: string; empresa: string; documento: Documento; eventos: EventoCotizacion[]; puedeEscribir: boolean;
 }) {
   const router = useRouter();
   const [texto, setTexto] = useState("");
@@ -29,7 +29,7 @@ export default function HistorialPortal({ token, empresa, numero, eventos, puede
     if (enviando || !texto.trim()) return;
     setEnviando(true); setError(null);
     try {
-      const res = await fetch(`/api/cotizar/${token}/mensaje`, {
+      const res = await fetch(`/api/externo/${token}/mensaje`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contenido: texto }),
       });
       const data = await res.json().catch(() => ({}));
@@ -87,7 +87,7 @@ export default function HistorialPortal({ token, empresa, numero, eventos, puede
 
       <div style={{ display: "flex", flexDirection: "column" }}>
         {eventos.map(ev => {
-          const t = textoPortal(ev, empresa, numero);
+          const t = textoPortal(ev, empresa, documento);
           return (
             <div key={ev.id} style={{ display: "flex", gap: 10, padding: "9px 0" }}>
               <div title={t.autor ?? undefined} style={avatarStyle(32)}>{iniciales(t.autor ?? "?")}</div>
