@@ -56,7 +56,9 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
   useEffect(() => {
     const el = cabeceraRef.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => setNavbar(!e.isIntersecting));
+    // Al hacer scroll rápido llegan varias entradas juntas (salió y volvió a
+    // entrar): manda la última. Con la primera la navbar quedaba pegada.
+    const io = new IntersectionObserver(entries => setNavbar(!entries[entries.length - 1].isIntersecting));
     io.observe(el);
     return () => io.disconnect();
   }, []);
