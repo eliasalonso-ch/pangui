@@ -19,7 +19,12 @@ export default async function Page({ params }: { params: Promise<{ token: string
   if (!inv || inv.estado === "revocada") notFound();
   if (inv.vista !== "orden_compra") redirect(rutaLink(inv.vista, token));
 
-  const [d, eventos] = await Promise.all([datosOrdenCompra(admin, inv.orden_compra_id), eventosDeInvitacion(inv.id)]);
+  const [d, eventos, { data: docs }] = await Promise.all([
+    datosOrdenCompra(admin, inv.orden_compra_id),
+    eventosDeInvitacion(inv.id),
+    admin.from("cotizacion_respuestas").select("id, clase, archivos, created_at")
+      .eq("invitacion_id", inv.id).in("clase", ["factura", "guia"]).order("created_at"),
+  ]);
   if (!d) notFound();
   const { oc, emisor } = d;
   const n = (v: unknown) => Number(v) || 0;
@@ -42,6 +47,9 @@ export default async function Page({ params }: { params: Promise<{ token: string
         razonSocial: emisor?.razon_social ?? emisor?.nombre ?? null, rut: emisor?.rut ?? null, giro: emisor?.giro ?? null,
         direccion: emisor?.direccion ?? null, instrucciones: emisor?.instrucciones_facturacion ?? null,
       }}
+      documentos={(docs ?? []).flatMap(r => (r.archivos as { url: string; nombre: string }[]).map(a => ({
+        respuestaId: r.id as string, clase: r.clase as "factura" | "guia", nombre: a.nombre, url: a.url,
+      })))}
       eventos={eventos}
     />
   );

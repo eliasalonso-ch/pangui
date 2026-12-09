@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Download, Loader2, Wrench } from "lucide-react";
+import { DatePicker, fechaDeYmd, ymdDeFecha } from "@/components/ui/date-time-picker";
+import { Building2, Download, FileText, Loader2, Wrench, X } from "lucide-react";
 import { toast } from "sonner";
 import { formatearCLP } from "@/lib/tributario";
 import { fechaDia, type EventoCotizacion } from "@/lib/cotizacion-eventos";
 import type { EstadoLink } from "@/lib/cotizacion-portal";
 import HistorialPortal from "@/app/externo/_portal/HistorialPortal";
 import {
-  Aviso, Info, Marco, Pill, SelectorArchivos, fila, input, postPortal, primario, subirArchivos, titulo, useRegistrarApertura,
+  Aviso, Info, Marco, Pill, SelectorArchivos, fila, iconoCaja, postPortal, primario, subirArchivos, titulo, useRegistrarApertura,
 } from "@/app/externo/_portal/ui";
 
 interface Props {
@@ -26,6 +27,8 @@ interface Props {
   totales: { neto: number; descuento: number; otros: number; iva: number; total: number };
   despacho: { direccion: string | null; condicionesPago: string | null; observaciones: string | null };
   facturacion: { razonSocial: string | null; rut: string | null; giro: string | null; direccion: string | null; instrucciones: string | null };
+  /** Un archivo por fila: cada uno es su propia respuesta, así se borra de a uno. */
+  documentos: { respuestaId: string; clase: "factura" | "guia"; nombre: string; url: string }[];
   eventos: EventoCotizacion[];
 }
 
@@ -53,6 +56,7 @@ export default function PortalOrdenCompra(p: Props) {
   const [entrega, setEntrega] = useState(p.entregaEsperada && p.entregaEsperada >= hoy ? p.entregaEsperada : hoy);
   // Qué se está subiendo (factura o guía), o confirmando.
   const [ocupado, setOcupado] = useState<"confirmar" | "factura" | "guia" | null>(null);
+  const [borrando, setBorrando] = useState<string | null>(null);
   // Cada error se muestra junto a la acción que falló.
   const [error, setError] = useState<{ en: "confirmar" | "subir"; msg: string } | null>(null);
 
@@ -74,11 +78,21 @@ export default function PortalOrdenCompra(p: Props) {
     if (archivos.length === 0) return;
     setOcupado(clase); setError(null);
     try {
-      const subidos = await subirArchivos(p.token, archivos);
-      await postPortal(p.token, "responder", { clase, archivos: subidos });
+      // Uno por archivo: así cada uno se puede borrar por separado.
+      for (const a of await subirArchivos(p.token, archivos)) await postPortal(p.token, "responder", { clase, archivos: [a] });
       toast.success(clase === "factura" ? "Recibimos tu factura" : "Recibimos tu guía de despacho", { description: `${p.empresa} ya la puede ver.` });
       router.refresh();
     } catch (e) { setError({ en: "subir", msg: (e as Error).message }); } finally { setOcupado(null); }
+  }
+
+  /** Antes de confirmar la orden, lo subido es borrador: se puede quitar. */
+  async function borrar(d: Props["documentos"][number]) {
+    if (!confirm(`¿Borrar ${d.nombre}?`)) return;
+    setBorrando(d.respuestaId); setError(null);
+    try {
+      await postPortal(p.token, "borrar-documento", { respuestaId: d.respuestaId });
+      router.refresh();
+    } catch (e) { setError({ en: "subir", msg: (e as Error).message }); } finally { setBorrando(null); }
   }
 
   const barra = abierta && !p.confirmada ? (
@@ -86,11 +100,13 @@ export default function PortalOrdenCompra(p: Props) {
       {error?.en === "confirmar" ? (
         <span style={{ color: "var(--danger)", fontSize: 14, minWidth: 0 }}>{error.msg}</span>
       ) : (
-        <label style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
           <span className="hidden sm:inline" style={{ fontWeight: 600 }}>Entrego el</span>
-          <input type="date" value={entrega} min={hoy} onChange={e => setEntrega(e.target.value)} aria-label="Fecha de entrega"
-            className="portal-input" style={{ ...input, width: 170 }} />
-        </label>
+          <div style={{ width: 170 }}>
+            <DatePicker value={fechaDeYmd(entrega)} min={fechaDeYmd(hoy)} onChange={d => setEntrega(ymdDeFecha(d))}
+              placeholder="Fecha de entrega" alto={44} />
+          </div>
+        </div>
       )}
       <button onClick={confirmar} disabled={!!ocupado || !entrega} style={{ ...primario(!!ocupado || !entrega), flexShrink: 0, padding: "0 22px" }}>
         {ocupado === "confirmar" ? <Loader2 size={16} className="animate-spin" /> : null} Confirmar orden
@@ -178,6 +194,25 @@ export default function PortalOrdenCompra(p: Props) {
                 ayuda="PDF o foto, hasta 15 MB" />
             ))}
           </div>
+          {p.documentos.length > 0 && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {p.documentos.map(d => (
+                <div key={d.respuestaId + d.url} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", border: "1px solid var(--border)", borderRadius: "var(--r-lg)", opacity: borrando === d.respuestaId ? 0.5 : 1 }}>
+                  <span style={iconoCaja}><FileText size={18} /></span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <a href={d.url} target="_blank" rel="noreferrer" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--fg-1)", textDecoration: "none" }}>{d.nombre}</a>
+                    <span style={{ display: "block", fontSize: 13, color: "var(--fg-3)" }}>{d.clase === "factura" ? "Factura" : "Guía de despacho"}</span>
+                  </span>
+                  {!p.confirmada && (
+                    <button aria-label={`Borrar ${d.nombre}`} onClick={() => borrar(d)} disabled={!!borrando}
+                      style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--fg-3)", display: "flex" }}>
+                      <X size={18} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
           {error?.en === "subir" && <span style={{ color: "var(--danger)", fontSize: 14 }}>{error.msg}</span>}
         </section>
       )}
