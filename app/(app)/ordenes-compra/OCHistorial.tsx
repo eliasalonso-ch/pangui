@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleDot, Loader2, MessageSquare, Paperclip, Trash2 } from "lucide-react";
+import { CircleDot, Loader2, MessageSquare, Paperclip, Trash2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import {
   addComentarioOC, deleteComentarioOC, enviarMensajeProveedor, invitacionesDeCotizacion, listComentariosOC,
@@ -57,8 +57,9 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
     queryFn: () => listEventosCotizacion(oc.id),
     enabled: isAdmin && oc.estado !== "borrador",
   });
-  // "Para": Interno (comentario de la OC) o el hilo de un proveedor. Mismas
-  // queryKeys que OCProveedoresCotizacion, así comparten caché.
+  // Escribir "@" en el cajón elige un proveedor: el mensaje va a su hilo (y
+  // le llega por correo). Sin @ es un comentario interno. Mismas queryKeys que
+  // OCProveedoresCotizacion, así comparten caché.
   const abierta = isAdmin && oc.estado === "cotizacion";
   const invQ = useQuery({
     queryKey: ["cotizacion-invitaciones", oc.id, oc.estado, oc.cotizar_con],
@@ -73,8 +74,29 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
   const destinos = (invQ.data ?? []).filter(i => !i.revocada_at).map(i => ({
     id: i.id, nombre: provQ.data?.find(p => p.id === i.proveedor_id)?.nombre ?? "Proveedor",
   }));
-  const [para, setPara] = useState("interno");
-  const aProveedor = para !== "interno";
+  const [para, setPara] = useState<{ id: string; nombre: string } | null>(null);
+  const aProveedor = para !== null;
+  // Lo escrito después de un "@" (null = no hay lista abierta) y la opción marcada.
+  const [consulta, setConsulta] = useState<string | null>(null);
+  const [activo, setActivo] = useState(0);
+  const cajaRef = useRef<HTMLTextAreaElement>(null);
+  const opciones = consulta === null ? [] : destinos.filter(d => d.nombre.toLocaleLowerCase("es").includes(consulta.toLocaleLowerCase("es")));
+
+  /** Abre la lista si justo antes del cursor hay un "@palabra" (y aún no hay proveedor elegido). */
+  function leerArroba(el: HTMLTextAreaElement) {
+    const m = abierta && !para && destinos.length > 0 ? el.value.slice(0, el.selectionStart).match(/(?:^|\s)@([^\s@]*)$/) : null;
+    setConsulta(m ? m[1] : null);
+    setActivo(0);
+  }
+
+  /** Elegir un proveedor saca el "@palabra" del texto y lo deja como destinatario. */
+  function elegir(d: { id: string; nombre: string }) {
+    const el = cajaRef.current;
+    const pos = el?.selectionStart ?? texto.length;
+    setTexto(texto.slice(0, pos).replace(/@[^\s@]*$/, "") + texto.slice(pos));
+    setPara(d); setConsulta(null); quitarFoto();
+    el?.focus();
+  }
   // Solo para mostrar el basurero en lo propio; la RLS es la que decide.
   const uidQuery = useQuery({
     queryKey: ["auth-uid"],
@@ -96,8 +118,8 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
     setEnviando(true); setError(null);
     try {
       if (aProveedor) {
-        const { correo } = await enviarMensajeProveedor(para, texto);
-        setTexto("");
+        const { correo } = await enviarMensajeProveedor(para.id, texto);
+        setTexto(""); setPara(null);
         await queryClient.invalidateQueries({ queryKey: ["oc-eventos", oc.id] });
         if (!correo) setError("Mensaje guardado, pero no se pudo enviar el correo al proveedor. Avísale por WhatsApp.");
       } else {
@@ -144,19 +166,49 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
             </button>
           </div>
         )}
-        <div style={{ border: `1px solid ${foco ? "var(--brand)" : "var(--border)"}`, borderRadius: "var(--r-md)", background: "var(--surface-0)" }}>
+        <div style={{ position: "relative", border: `1px solid ${foco ? "var(--brand)" : "var(--border)"}`, borderRadius: "var(--r-md)", background: "var(--surface-0)" }}>
+          {para && (
+            <div style={{ padding: "8px 11px 0" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 4px 2px 8px", borderRadius: "var(--r-sm)", background: "var(--brand-tint)", color: "var(--brand)", fontSize: 14 }}>
+                @{para.nombre}
+                <button type="button" onClick={() => { setPara(null); cajaRef.current?.focus(); }} title="Quitar: queda como comentario interno"
+                  style={{ ...iconoPlano("var(--brand)"), padding: 2 }}>
+                  <X size={14} />
+                </button>
+              </span>
+            </div>
+          )}
           <textarea
+            ref={cajaRef}
             rows={2} disabled={enviando}
-            placeholder={aProveedor ? `Mensaje para ${destinos.find(d => d.id === para)?.nombre ?? "el proveedor"} (le llega por correo)…` : foto ? "Añadir descripción (opcional)…" : "Escribe un comentario…"}
+            placeholder={para ? `Mensaje para ${para.nombre} (le llega por correo)…` : foto ? "Añadir descripción (opcional)…"
+              : abierta && destinos.length > 0 ? "Escribe un comentario… (@ para escribirle a un proveedor)" : "Escribe un comentario…"}
             value={texto}
-            onChange={e => setTexto(e.target.value)}
-            onFocus={() => setFoco(true)} onBlur={() => setFoco(false)}
+            onChange={e => { setTexto(e.target.value); leerArroba(e.target); }}
+            onSelect={e => leerArroba(e.currentTarget)}
+            onFocus={() => setFoco(true)} onBlur={() => { setFoco(false); setConsulta(null); }}
             onKeyDown={e => {
+              // Con la lista abierta, las flechas eligen y Enter/Tab confirman.
+              if (opciones.length > 0) {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setActivo(a => (a + (e.key === "ArrowDown" ? 1 : opciones.length - 1)) % opciones.length);
+                  return;
+                }
+                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); elegir(opciones[activo] ?? opciones[0]); return; }
+                if (e.key === "Escape") { e.preventDefault(); setConsulta(null); return; }
+              }
+              // Borrar al inicio del cajón quita el proveedor, como un chip.
+              if (e.key === "Backspace" && para && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0) {
+                setPara(null);
+                return;
+              }
               // Enter envía; Ctrl/Shift+Enter hace salto de línea. Igual que en OTs.
               if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.shiftKey) return;
               e.preventDefault();
               enviar();
             }}
+            aria-autocomplete="list" aria-expanded={opciones.length > 0}
             aria-label="Comentario"
             style={{
               display: "block", width: "100%", boxSizing: "border-box", minHeight: 60, maxHeight: 160, resize: "none",
@@ -164,18 +216,28 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
               background: "transparent", color: "var(--fg-1)", lineHeight: 1.5,
             }}
           />
+          {opciones.length > 0 && (
+            <div role="listbox" aria-label="Proveedores" style={{
+              position: "absolute", top: "calc(100% + 4px)", left: 0, zIndex: 20, minWidth: 240, maxWidth: "100%", padding: 4,
+              background: "var(--surface-0)", border: "1px solid var(--border)", borderRadius: "var(--r-md)", boxShadow: "var(--shadow-md)",
+            }}>
+              {opciones.map((d, i) => (
+                <div key={d.id} role="option" aria-selected={i === activo}
+                  // mousedown y no click: el click llega después del blur, que ya cerró la lista.
+                  onMouseDown={e => { e.preventDefault(); elegir(d); }}
+                  onMouseEnter={() => setActivo(i)}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", borderRadius: "var(--r-sm)", cursor: "pointer", fontSize: 14,
+                    background: i === activo ? "var(--brand-tint)" : "transparent", color: i === activo ? "var(--brand)" : "var(--fg-1)",
+                  }}>
+                  <span style={avatarStyle(24)}>{iniciales(d.nombre)}</span>
+                  {d.nombre}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 6 }}>
-          {abierta && destinos.length > 0 && (
-            <label style={{ marginRight: "auto", display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: "var(--fg-3)" }}>
-              Para:
-              <select value={para} onChange={e => { setPara(e.target.value); if (e.target.value !== "interno") quitarFoto(); }}
-                style={{ fontSize: 14, fontFamily: "inherit", padding: "4px 8px", borderRadius: "var(--r-md)", border: "1px solid var(--border)", background: "var(--surface-0)", color: aProveedor ? "var(--brand)" : "var(--fg-1)" }}>
-                <option value="interno">Interno</option>
-                {destinos.map(d => <option key={d.id} value={d.id}>{d.nombre}</option>)}
-              </select>
-            </label>
-          )}
           {enviando && !foto && <Loader2 size={16} className="animate-spin" style={{ color: "var(--fg-4)" }} />}
           <input ref={fotoRef} type="file" accept="image/*" hidden
             onChange={e => {

@@ -2,13 +2,19 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Loader2, MessageSquare } from "lucide-react";
 import { textoPortal, type EventoCotizacion } from "@/lib/cotizacion-eventos";
+import { avatarStyle, iniciales } from "@/lib/avatar";
+
+function fmtTs(ts: string) {
+  return new Date(ts).toLocaleString("es-CL", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+}
 
 /**
- * Historial y comentarios del proveedor: lo que pasó con su link y la
- * conversación con la empresa. Misma forma que la Actividad de una OT:
- * compositor arriba (Enter envía) y lo más nuevo primero.
+ * Comentarios e historial del proveedor: lo que pasó con su link y la
+ * conversación con la empresa. Se ve igual que "Comentarios e historial" de la
+ * OC en la app (OCHistorial): compositor arriba (Enter envía) y lo más nuevo
+ * primero. Lleva botón Enviar porque en el celular Enter es salto de línea.
  */
 export default function HistorialPortal({ token, empresa, numero, eventos, puedeEscribir }: {
   token: string; empresa: string; numero: string; eventos: EventoCotizacion[]; puedeEscribir: boolean;
@@ -17,6 +23,7 @@ export default function HistorialPortal({ token, empresa, numero, eventos, puede
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [foco, setFoco] = useState(false);
 
   async function enviar() {
     if (enviando || !texto.trim()) return;
@@ -36,37 +43,45 @@ export default function HistorialPortal({ token, empresa, numero, eventos, puede
     }
   }
 
+  const vacio = !texto.trim();
+
   return (
-    <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <h3 style={{ margin: "0 0 10px", fontSize: 20, fontWeight: 600 }}>Historial y comentarios</h3>
+    <section>
+      <h3 style={{ margin: "0 0 10px", fontSize: 20, fontWeight: 600 }}>Comentarios e historial</h3>
 
       {puedeEscribir && (
-        <div>
-          <textarea value={texto} disabled={enviando} maxLength={2000} aria-label="Mensaje"
-            placeholder={`Escríbele a ${empresa}…`}
-            onChange={e => setTexto(e.target.value)}
-            onKeyDown={e => {
-              // Enter envía; Shift/Ctrl+Enter hace salto de línea. Igual que en la app.
-              if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey) return;
-              e.preventDefault();
-              enviar();
-            }}
-            style={{
-              display: "block", width: "100%", boxSizing: "border-box", height: 72, minHeight: 72, resize: "vertical",
-              padding: 10, fontSize: 16, fontFamily: "inherit", lineHeight: 1.5, color: "var(--fg-1)",
-              border: "1px solid var(--border-strong)", borderRadius: "var(--r-md)", background: "var(--surface-1)", outline: "none",
-            }} />
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 8 }}>
-            <span style={{ fontSize: 13, color: error ? "var(--danger)" : "var(--fg-4)" }}>
+        <div style={{ marginBottom: 18 }}>
+          <div style={{ border: `1px solid ${foco ? "var(--brand)" : "var(--border)"}`, borderRadius: "var(--r-md)", background: "var(--surface-0)" }}>
+            <textarea
+              rows={2} disabled={enviando} maxLength={2000} aria-label="Comentario"
+              placeholder={`Escríbele a ${empresa}…`}
+              value={texto}
+              onChange={e => setTexto(e.target.value)}
+              onFocus={() => setFoco(true)} onBlur={() => setFoco(false)}
+              onKeyDown={e => {
+                // Enter envía; Ctrl/Shift+Enter hace salto de línea. Igual que en la app.
+                if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                e.preventDefault();
+                enviar();
+              }}
+              style={{
+                display: "block", width: "100%", boxSizing: "border-box", minHeight: 60, maxHeight: 160, resize: "none",
+                fontSize: 14, border: "none", outline: "none", fontFamily: "inherit", padding: "9px 11px",
+                background: "transparent", color: "var(--fg-1)", lineHeight: 1.5,
+              }}
+            />
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 6 }}>
+            <span style={{ fontSize: 14, color: error ? "var(--danger)" : "var(--fg-4)" }}>
               {error ?? `${empresa} recibe un aviso con tu mensaje.`}
             </span>
-            <button onClick={enviar} disabled={enviando || !texto.trim()}
+            <button type="button" onClick={enviar} disabled={enviando || vacio}
               style={{
-                display: "flex", alignItems: "center", gap: 6, height: 36, padding: "0 14px", border: "none", flexShrink: 0,
-                borderRadius: "var(--r-md)", background: "var(--brand)", color: "var(--fg-on-brand)", fontSize: 15, fontWeight: 600,
-                fontFamily: "inherit", cursor: enviando || !texto.trim() ? "default" : "pointer", opacity: enviando || !texto.trim() ? 0.5 : 1,
+                flexShrink: 0, fontSize: 14, color: "#fff", background: "var(--brand)", border: "none", borderRadius: 6,
+                padding: "4px 12px", display: "flex", alignItems: "center", gap: 6, fontFamily: "inherit",
+                cursor: enviando || vacio ? "default" : "pointer", opacity: enviando || vacio ? 0.5 : 1,
               }}>
-              {enviando && <Loader2 size={14} className="animate-spin" />} Enviar
+              {enviando && <Loader2 size={12} className="animate-spin" />} Enviar
             </button>
           </div>
         </div>
@@ -75,28 +90,27 @@ export default function HistorialPortal({ token, empresa, numero, eventos, puede
       <div style={{ display: "flex", flexDirection: "column" }}>
         {eventos.map(ev => {
           const t = textoPortal(ev, empresa, numero);
-          const mio = ev.autor === "proveedor";
           return (
-            <div key={ev.id} style={{ display: "flex", gap: 10, padding: "10px 0" }}>
-              <span aria-hidden style={{
-                width: 32, height: 32, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: 13, fontWeight: 600, background: mio ? "var(--brand-tint)" : "var(--surface-hover)", color: mio ? "var(--brand-fg)" : "var(--fg-3)",
-              }}>
-                {(t.autor ?? "?").slice(0, 2).toUpperCase()}
-              </span>
+            <div key={ev.id} style={{ display: "flex", gap: 10, padding: "9px 0" }}>
+              <div title={t.autor ?? undefined} style={avatarStyle(32)}>{iniciales(t.autor ?? "?")}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-                  <span style={{ fontWeight: 600 }}>{t.autor}</span>
-                  <span style={{ fontSize: 13, color: "var(--fg-4)" }}>
-                    {new Date(ev.created_at).toLocaleString("es-CL", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
-                  </span>
+                  <span style={{ fontSize: 14, color: "var(--fg-1)" }}>{t.autor}</span>
+                  <span style={{ fontSize: 14, color: "var(--fg-4)" }}>{fmtTs(ev.created_at)}</span>
                 </div>
-                <div style={{ marginTop: 2, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{t.texto}</div>
-                {t.detalle && <div style={{ marginTop: 2, fontSize: 14, color: "var(--fg-3)" }}>{t.detalle}</div>}
+                <div style={{ marginTop: 2, fontSize: 14, lineHeight: 1.6, color: "var(--fg-1)", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                  {t.texto}
+                  {t.detalle && <div style={{ color: "var(--fg-3)" }}>{t.detalle}</div>}
+                </div>
               </div>
             </div>
           );
         })}
+        {eventos.length === 0 && (
+          <div style={{ display: "flex", justifyContent: "center", padding: "32px 0", color: "var(--fg-4)" }}>
+            <MessageSquare size={30} style={{ opacity: 0.25 }} />
+          </div>
+        )}
       </div>
     </section>
   );
