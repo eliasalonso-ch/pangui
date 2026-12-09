@@ -75,8 +75,8 @@ export default function HistorialPortal({ token, empresa, numero, eventos, puede
             {error && <span style={{ marginRight: "auto", fontSize: 14, color: "var(--danger)" }}>{error}</span>}
             <button type="button" onClick={enviar} disabled={enviando || vacio}
               style={{
-                flexShrink: 0, fontSize: 14, color: "#fff", background: "var(--brand)", border: "none", borderRadius: 6,
-                padding: "4px 12px", display: "flex", alignItems: "center", gap: 6, fontFamily: "inherit",
+                flexShrink: 0, fontSize: 15, fontWeight: 600, color: "#fff", background: "var(--brand)", border: "none", borderRadius: "var(--r-md)",
+                padding: "7px 18px", display: "flex", alignItems: "center", gap: 6, fontFamily: "inherit",
                 cursor: enviando || vacio ? "default" : "pointer", opacity: enviando || vacio ? 0.5 : 1,
               }}>
               {enviando && <Loader2 size={12} className="animate-spin" />} Enviar
