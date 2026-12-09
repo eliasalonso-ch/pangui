@@ -136,7 +136,7 @@ export default function ConfiguracionPage({ section }: { section?: Configuracion
   const fotoInputRef = useRef<HTMLInputElement>(null);
 
   // Workspace edit (admin/owner only)
-  const [ws, setWs]               = useState({ nombre: "", sector: "", region: "" });
+  const [ws, setWs]               = useState({ nombre: "", sector: "", region: "", instrucciones_facturacion: "" });
   // Per-field editing (mirrors the Mi Cuenta cards): text fields open an
   // inline input; the sector select saves on change.
   const [wsEditField, setWsEditField]   = useState<"nombre" | "region" | null>(null);
@@ -205,9 +205,9 @@ export default function ConfiguracionPage({ section }: { section?: Configuracion
     if (tab !== "workspace" || !workspaceId) return;
     setLoadingWs(true);
     const sb = createClient();
-    sb.from("workspaces").select("nombre, sector, region, logo_url").eq("id", workspaceId).maybeSingle()
+    sb.from("workspaces").select("nombre, sector, region, logo_url, instrucciones_facturacion").eq("id", workspaceId).maybeSingle()
       .then(({ data }) => {
-        const d = { nombre: data?.nombre ?? "", sector: data?.sector ?? "", region: data?.region ?? "" };
+        const d = { nombre: data?.nombre ?? "", sector: data?.sector ?? "", region: data?.region ?? "", instrucciones_facturacion: data?.instrucciones_facturacion ?? "" };
         setWs(d);
         setLogoUrl((data as any)?.logo_url ?? null);
         setLoadingWs(false);
@@ -459,7 +459,7 @@ export default function ConfiguracionPage({ section }: { section?: Configuracion
     }
   }
 
-  async function saveWsField(field: "nombre" | "sector" | "region", value: string) {
+  async function saveWsField(field: "nombre" | "sector" | "region" | "instrucciones_facturacion", value: string) {
     if (!workspaceId) return;
     setSavingWsField(field);
     const sb = createClient();
@@ -876,6 +876,14 @@ export default function ConfiguracionPage({ section }: { section?: Configuracion
                       <option value={ws.sector}>{ws.sector}</option>
                     )}
                   </select>
+                </SettingCard>
+
+                <SettingCard label="Instrucciones de facturación" hint="Lo ven tus proveedores en el link de la orden de compra" saving={savingWsField === "instrucciones_facturacion"}>
+                  {/* Se guarda al salir del campo; key reinicia el valor si cambia desde afuera. */}
+                  <textarea key={ws.instrucciones_facturacion} defaultValue={ws.instrucciones_facturacion} maxLength={1000} rows={3}
+                    placeholder="Ej: Factura a 30 días. Indica el N° de OC en la referencia y envíala a facturas@empresa.cl"
+                    onBlur={e => { const v = e.target.value.trim(); if (v !== ws.instrucciones_facturacion) void saveWsField("instrucciones_facturacion", v); }}
+                    style={{ ...inputStyle, width: 320, height: "auto", padding: 8, resize: "vertical", lineHeight: 1.5 }} />
                 </SettingCard>
 
                 {/* Logo card */}
