@@ -1,4 +1,5 @@
 import { calcularTotales, totalLinea } from "@/lib/ordenes-compra-api";
+import { fechaDia } from "@/lib/cotizacion-eventos";
 import type {
   Comparativo, FilaComparativo, Ganadores, OfertaLinea, OrdenCompraLinea, PrecioCotizacion,
 } from "@/types/ordenes-compra";
@@ -162,4 +163,48 @@ export function textoWhatsApp(numeroCotizacion: number | null, lineas: LineaText
   const items = lineas.map((l, i) =>
     `${i + 1}. ${l.cantidad.toLocaleString("es-CL", { maximumFractionDigits: 2 })} ${l.unidad || "un"} — ${l.descripcion}${l.codigo ? ` (${l.codigo})` : ""}`);
   return [`Hola, ¿me puedes cotizar lo siguiente?${ref}`, "", ...items, "", "Gracias."].join("\n");
+}
+
+type LineaAviso = { grupo_linea_id?: string | null; descripcion: string; cantidad: number; unidad?: string | null };
+type EstadoAviso = { lineas: LineaAviso[]; fecha_entrega_esperada?: string | null; direccion_despacho?: string | null };
+
+const cant = (l: LineaAviso) => `${l.cantidad.toLocaleString("es-CL")} ${l.unidad ?? ""}`.trim();
+
+/**
+ * El mensaje para avisarles a los proveedores que la cotización cambió, o null
+ * si no cambió nada de lo que ellos cotizan. Las líneas se cruzan por
+ * grupo_linea_id (setLineasOC lo conserva al editar); una sin él es nueva.
+ */
+export function resumenCambiosCotizacion(numero: string, antes: EstadoAviso, despues: EstadoAviso): string | null {
+  const previas = new Map(antes.lineas.filter(l => l.grupo_linea_id).map(l => [l.grupo_linea_id!, l]));
+  const siguen = new Set(despues.lineas.map(l => l.grupo_linea_id).filter(Boolean));
+  const agregadas: string[] = [], cambiadas: string[] = [];
+  for (const l of despues.lineas) {
+    const a = l.grupo_linea_id ? previas.get(l.grupo_linea_id) : undefined;
+    if (!a) { agregadas.push(`• Agregamos: ${l.descripcion} — ${cant(l)}`); continue; }
+    if (a.descripcion !== l.descripcion || (a.unidad ?? "") !== (l.unidad ?? "")) {
+      cambiadas.push(`• Cambiamos: ${a.descripcion} — ahora ${l.descripcion}, ${cant(l)}`);
+    } else if (a.cantidad !== l.cantidad) {
+      cambiadas.push(`• Cambiamos: ${a.descripcion} — de ${a.cantidad.toLocaleString("es-CL")} a ${cant(l)}`);
+    }
+  }
+  const quitadas = antes.lineas.filter(l => !l.grupo_linea_id || !siguen.has(l.grupo_linea_id))
+    .map(l => `• Quitamos: ${l.descripcion}`);
+
+  const otros: string[] = [];
+  const fecha = despues.fecha_entrega_esperada || null;
+  if ((antes.fecha_entrega_esperada || null) !== fecha) {
+    otros.push(fecha ? `• Fecha de entrega esperada: ${fechaDia(fecha)}` : "• Ya no hay fecha de entrega esperada");
+  }
+  const dir = despues.direccion_despacho?.trim() || null;
+  if ((antes.direccion_despacho?.trim() || null) !== dir) {
+    otros.push(dir ? `• Dirección de despacho: ${dir}` : "• Ya no hay dirección de despacho");
+  }
+
+  const cambios = [...agregadas, ...cambiadas, ...quitadas, ...otros];
+  if (cambios.length === 0) return null;
+  return [
+    `Actualizamos la cotización ${numero}:`, ...cambios, "",
+    "Si ya nos cotizaste, envíanos tu cotización actualizada desde el mismo link.",
+  ].join("\n");
 }

@@ -15,6 +15,8 @@ import { listProveedores } from "@/lib/proveedores-api";
 import { usePartesCatalogo } from "@/lib/queries";
 import OCDetalle from "./OCDetalle";
 import OCForm from "./OCForm";
+import AvisoCambiosCotizacion from "./AvisoCambiosCotizacion";
+import { resumenCambiosCotizacion } from "@/lib/oc-cotizacion";
 import { OCFiltrosBar } from "./OCFiltrosBar";
 import { EmptyState, EmptyDetail } from "@/components/EmptyState";
 import { useSuscripcion } from "@/hooks/useSuscripcion";
@@ -67,6 +69,8 @@ function OrdenesCompraPageInner() {
   const { selectedId, open, close } = useDeepLinkId("/ordenes-compra");
   const [modo, setModo] = useState<"ver" | "crear" | "editar">("ver");
   const [guardando, setGuardando] = useState(false);
+  // Tras editar una cotización ya enviada: el aviso a los proveedores con los cambios.
+  const [aviso, setAviso] = useState<{ oc: OrdenCompra; texto: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filtros, setFiltros] = useState<FiltrosOC>(EMPTY_FILTROS_OC);
 
@@ -303,7 +307,13 @@ function OrdenesCompraPageInner() {
     setGuardando(true); setError(null);
     try {
       await updateOrdenCompra(detalle.id, v);
-      setDetalle(await getOrdenCompra(detalle.id));
+      const nuevo = await getOrdenCompra(detalle.id);
+      setDetalle(nuevo);
+      if (nuevo && esCotizacion(nuevo.estado)) {
+        const texto = resumenCambiosCotizacion(etiquetaNumeroOC(nuevo),
+          { ...detalle, lineas: lineasDetalle }, { ...v, lineas: v.lineas ?? lineasDetalle });
+        if (texto) setAviso({ oc: nuevo, texto });
+      }
       queryClient.invalidateQueries({ queryKey: ["oc-lineas", detalle.id] });
       await recargar();
       setModo("ver");
@@ -324,6 +334,7 @@ function OrdenesCompraPageInner() {
     // Tono canvas en la raiz: sin esto el panel derecho quedaba blanco puro y
     // las tarjetas blancas de la izquierda perdian su borde contra el fondo.
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "var(--surface-canvas)" }}>
+      {aviso && <AvisoCambiosCotizacion oc={aviso.oc} texto={aviso.texto} onClose={() => setAviso(null)} />}
 
       {/* Barra de herramientas. Misma construccion que /planes y /ordenes:
           tono canvas porque es chrome —no una superficie de contenido— y

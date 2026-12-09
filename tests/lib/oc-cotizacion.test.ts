@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   armarComparativo, ganadoresPorDefecto, todoA, resumirComparativo, armarConfirmacion, textoWhatsApp,
-  leerPrecio, mostrarPrecio,
+  leerPrecio, mostrarPrecio, resumenCambiosCotizacion,
 } from "@/lib/oc-cotizacion";
 import { etiquetaNumeroOC } from "@/types/ordenes-compra";
 import type { OrdenCompraLinea, PrecioCotizacion } from "@/types/ordenes-compra";
@@ -164,5 +164,43 @@ describe("leerPrecio", () => {
   it("lo que muestra el input vuelve a leerse igual", () => {
     for (const n of [1000, 1250, 1250.5, 12345678]) expect(leerPrecio(mostrarPrecio(n))).toBe(n);
     expect(mostrarPrecio(0)).toBe("");
+  });
+});
+
+describe("resumenCambiosCotizacion", () => {
+  const cable = { grupo_linea_id: "g1", descripcion: "Cable 2,5 mm", cantidad: 100, unidad: "m" };
+  const inte = { grupo_linea_id: "g2", descripcion: "Interruptor 16A", cantidad: 4, unidad: "un" };
+  const base = { lineas: [cable, inte], fecha_entrega_esperada: "2026-12-15", direccion_despacho: "Obra UdeC" };
+
+  it("sin cambios no hay aviso", () => {
+    expect(resumenCambiosCotizacion("C-7", base, { ...base, lineas: [{ ...cable }, { ...inte }] })).toBeNull();
+    // "" y null son lo mismo: el formulario manda "" y la base guarda null.
+    expect(resumenCambiosCotizacion("C-7", { ...base, direccion_despacho: null }, { ...base, direccion_despacho: "" })).toBeNull();
+  });
+
+  it("agrega, cambia cantidad y quita, en ese orden", () => {
+    const despues = {
+      ...base,
+      lineas: [{ ...inte, cantidad: 6 }, { descripcion: "Canaleta 20x10", cantidad: 3, unidad: "tira" }],
+    };
+    expect(resumenCambiosCotizacion("C-7", base, despues)).toBe([
+      "Actualizamos la cotización C-7:",
+      "• Agregamos: Canaleta 20x10 — 3 tira",
+      "• Cambiamos: Interruptor 16A — de 4 a 6 un",
+      "• Quitamos: Cable 2,5 mm",
+      "",
+      "Si ya nos cotizaste, envíanos tu cotización actualizada desde el mismo link.",
+    ].join("\n"));
+  });
+
+  it("un cambio de nombre o unidad dice cómo queda", () => {
+    const r = resumenCambiosCotizacion("C-7", base, { ...base, lineas: [cable, { ...inte, descripcion: "Interruptor 20A" }] });
+    expect(r).toContain("• Cambiamos: Interruptor 16A — ahora Interruptor 20A, 4 un");
+  });
+
+  it("fecha de entrega y dirección de despacho", () => {
+    const r = resumenCambiosCotizacion("C-7", base, { ...base, fecha_entrega_esperada: "2026-12-20", direccion_despacho: "" });
+    expect(r).toContain("• Fecha de entrega esperada: 20 de diciembre de 2026");
+    expect(r).toContain("• Ya no hay dirección de despacho");
   });
 });
