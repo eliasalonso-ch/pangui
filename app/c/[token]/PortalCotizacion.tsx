@@ -227,7 +227,7 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
                     </label>
                     <label className="sm:col-span-2" style={etiqueta}>
                       Nota
-                      <textarea value={nota} onChange={e => setNota(e.target.value)} className="portal-input" style={{ ...input, height: 96, minHeight: 96, padding: 10, resize: "vertical" }} />
+                      <textarea value={nota} onChange={e => setNota(e.target.value)} className="portal-input" style={{ ...input, height: 60, minHeight: 60, padding: 10, resize: "vertical" }} />
                     </label>
                   </div>
                   <div style={{ color: "var(--fg-4)" }}>Ingresaste como {sesion.email}.</div>
