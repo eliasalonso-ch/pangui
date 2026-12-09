@@ -71,10 +71,8 @@ export default function HistorialPortal({ token, empresa, numero, eventos, puede
               }}
             />
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 6 }}>
-            <span style={{ fontSize: 14, color: error ? "var(--danger)" : "var(--fg-4)" }}>
-              {error ?? `${empresa} recibe un aviso con tu mensaje.`}
-            </span>
+          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 6 }}>
+            {error && <span style={{ marginRight: "auto", fontSize: 14, color: "var(--danger)" }}>{error}</span>}
             <button type="button" onClick={enviar} disabled={enviando || vacio}
               style={{
                 flexShrink: 0, fontSize: 14, color: "#fff", background: "var(--brand)", border: "none", borderRadius: 6,
