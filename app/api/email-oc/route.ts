@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { atencionOC } from "@/types/ordenes-compra";
+import { datosOrdenCompra, pdfOrdenCompra } from "@/lib/oc-pdf-server";
+import { rutaLink } from "@/lib/cotizacion-portal";
 
 export const dynamic = "force-dynamic";
-
-const PDF_SERVICE_URL = "https://pdf.getpangui.com/generate-oc-pdf";
 
 /** El nombre del contacto va dentro del HTML del correo, que sale de la empresa. */
 function escapar(s: string): string {
@@ -52,45 +51,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "No autorizado." }, { status: 403 });
   }
 
-  // RLS ya acota al workspace del usuario; esto solo trae la fila.
-  const { data: oc } = await supabase
-    .from("ordenes_compra")
-    .select("id, numero, numero_manual, estado, fecha_emision, fecha_entrega_esperada, condiciones_pago, direccion_despacho, neto, descuento, otros_costos, iva, total, observaciones, cotizacion_numero, cotizacion_fecha, precios_confirmados, proveedor_id, workspace_id, contacto:proveedor_contactos!contacto_id(nombre, cargo, email)")
-    .eq("id", ocId).maybeSingle();
-  if (!oc) return NextResponse.json({ error: "No se encontró la orden de compra." }, { status: 404 });
+  // RLS ya acota al workspace del usuario.
+  const d = await datosOrdenCompra(supabase, ocId);
+  if (!d) return NextResponse.json({ error: "No se encontró la orden de compra." }, { status: 404 });
+  const { oc, emisor, proveedor, contacto } = d;
 
   if (oc.estado !== "aprobada") {
     return NextResponse.json({ error: "Solo se puede enviar una orden aprobada." }, { status: 409 });
   }
-
   // Ultima barrera antes de que el documento salga de la empresa: una OC afirma
   // precios acordados. Aprobar ya lo exige, pero se revalida aca porque este
   // endpoint es lo unico que separa la base de datos del buzon del proveedor.
   if (!oc.precios_confirmados) {
-    return NextResponse.json(
-      { error: "Los precios no están confirmados con el proveedor." },
-      { status: 409 },
-    );
+    return NextResponse.json({ error: "Los precios no están confirmados con el proveedor." }, { status: 409 });
   }
-
-  const [{ data: lineas }, { data: emisor }, { data: proveedor }] = await Promise.all([
-    supabase.from("ordenes_compra_lineas")
-      .select("id, descripcion, codigo, unidad, cantidad, precio_unitario, descuento, total, orden")
-      .eq("orden_compra_id", ocId).order("orden"),
-    supabase.from("workspaces")
-      .select("nombre, razon_social, rut, giro, direccion, telefono, email_contacto, sitio_web, logo_url")
-      .eq("id", oc.workspace_id).maybeSingle(),
-    oc.proveedor_id
-      ? supabase.from("proveedores")
-          .select("nombre, rut, giro, contacto, direccion, comuna, ciudad, telefono, email")
-          .eq("id", oc.proveedor_id).maybeSingle()
-      : Promise.resolve({ data: null }),
-  ]);
 
   // Va a la persona de "Atención" y al correo del proveedor: la persona puede
   // cambiar de puesto, el buzón de la empresa queda.
-  const contacto = (Array.isArray(oc.contacto) ? oc.contacto[0] : oc.contacto) as
-    { nombre: string; cargo: string | null; email: string | null } | null;
   const destinatarios = [...new Set([contacto?.email, proveedor?.email]
     .map(e => e?.trim().toLowerCase()).filter((e): e is string => !!e))];
   if (destinatarios.length === 0) {
@@ -100,24 +77,26 @@ export async function POST(req: NextRequest) {
     );
   }
   const destino = destinatarios.join(", ");
-  const proveedorPDF = proveedor
-    ? { ...proveedor, contacto: atencionOC(contacto) ?? proveedor.contacto }
-    : null;
+
+  // El link del proveedor (ver, confirmar, subir factura). Si no se puede crear,
+  // el correo sale igual con el PDF.
+  let link: string | null = null;
+  if (oc.proveedor_id) {
+    await supabase.from("cotizacion_invitaciones").upsert(
+      { workspace_id: oc.workspace_id, orden_compra_id: oc.id, proveedor_id: oc.proveedor_id },
+      { onConflict: "orden_compra_id,proveedor_id", ignoreDuplicates: true },
+    );
+    const { data: inv } = await supabase.from("cotizacion_invitaciones")
+      .select("token").eq("orden_compra_id", oc.id).eq("proveedor_id", oc.proveedor_id).maybeSingle();
+    if (inv) link = `${req.nextUrl.origin}${rutaLink("orden_compra", inv.token)}`;
+  }
 
   let pdfBase64: string;
+  let nombreArchivo: string;
   try {
-    const pdfRes = await fetch(PDF_SERVICE_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        oc, lineas: lineas ?? [], emisor, proveedor: proveedorPDF,
-        exportadoPor: perfil.nombre ?? "Sistema",
-        logoUrl: emisor?.logo_url ?? null,
-      }),
-      cache: "no-store",
-    });
-    if (!pdfRes.ok) throw new Error(`servicio PDF ${pdfRes.status}`);
-    pdfBase64 = Buffer.from(await pdfRes.arrayBuffer()).toString("base64");
+    const r = await pdfOrdenCompra(d, perfil.nombre ?? "Sistema");
+    pdfBase64 = Buffer.from(r.pdf).toString("base64");
+    nombreArchivo = r.nombreArchivo;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: `No se pudo generar el PDF: ${msg}` }, { status: 502 });
@@ -125,7 +104,6 @@ export async function POST(req: NextRequest) {
 
   const numero = oc.numero_manual || (oc.numero != null ? `#${oc.numero}` : "");
   const empresa = emisor?.razon_social || emisor?.nombre || "Pangui";
-  const nombreArchivo = `OC-${oc.numero_manual || oc.numero || ocId.slice(-8)}.pdf`;
   const entrega = oc.fecha_entrega_esperada
     ? oc.fecha_entrega_esperada.split("-").reverse().join("-")
     : null;
@@ -162,6 +140,8 @@ export async function POST(req: NextRequest) {
           </tr>` : ""}
         </table>
       </div>
+      ${link ? `<p style="margin:0 0 20px;"><a href="${link}" style="display:inline-block;background:#273D88;color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 20px;border-radius:8px;">Ver la orden de compra</a></p>
+      <p style="color:#6b7280;font-size:13px;line-height:1.6;margin:0 0 20px;">Ahí puedes confirmarla, subir tu factura o guía de despacho y escribirnos.</p>` : ""}
       <p style="color:#6b7280;font-size:13px;line-height:1.6;margin:0;">
         Ante cualquier consulta, responde a este correo o contacta a ${perfil.nombre ?? "nuestro equipo"}${emisor?.telefono ? ` (${emisor.telefono})` : ""}.
       </p>
