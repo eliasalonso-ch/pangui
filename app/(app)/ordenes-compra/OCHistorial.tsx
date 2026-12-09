@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleDot, Loader2, MessageSquare, Paperclip, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
-import { addComentarioOC, deleteComentarioOC, listComentariosOC } from "@/lib/ordenes-compra-api";
+import { addComentarioOC, deleteComentarioOC, listComentariosOC, listEventosCotizacion, type EventoCotizacionApp } from "@/lib/ordenes-compra-api";
+import { textoApp } from "@/lib/cotizacion-eventos";
 import { historialOC, type ItemHistorialOC } from "@/lib/oc-historial";
 import { uploadToR2 } from "@/lib/r2";
 import { iniciales, avatarStyle } from "@/lib/avatar";
@@ -29,10 +30,11 @@ const TINTE: Record<"parcial" | "completa", string> = {
  * compositor arriba (Enter envía), y debajo una fila por evento o comentario
  * con avatar, nombre, hora y el texto. Lo más nuevo primero, como allá.
  */
-export default function OCHistorial({ oc, recepciones, onAbrirRecibo }: {
+export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }: {
   oc: OrdenCompra;
   recepciones: OrdenCompraRecepcion[];
   onAbrirRecibo: (id: string) => void;
+  isAdmin: boolean;
 }) {
   const queryClient = useQueryClient();
   const [texto, setTexto] = useState("");
@@ -46,6 +48,12 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo }: {
     queryKey: ["oc-comentarios", oc.id],
     queryFn: () => listComentariosOC(oc.id),
   });
+  // Solo owner/admin ven los hilos de los proveedores (RLS); a otros ni se piden.
+  const eventosQuery = useQuery({
+    queryKey: ["oc-eventos", oc.id],
+    queryFn: () => listEventosCotizacion(oc.id),
+    enabled: isAdmin && oc.estado !== "borrador",
+  });
   // Solo para mostrar el basurero en lo propio; la RLS es la que decide.
   const uidQuery = useQuery({
     queryKey: ["auth-uid"],
@@ -54,7 +62,7 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo }: {
   });
   const myId = uidQuery.data ?? null;
 
-  const items = historialOC(oc, recepciones, comentariosQuery.data ?? []).reverse();
+  const items = historialOC(oc, recepciones, comentariosQuery.data ?? [], eventosQuery.data ?? []).reverse();
   const refrescar = () => queryClient.invalidateQueries({ queryKey: ["oc-comentarios", oc.id] });
 
   function quitarFoto() {
@@ -170,6 +178,7 @@ function Fila({ item, myId, onBorrar, onAbrirRecibo }: {
   onBorrar: (id: string) => void;
   onAbrirRecibo: (id: string) => void;
 }) {
+  if (item.tipo === "proveedor") return <FilaProveedor ev={item.evento} />;
   const esComentario = item.tipo === "comentario";
   const nombre = esComentario ? item.comentario.autor?.nombre ?? null : item.autor;
   const autorId = esComentario ? item.comentario.usuario_id : item.autorId ?? null;
@@ -230,6 +239,36 @@ function Fila({ item, myId, onBorrar, onAbrirRecibo }: {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Una fila del hilo de un proveedor: lo que hizo él, o lo que la empresa le mandó. */
+function FilaProveedor({ ev }: { ev: EventoCotizacionApp }) {
+  const t = textoApp(ev, ev.proveedor);
+  const esProveedor = ev.autor === "proveedor";
+  return (
+    <div style={{ display: "flex", gap: 10, padding: "9px 0" }}>
+      {t.autor ? (
+        <div title={t.autor} style={avatarStyle(32)}>
+          {esProveedor ? iniciales(t.autor) : <FotoOIniciales id={ev.usuario_id}>{iniciales(t.autor)}</FotoOIniciales>}
+        </div>
+      ) : (
+        <div style={{ width: 32, height: 32, borderRadius: "50%", flexShrink: 0, background: "var(--surface-2)", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <CircleDot size={14} style={{ color: "var(--fg-4)" }} />
+        </div>
+      )}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 14, color: "var(--fg-1)" }}>{t.autor ?? "Sistema"}</span>
+          {t.para && <span style={{ fontSize: 14, color: "var(--brand)" }}>→ {t.para}</span>}
+          <span style={{ fontSize: 14, color: "var(--fg-4)" }}>{fmtTs(ev.created_at)}</span>
+        </div>
+        <div style={cuerpo}>
+          {t.texto}
+          {t.detalle && <div style={{ color: "var(--fg-3)" }}>{t.detalle}</div>}
+        </div>
+      </div>
     </div>
   );
 }

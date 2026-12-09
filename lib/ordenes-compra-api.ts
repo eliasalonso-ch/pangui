@@ -17,6 +17,7 @@ import type {
   OTDestino,
 } from "@/types/ordenes-compra";
 import type { ItemConfirmacion } from "@/lib/oc-cotizacion";
+import type { EventoCotizacion } from "@/lib/cotizacion-eventos";
 
 const OC_SELECT = `
   id, workspace_id, numero, numero_manual, numero_cotizacion, cotizar_con, cotizacion_id, comparativo, proveedor_id, contacto_id, estado, origen,
@@ -998,6 +999,29 @@ export async function invitacionesDeCotizacion(oc: Pick<OrdenCompra, "id" | "wor
     ...i,
     respuestas: [...(i.respuestas ?? [])].sort((a: RespuestaCotizacion, b: RespuestaCotizacion) => b.created_at.localeCompare(a.created_at)),
   }));
+}
+
+export interface EventoCotizacionApp extends EventoCotizacion { proveedor: string }
+
+/** Los hilos de todos los proveedores de una cotización. A un member la RLS le devuelve vacío. */
+export async function listEventosCotizacion(ocId: string): Promise<EventoCotizacionApp[]> {
+  const { data, error } = await createClient()
+    .from("cotizacion_eventos")
+    .select("id, invitacion_id, tipo, autor, usuario_id, email, contenido, respuesta_id, datos, created_at, usuario:usuarios(nombre), respuesta:cotizacion_respuestas(archivos, plazo_entrega, nota), invitacion:cotizacion_invitaciones!inner(orden_compra_id, proveedor:proveedores(nombre))")
+    .eq("invitacion.orden_compra_id", ocId)
+    .order("created_at");
+  if (error) throw error;
+  return ((data ?? []) as any[]).map(({ invitacion, ...e }) => ({ ...e, proveedor: invitacion?.proveedor?.nombre ?? "Proveedor" }));
+}
+
+/** Mensaje de la empresa a un proveedor. `correo: false` = quedó guardado pero el aviso por correo no salió. */
+export async function enviarMensajeProveedor(invitacionId: string, contenido: string): Promise<{ correo: boolean }> {
+  const res = await fetch("/api/cotizaciones/mensaje", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invitacionId, contenido }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? "No se pudo enviar el mensaje.");
+  return { correo: !!data.correo };
 }
 
 /** Proveedores con sus contactos, para elegir a quién mandar el WhatsApp y avisar si no hay correo. */

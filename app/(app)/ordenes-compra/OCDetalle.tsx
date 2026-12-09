@@ -661,7 +661,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
         )}
       </GrillaDos>
 
-      <OCHistorial oc={oc} recepciones={recepciones} onAbrirRecibo={setReciboId} />
+      <OCHistorial oc={oc} recepciones={recepciones} onAbrirRecibo={setReciboId} isAdmin={isAdmin} />
 
       {/* Recibir queda a mano al bajar por una OC larga, como el "Fulfill" de
           MaintainX. El panel de la página es el que hace scroll. */}

@@ -1,12 +1,15 @@
 import type { OrdenCompra, OrdenCompraRecepcion, OrdenCompraComentario } from "@/types/ordenes-compra";
+import type { EventoCotizacionApp } from "@/lib/ordenes-compra-api";
 
 export type ItemHistorialOC =
   | { tipo: "evento"; id: string; fecha: string; autor: string | null; autorId?: string | null; texto: string; detalle?: string; recepcionId?: string; tono?: "parcial" | "completa" }
-  | { tipo: "comentario"; id: string; fecha: string; comentario: OrdenCompraComentario };
+  | { tipo: "comentario"; id: string; fecha: string; comentario: OrdenCompraComentario }
+  | { tipo: "proveedor"; id: string; fecha: string; evento: EventoCotizacionApp };
 
 /**
  * Historial de una OC: los hitos que ya están en la fila (creada, aprobada,
- * enviada, cierre) y en sus recepciones, mezclados con los comentarios.
+ * enviada, cierre) y en sus recepciones, mezclados con los comentarios y con
+ * el hilo de cada proveedor de la cotización.
  *
  * Se deriva en vez de guardarse en una tabla de eventos: cada hito ya tiene su
  * fecha y su autor en la OC, y una segunda copia sería otra cosa que mantener
@@ -19,6 +22,7 @@ export function historialOC(
   oc: OrdenCompra,
   recepciones: OrdenCompraRecepcion[],
   comentarios: OrdenCompraComentario[],
+  eventos: EventoCotizacionApp[] = [],
 ): ItemHistorialOC[] {
   const items: ItemHistorialOC[] = [
     { tipo: "evento", id: "creada", fecha: oc.created_at, autor: oc.creador?.nombre ?? null, autorId: oc.creado_por, texto: "Creó la orden de compra" },
@@ -70,6 +74,7 @@ export function historialOC(
   }
 
   for (const c of comentarios) items.push({ tipo: "comentario", id: c.id, fecha: c.created_at, comentario: c });
+  for (const e of eventos) items.push({ tipo: "proveedor", id: `ev-${e.id}`, fecha: e.created_at, evento: e });
 
   // sort es estable: con la misma fecha queda el orden de arriba (hito antes
   // que comentario).
