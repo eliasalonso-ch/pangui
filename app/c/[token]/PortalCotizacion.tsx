@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Building2, Check, FileText, Loader2, Upload, Wrench, X } from "lucide-react";
 import type { EstadoLink } from "@/lib/cotizacion-portal";
 import type { EventoCotizacion } from "@/lib/cotizacion-eventos";
+import HistorialPortal from "./HistorialPortal";
 
 interface Props {
   token: string;
@@ -125,7 +126,12 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
             </div>
 
             {estado !== "activa" ? (
-              <Aviso>{CERRADO[estado]}</Aviso>
+              <>
+                <Aviso>{CERRADO[estado]}</Aviso>
+                {eventos.length > 0 && (
+                  <HistorialPortal token={token} empresa={cabecera.empresa} numero={cabecera.numero} eventos={eventos} puedeEscribir={false} />
+                )}
+              </>
             ) : !sesion ? (
               <section style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 420 }}>
                 <h3 style={titulo}>{paso === "correo" ? "Verifica tu correo" : "Ingresa el código"}</h3>
@@ -184,10 +190,10 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
                     <div style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "12px 14px", borderRadius: "var(--r-lg)", background: "var(--success-bg)" }}>
                       <Check size={18} style={{ color: "var(--success)", flexShrink: 0, marginTop: 2 }} />
                       <span>
-                        {enviada ? "Listo, recibimos tu cotización." : "Ya enviaste tu cotización."}
+                        {enviada ? "Listo, recibimos tu cotización." : sesion.respuestas.length === 1 ? "Ya enviaste tu cotización." : `Enviaste ${sesion.respuestas.length} versiones.`}
                         {sesion.respuestas[0] && (
                           <span style={{ display: "block", color: "var(--fg-3)", fontSize: 14 }}>
-                            Último envío: {new Date(sesion.respuestas[0].fecha).toLocaleString("es-CL", { dateStyle: "medium", timeStyle: "short" })}
+                            {cabecera.empresa} ve la última (v{sesion.respuestas.length}, {new Date(sesion.respuestas[0].fecha).toLocaleString("es-CL", { dateStyle: "medium", timeStyle: "short" })})
                             <span style={{ display: "block" }}>¿Corregiste algo? Puedes enviar otra versión.</span>
                           </span>
                         )}
@@ -234,6 +240,8 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
                   </div>
                   <div style={{ color: "var(--fg-4)", fontSize: 13 }}>Ingresaste como {sesion.email}.</div>
                 </section>
+
+                <HistorialPortal token={token} empresa={cabecera.empresa} numero={cabecera.numero} eventos={eventos} puedeEscribir />
               </>
             )}
           </div>
