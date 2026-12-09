@@ -18,6 +18,7 @@ import type {
 } from "@/types/ordenes-compra";
 import type { ItemConfirmacion } from "@/lib/oc-cotizacion";
 import type { EventoCotizacion } from "@/lib/cotizacion-eventos";
+import { ESTADOS_OC_ABIERTA } from "@/lib/cotizacion-portal";
 
 const OC_SELECT = `
   id, workspace_id, numero, numero_manual, numero_cotizacion, cotizar_con, cotizacion_id, comparativo, proveedor_id, contacto_id, estado, origen,
@@ -27,6 +28,7 @@ const OC_SELECT = `
   observaciones, adjuntos, cotizacion_numero, cotizacion_fecha, precios_confirmados,
   aprobada_at, aprobada_por, rechazada_motivo,
   enviada_at, enviada_por, enviada_a_email, enviada_via, cierre_motivo, completada_at, completada_por,
+  proveedor_confirmo_at, entrega_confirmada,
   creado_por, actualizado_por, created_at, updated_at,
   proveedor:proveedores!proveedor_id(id, nombre, rut, email, contacto, telefono),
   contacto:proveedor_contactos!contacto_id(id, nombre, cargo, email, telefono),
@@ -1050,6 +1052,27 @@ export async function revocarInvitacion(id: string): Promise<void> {
   const { error } = await createClient().from("cotizacion_invitaciones")
     .update({ revocada_at: new Date().toISOString() }).eq("id", id);
   if (error) throw error;
+}
+
+/**
+ * El link del proveedor de una OC, creándolo si la OC está abierta. Se pide al
+ * abrir la OC, no al apretar el botón: el navegador bloquea la ventana de
+ * WhatsApp si hay un await antes.
+ */
+export async function invitacionDeOrden(oc: Pick<OrdenCompra, "id" | "workspace_id" | "proveedor_id" | "estado">): Promise<{ id: string; token: string } | null> {
+  if (!oc.proveedor_id) return null;
+  const sb = createClient();
+  if ((ESTADOS_OC_ABIERTA as readonly string[]).includes(oc.estado)) {
+    const { error } = await sb.from("cotizacion_invitaciones").upsert(
+      { workspace_id: oc.workspace_id, orden_compra_id: oc.id, proveedor_id: oc.proveedor_id },
+      { onConflict: "orden_compra_id,proveedor_id", ignoreDuplicates: true },
+    );
+    if (error) throw error;
+  }
+  const { data, error } = await sb.from("cotizacion_invitaciones")
+    .select("id, token").eq("orden_compra_id", oc.id).eq("proveedor_id", oc.proveedor_id).maybeSingle();
+  if (error) throw error;
+  return data;
 }
 
 /** Nombre del workspace, para firmar el mensaje de WhatsApp. */

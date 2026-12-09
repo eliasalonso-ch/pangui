@@ -9,6 +9,7 @@ import {
   listEventosCotizacion, proveedoresParaCotizar, type EventoCotizacionApp,
 } from "@/lib/ordenes-compra-api";
 import { textoApp } from "@/lib/cotizacion-eventos";
+import { ESTADOS_OC_ABIERTA, vistaLink, type VistaLink } from "@/lib/cotizacion-portal";
 import { historialOC, type ItemHistorialOC } from "@/lib/oc-historial";
 import { uploadToR2 } from "@/lib/r2";
 import { iniciales, avatarStyle } from "@/lib/avatar";
@@ -60,7 +61,7 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
   // Escribir "@" en el cajón elige un proveedor: el mensaje va a su hilo (y
   // le llega por correo). Sin @ es un comentario interno. Mismas queryKeys que
   // OCProveedoresCotizacion, así comparten caché.
-  const abierta = isAdmin && oc.estado === "cotizacion";
+  const abierta = isAdmin && (oc.estado === "cotizacion" || (ESTADOS_OC_ABIERTA as readonly string[]).includes(oc.estado));
   const invQ = useQuery({
     queryKey: ["cotizacion-invitaciones", oc.id, oc.estado, oc.cotizar_con],
     queryFn: () => invitacionesDeCotizacion(oc),
@@ -69,10 +70,10 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
   const provQ = useQuery({
     queryKey: ["cotizacion-proveedores", oc.cotizar_con],
     queryFn: () => proveedoresParaCotizar(oc.cotizar_con),
-    enabled: abierta,
+    enabled: abierta && oc.cotizar_con.length > 0,
   });
   const destinos = (invQ.data ?? []).filter(i => !i.revocada_at).map(i => ({
-    id: i.id, nombre: provQ.data?.find(p => p.id === i.proveedor_id)?.nombre ?? "Proveedor",
+    id: i.id, nombre: provQ.data?.find(p => p.id === i.proveedor_id)?.nombre ?? oc.proveedor?.nombre ?? "Proveedor",
   }));
   const [para, setPara] = useState<{ id: string; nombre: string } | null>(null);
   const aProveedor = para !== null;
@@ -105,6 +106,7 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
   });
   const myId = uidQuery.data ?? null;
 
+  const vista = vistaLink(oc.estado);
   const items = historialOC(oc, recepciones, comentariosQuery.data ?? [], eventosQuery.data ?? []).reverse();
   const refrescar = () => queryClient.invalidateQueries({ queryKey: ["oc-comentarios", oc.id] });
 
@@ -261,7 +263,7 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column" }}>
-          {items.map(i => <Fila key={i.id} item={i} myId={myId} onBorrar={borrar} onAbrirRecibo={onAbrirRecibo} />)}
+          {items.map(i => <Fila key={i.id} item={i} myId={myId} onBorrar={borrar} onAbrirRecibo={onAbrirRecibo} vista={vista} />)}
           {items.length === 0 && (
             <div style={{ display: "flex", justifyContent: "center", padding: "32px 0", color: "var(--fg-4)" }}>
               <MessageSquare size={30} style={{ opacity: 0.25 }} />
@@ -274,13 +276,14 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
   );
 }
 
-function Fila({ item, myId, onBorrar, onAbrirRecibo }: {
+function Fila({ item, myId, onBorrar, onAbrirRecibo, vista }: {
   item: ItemHistorialOC;
+  vista: VistaLink;
   myId: string | null;
   onBorrar: (id: string) => void;
   onAbrirRecibo: (id: string) => void;
 }) {
-  if (item.tipo === "proveedor") return <FilaProveedor ev={item.evento} />;
+  if (item.tipo === "proveedor") return <FilaProveedor ev={item.evento} vista={vista} />;
   const esComentario = item.tipo === "comentario";
   const nombre = esComentario ? item.comentario.autor?.nombre ?? null : item.autor;
   const autorId = esComentario ? item.comentario.usuario_id : item.autorId ?? null;
@@ -346,8 +349,8 @@ function Fila({ item, myId, onBorrar, onAbrirRecibo }: {
 }
 
 /** Una fila del hilo de un proveedor: lo que hizo él, o lo que la empresa le mandó. */
-function FilaProveedor({ ev }: { ev: EventoCotizacionApp }) {
-  const t = textoApp(ev, ev.proveedor);
+function FilaProveedor({ ev, vista }: { ev: EventoCotizacionApp; vista: VistaLink }) {
+  const t = textoApp(ev, ev.proveedor, vista);
   const esProveedor = ev.autor === "proveedor";
   return (
     <div style={{ display: "flex", gap: 10, padding: "9px 0" }}>
@@ -369,6 +372,9 @@ function FilaProveedor({ ev }: { ev: EventoCotizacionApp }) {
         <div style={cuerpo}>
           {t.texto}
           {t.detalle && <div style={{ color: "var(--fg-3)" }}>{t.detalle}</div>}
+          {ev.respuesta?.archivos.map(a => (
+            <a key={a.url} href={a.url} target="_blank" rel="noreferrer" style={{ display: "block", color: "var(--brand)", textDecoration: "none" }}>{a.nombre}</a>
+          ))}
         </div>
       </div>
     </div>

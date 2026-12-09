@@ -115,6 +115,8 @@ export interface OrdenCompra {
   cierre_motivo: string | null;
   /** Quién apretó Completar, y cuándo. */
   completada_at: string | null;
+  proveedor_confirmo_at: string | null;
+  entrega_confirmada: string | null;
   completada_por: string | null;
 
   creado_por: string | null;

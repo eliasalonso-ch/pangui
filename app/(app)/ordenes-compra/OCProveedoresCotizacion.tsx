@@ -7,13 +7,13 @@ import {
   invitacionesDeCotizacion, proveedoresParaCotizar, marcarInvitacionEnviada, revocarInvitacion, nombreWorkspace,
   type InvitacionCotizacion, type ProveedorParaCotizar,
 } from "@/lib/ordenes-compra-api";
-import { estadoLink, mensajeWhatsApp, telefonoWhatsApp } from "@/lib/cotizacion-portal";
+import { estadoLink, mensajeWhatsApp, rutaLink, telefonoWhatsApp } from "@/lib/cotizacion-portal";
 import { etiquetaNumeroOC, type OrdenCompra } from "@/types/ordenes-compra";
 
 /**
  * Sección "Proveedores" de una cotización: el link de cada proveedor, su
- * estado (enviado, abierto, respondió) y lo que subió. El proveedor entra con
- * un código a un correo registrado; acá solo se le manda el link.
+ * estado (enviado, abierto, respondió) y lo que subió. El link basta para
+ * entrar (sin código); acá se manda y se sigue.
  * Spec: docs/superpowers/specs/2026-12-07-cotizacion-link-proveedores-design.md
  */
 export default function OCProveedoresCotizacion({ oc, materiales }: { oc: OrdenCompra; materiales: number }) {
@@ -36,7 +36,7 @@ export default function OCProveedoresCotizacion({ oc, materiales }: { oc: OrdenC
   if (oc.cotizar_con.length === 0) return null;
   const abierta = oc.estado === "cotizacion";
   const refrescar = () => queryClient.invalidateQueries({ queryKey: ["cotizacion-invitaciones", oc.id] });
-  const linkDe = (inv: InvitacionCotizacion) => `${window.location.origin}/c/${inv.token}`;
+  const linkDe = (inv: InvitacionCotizacion) => `${window.location.origin}${rutaLink("cotizacion", inv.token)}`;
 
   function enviarWhatsApp(p: ProveedorParaCotizar, inv: InvitacionCotizacion, tel: string, contacto: { id: string; nombre: string } | null) {
     const texto = mensajeWhatsApp({

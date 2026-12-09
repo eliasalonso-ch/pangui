@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { correoMensajeProveedor, correosRegistrados } from "@/lib/cotizacion-portal";
+import { correoMensajeProveedor, correosRegistrados, documentoDe, rutaLink, vistaLink } from "@/lib/cotizacion-portal";
+import { etiquetaNumeroOC } from "@/types/ordenes-compra";
 
 export const dynamic = "force-dynamic";
 
 /**
  * La empresa le escribe a un proveedor en su hilo. El insert va con el cliente
  * del usuario: la RLS decide si puede (owner/admin, link vivo, cotización
- * abierta). El correo sale de acá porque la RESEND_API_KEY no viaja al browser,
+ * u OC abierta). El correo sale de acá porque la RESEND_API_KEY no viaja al browser,
  * y los destinatarios salen de la base, nunca del request.
  */
 export async function POST(req: NextRequest) {
@@ -34,22 +35,23 @@ export async function POST(req: NextRequest) {
 
   const { error } = await supabase.from("cotizacion_eventos")
     .insert({ invitacion_id: invitacionId, tipo: "mensaje", autor: "empresa", contenido: texto });
-  if (error) return NextResponse.json({ error: "No se pudo enviar el mensaje. ¿La cotización sigue abierta?" }, { status: 403 });
+  if (error) return NextResponse.json({ error: "No se pudo enviar el mensaje. ¿Sigue abierta?" }, { status: 403 });
 
   // Ya quedó guardado: si el correo falla, se dice pero no se pierde nada.
   const { data: inv } = await supabase
     .from("cotizacion_invitaciones")
-    .select("token, workspace:workspaces(nombre), oc:ordenes_compra(numero_cotizacion), proveedor:proveedores(email, contactos:proveedor_contactos(email))")
+    .select("token, workspace:workspaces(nombre), oc:ordenes_compra(estado, numero, numero_manual, numero_cotizacion), proveedor:proveedores(email, contactos:proveedor_contactos(email))")
     .eq("id", invitacionId).maybeSingle();
   const d = inv as any;
   const destinos = correosRegistrados(d?.proveedor?.email, d?.proveedor?.contactos ?? []);
   if (!d || destinos.length === 0 || !process.env.RESEND_API_KEY) return NextResponse.json({ ok: true, correo: false });
 
+  const vista = vistaLink(d.oc?.estado ?? "cotizacion");
   const { subject, html } = correoMensajeProveedor({
     empresa: d.workspace?.nombre ?? "",
-    numero: d.oc?.numero_cotizacion != null ? `C-${d.oc.numero_cotizacion}` : "",
+    documento: documentoDe(vista, d.oc ? etiquetaNumeroOC(d.oc) : ""),
     mensaje: texto,
-    link: `${req.nextUrl.origin}/c/${d.token}`,
+    link: `${req.nextUrl.origin}${rutaLink(vista, d.token)}`,
   });
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",

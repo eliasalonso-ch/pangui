@@ -12,8 +12,9 @@ import {
   listLineas, listRecepciones, aprobarOC, rechazarOC, descargarPDF, enviarAlProveedor,
   confirmarPrecios, marcarEnviada, completarOC, generarPDF, compartirPDF, getEmisorOC,
   reabrirOC, deleteOrdenCompra, descartarCotizacion, getOrdenCompra, listOCsDeCotizacion,
-  updateOrdenCompra, costoRecibido,
+  updateOrdenCompra, costoRecibido, invitacionDeOrden, nombreWorkspace,
 } from "@/lib/ordenes-compra-api";
+import { ESTADOS_OC_ABIERTA, mensajeWhatsAppOC, rutaLink, telefonoWhatsApp } from "@/lib/cotizacion-portal";
 import { textoWhatsApp } from "@/lib/oc-cotizacion";
 import { avatarStyle } from "@/lib/avatar";
 import { plazoReclamo } from "@/lib/oc-recepcion";
@@ -135,11 +136,38 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
   // Una cotización no recibe: lineas no traen cantidad_recibida > 0.
   const recibido = costoRecibido(esCot ? [] : lineas);
 
+  // Link del proveedor (ver la OC, confirmar, subir factura). Se crea al abrir la OC.
+  const ocAbierta = !esCot && (ESTADOS_OC_ABIERTA as readonly string[]).includes(oc.estado);
+  const invOCQuery = useQuery({
+    queryKey: ["oc-invitacion", oc.id, oc.estado],
+    queryFn: () => invitacionDeOrden(oc),
+    enabled: isAdmin && ocAbierta,
+    staleTime: Infinity,
+  });
+  const linkProveedor = invOCQuery.data ? `${window.location.origin}${rutaLink("orden_compra", invOCQuery.data.token)}` : null;
+  const wsNombreQuery = useQuery({
+    queryKey: ["workspace-nombre", oc.workspace_id], queryFn: () => nombreWorkspace(oc.workspace_id),
+    staleTime: Infinity, enabled: isAdmin && ocAbierta,
+  });
+  const [copiadoLink, setCopiadoLink] = useState(false);
+
+  /** Abre WhatsApp con el mensaje y el link; si la OC estaba aprobada, queda enviada. */
+  function enviarWhatsApp() {
+    if (!linkProveedor) return;
+    const tel = telefonoWhatsApp(oc.contacto?.telefono ?? oc.proveedor?.telefono);
+    const texto = mensajeWhatsAppOC({
+      contacto: oc.contacto?.nombre ?? null, empresa: wsNombreQuery.data ?? "", numero,
+      total: oc.total, entrega: oc.fecha_entrega_esperada, link: linkProveedor,
+    });
+    // Sin await antes: el navegador bloquea la ventana si no sale del clic.
+    window.open(`https://wa.me/${tel ?? ""}?text=${encodeURIComponent(texto)}`, "_blank", "noopener");
+    if (oc.estado === "aprobada") accion(async () => {
+      await marcarEnviada(oc.id, "whatsapp");
+      await queryClient.invalidateQueries({ queryKey: ["oc-eventos", oc.id] });
+    });
+  }
+
   const aprobar = () => accion(() => aprobarOC(oc.id));
-  const marcarWhatsApp = () => {
-    if (!confirm("¿La orden ya se mandó al proveedor por WhatsApp? Quedará como enviada.")) return;
-    accion(() => marcarEnviada(oc.id, "whatsapp"));
-  };
 
   /** La acción que empuja la OC al siguiente estado. Lo demás va al menú. */
   const principal = !isAdmin || cotizando ? null // Precios y comparativo vive en la barra de abajo.
@@ -153,8 +181,8 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
       </button>
     ) : oc.estado === "aprobada" ? (
       // WhatsApp es el camino principal de Electrilam; el correo va al menú.
-      <button onClick={marcarWhatsApp} disabled={ocupado} style={btnPrimario}>
-        <MessageCircle size={14} /> Marcar enviada por WhatsApp
+      <button onClick={enviarWhatsApp} disabled={ocupado || !linkProveedor} style={btnPrimario}>
+        <MessageCircle size={14} /> Enviar por WhatsApp
       </button>
     ) : null; // Recibir y Completar viven solo en la barra de abajo.
 
@@ -193,6 +221,22 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
     label: "Descartar", icon: <Ban size={16} />, peligro: true,
     onClick: () => { if (confirm("¿Descartar esta cotización? Queda guardada, pero ya no se puede confirmar.")) accion(() => descartarCotizacion(oc.id)); },
   });
+  if (isAdmin && linkProveedor) {
+    opcionesMenu.push({
+      label: copiadoLink ? "Link copiado" : "Copiar link del proveedor", icon: <LinkIcon size={16} />,
+      onClick: async () => {
+        setMenu(false);
+        try {
+          await navigator.clipboard.writeText(linkProveedor);
+          setCopiadoLink(true); setTimeout(() => setCopiadoLink(false), 2000);
+        } catch (e) { setError((e as Error).message); }
+      },
+    });
+    if (oc.estado !== "aprobada") opcionesMenu.push({
+      label: "Reenviar por WhatsApp", icon: <MessageCircle size={16} />,
+      onClick: () => { setMenu(false); enviarWhatsApp(); },
+    });
+  }
   if (isAdmin && oc.estado === "aprobada") opcionesMenu.push({
     label: "Enviar por correo", icon: <Send size={16} />,
     onClick: () => {
@@ -439,6 +483,11 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
           <Campo label="Enviada">
             {fechaCorta(oc.enviada_at.slice(0, 10))} · {oc.enviada_via === "whatsapp" ? "por WhatsApp"
               : oc.enviada_a_email ? `a ${oc.enviada_a_email}` : "por correo"}
+          </Campo>
+        )}
+        {oc.proveedor_confirmo_at && (
+          <Campo label="Confirmada por el proveedor">
+            {oc.entrega_confirmada ? `Entrega ${fechaCorta(oc.entrega_confirmada)}` : fechaCorta(oc.proveedor_confirmo_at.slice(0, 10))}
           </Campo>
         )}
       </GrillaDos>

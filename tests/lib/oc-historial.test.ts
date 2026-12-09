@@ -76,4 +76,10 @@ describe("historialOC", () => {
     const oc = { ...base, estado: "completada", completada_at: "2026-12-06T10:00:00Z", completada_por: "u1", completador: { id: "u1", nombre: "Patricio" } } as unknown as OrdenCompra;
     expect(historialOC(oc, [], []).at(-1)).toMatchObject({ texto: "Completó la orden", detalle: undefined, autor: "Patricio" });
   });
+
+  it("no repite lo que la OC ya muestra (envío, entregas, cierre) pero sí la confirmación", () => {
+    const ev = (id: string, tipo: string, datos = {}) => ({ id, tipo, datos, created_at: "2026-12-02T10:00:00Z", proveedor: "Grez" }) as any;
+    const h = historialOC(base, [], [], [ev("1", "orden_enviada"), ev("2", "recibida"), ev("3", "cerrada", { estado: "completada" }), ev("4", "confirmada")]);
+    expect(h.filter(i => i.tipo === "proveedor").map(i => i.id)).toEqual(["ev-4"]);
+  });
 });

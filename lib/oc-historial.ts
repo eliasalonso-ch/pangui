@@ -1,5 +1,6 @@
 import type { OrdenCompra, OrdenCompraRecepcion, OrdenCompraComentario } from "@/types/ordenes-compra";
 import type { EventoCotizacionApp } from "@/lib/ordenes-compra-api";
+import { eventoVisibleEnApp } from "@/lib/cotizacion-eventos";
 
 export type ItemHistorialOC =
   | { tipo: "evento"; id: string; fecha: string; autor: string | null; autorId?: string | null; texto: string; detalle?: string; recepcionId?: string; tono?: "parcial" | "completa" }
@@ -74,7 +75,7 @@ export function historialOC(
   }
 
   for (const c of comentarios) items.push({ tipo: "comentario", id: c.id, fecha: c.created_at, comentario: c });
-  for (const e of eventos) items.push({ tipo: "proveedor", id: `ev-${e.id}`, fecha: e.created_at, evento: e });
+  for (const e of eventos) if (eventoVisibleEnApp(e)) items.push({ tipo: "proveedor", id: `ev-${e.id}`, fecha: e.created_at, evento: e });
 
   // sort es estable: con la misma fecha queda el orden de arriba (hito antes
   // que comentario).
