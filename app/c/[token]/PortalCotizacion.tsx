@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Check, FileText, Loader2, Upload, Wrench, X } from "lucide-react";
+import { Building2, FileText, Loader2, Upload, Wrench, X } from "lucide-react";
+import { toast } from "sonner";
+import { Toaster } from "@/components/ui/sonner";
 import type { EstadoLink } from "@/lib/cotizacion-portal";
 import type { EventoCotizacion } from "@/lib/cotizacion-eventos";
 import HistorialPortal from "./HistorialPortal";
@@ -15,7 +17,6 @@ interface Props {
     email: string;
     ot: string | null;
     lineas: { descripcion: string; unidad: string | null; cantidad: number }[];
-    respuestas: { fecha: string; archivos: number }[];
   };
   eventos?: EventoCotizacion[];
 }
@@ -48,7 +49,6 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
   const [nota, setNota] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [enviada, setEnviada] = useState(false);
   const inputArchivo = useRef<HTMLInputElement>(null);
   // La navbar aparece cuando la cabecera de la tarjeta sale de la pantalla.
   const cabeceraRef = useRef<HTMLElement>(null);
@@ -86,7 +86,9 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
       subidos.push({ url: firma.publicUrl, nombre: f.name, tipo: firma.contentType, tamano: f.size });
     }
     await post("responder", { archivos: subidos, plazo_entrega: plazo, nota });
-    setEnviada(true); setArchivos([]); setPlazo(""); setNota("");
+    setArchivos([]); setPlazo(""); setNota("");
+    // El detalle (versión, archivos) queda en Historial y comentarios.
+    toast.success("Recibimos tu cotización", { description: `${cabecera.empresa} ya puede verla.` });
     router.refresh();
   });
 
@@ -96,6 +98,8 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
 
   return (
     <main style={{ position: "relative", minHeight: "100dvh", background: "var(--surface-canvas)", color: "var(--fg-1)", fontSize: 15, paddingBottom: conBarra ? 96 : 0, overflowX: "hidden" }}>
+      {/* El portal no pasa por el AppShell: monta su propio Toaster. */}
+      <Toaster />
 
       <nav aria-hidden={!navbar} style={{
         position: "fixed", top: 0, left: 0, right: 0, zIndex: 10, background: "var(--surface-1)", borderBottom: "1px solid var(--border)",
@@ -185,21 +189,6 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
 
                 <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                   <h3 style={titulo}>Tu cotización</h3>
-
-                  {(enviada || sesion.respuestas.length > 0) && (
-                    <div style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "12px 14px", borderRadius: "var(--r-lg)", background: "var(--success-bg)" }}>
-                      <Check size={18} style={{ color: "var(--success)", flexShrink: 0, marginTop: 2 }} />
-                      <span>
-                        {enviada ? "Listo, recibimos tu cotización." : sesion.respuestas.length === 1 ? "Ya enviaste tu cotización." : `Enviaste ${sesion.respuestas.length} versiones.`}
-                        {sesion.respuestas[0] && (
-                          <span style={{ display: "block", color: "var(--fg-3)", fontSize: 14 }}>
-                            {cabecera.empresa} ve la última (v{sesion.respuestas.length}, {new Date(sesion.respuestas[0].fecha).toLocaleString("es-CL", { dateStyle: "medium", timeStyle: "short" })})
-                            <span style={{ display: "block" }}>¿Corregiste algo? Puedes enviar otra versión.</span>
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  )}
 
                   <input ref={inputArchivo} type="file" multiple accept=".pdf,image/*" hidden
                     onChange={e => {

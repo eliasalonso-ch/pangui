@@ -24,14 +24,9 @@ export default async function Page({ params }: { params: Promise<{ token: string
   if (inv.estado !== "activa") return <PortalCotizacion token={token} cabecera={cabecera} estado={inv.estado} eventos={eventos} />;
   if (!email) return <PortalCotizacion token={token} cabecera={cabecera} estado="activa" />;
 
-  const [{ data: lineas }, { data: respuestas }] = await Promise.all([
-    admin.from("ordenes_compra_lineas")
-      .select("descripcion, unidad, cantidad")
-      .eq("orden_compra_id", inv.orden_compra_id).order("orden"),
-    admin.from("cotizacion_respuestas")
-      .select("created_at, archivos")
-      .eq("invitacion_id", inv.id).order("created_at", { ascending: false }),
-  ]);
+  const { data: lineas } = await admin.from("ordenes_compra_lineas")
+    .select("descripcion, unidad, cantidad")
+    .eq("orden_compra_id", inv.orden_compra_id).order("orden");
   if (!inv.abierta_at) {
     await admin.from("cotizacion_invitaciones").update({ abierta_at: new Date().toISOString() }).eq("id", inv.id);
   }
@@ -43,7 +38,6 @@ export default async function Page({ params }: { params: Promise<{ token: string
         email,
         ot: inv.ot ? [inv.ot.numero != null ? `OT #${inv.ot.numero}` : "OT", inv.ot.presupuesto, inv.ot.titulo].filter(Boolean).join(" · ") : null,
         lineas: (lineas ?? []).map(l => ({ ...l, cantidad: Number(l.cantidad) })),
-        respuestas: (respuestas ?? []).map(r => ({ fecha: r.created_at, archivos: (r.archivos as { nombre: string }[]).length })),
       }}
     />
   );
