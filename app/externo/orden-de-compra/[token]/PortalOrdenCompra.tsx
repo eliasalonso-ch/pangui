@@ -9,7 +9,7 @@ import { fechaDia, type EventoCotizacion } from "@/lib/cotizacion-eventos";
 import type { EstadoLink } from "@/lib/cotizacion-portal";
 import HistorialPortal from "@/app/externo/_portal/HistorialPortal";
 import {
-  Aviso, Info, Marco, Pill, SelectorArchivos, etiqueta, fila, input, postPortal, primario, subirArchivos, titulo, useRegistrarApertura,
+  Aviso, Info, Marco, Pill, SelectorArchivos, fila, input, postPortal, primario, subirArchivos, titulo, useRegistrarApertura,
 } from "@/app/externo/_portal/ui";
 
 interface Props {
@@ -51,10 +51,8 @@ export default function PortalOrdenCompra(p: Props) {
   // Hora de Chile en el servidor y en el navegador: si no, el HTML no calza cerca de medianoche.
   const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
   const [entrega, setEntrega] = useState(p.entregaEsperada && p.entregaEsperada >= hoy ? p.entregaEsperada : hoy);
-  const [clase, setClase] = useState<"factura" | "guia">("factura");
-  const [archivos, setArchivos] = useState<File[]>([]);
-  const [nota, setNota] = useState("");
-  const [ocupado, setOcupado] = useState<"confirmar" | "subir" | null>(null);
+  // Qué se está subiendo (factura o guía), o confirmando.
+  const [ocupado, setOcupado] = useState<"confirmar" | "factura" | "guia" | null>(null);
   // Cada error se muestra junto a la acción que falló.
   const [error, setError] = useState<{ en: "confirmar" | "subir"; msg: string } | null>(null);
 
@@ -71,13 +69,14 @@ export default function PortalOrdenCompra(p: Props) {
     } catch (e) { setError({ en: "confirmar", msg: (e as Error).message }); } finally { setOcupado(null); }
   }
 
-  async function subir() {
-    setOcupado("subir"); setError(null);
+  /** Elegir el archivo ya es enviarlo: sin botón aparte. Lo que quiera aclarar, va en comentarios. */
+  async function subir(clase: "factura" | "guia", archivos: File[]) {
+    if (archivos.length === 0) return;
+    setOcupado(clase); setError(null);
     try {
       const subidos = await subirArchivos(p.token, archivos);
-      await postPortal(p.token, "responder", { clase, archivos: subidos, nota });
-      setArchivos([]); setNota("");
-      toast.success(clase === "factura" ? "Recibimos tu factura" : "Recibimos tu guía de despacho");
+      await postPortal(p.token, "responder", { clase, archivos: subidos });
+      toast.success(clase === "factura" ? "Recibimos tu factura" : "Recibimos tu guía de despacho", { description: `${p.empresa} ya la puede ver.` });
       router.refresh();
     } catch (e) { setError({ en: "subir", msg: (e as Error).message }); } finally { setOcupado(null); }
   }
@@ -172,28 +171,14 @@ export default function PortalOrdenCompra(p: Props) {
       {abierta && (
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <h3 style={titulo}>Factura y guía de despacho</h3>
-          <div role="radiogroup" aria-label="Documento" style={{ display: "flex", gap: 8 }}>
+          <div className="grid gap-3 sm:grid-cols-2">
             {(["factura", "guia"] as const).map(c => (
-              <button key={c} role="radio" aria-checked={clase === c} onClick={() => setClase(c)} style={{
-                height: 36, padding: "0 14px", borderRadius: "var(--r-md)", fontFamily: "inherit", fontSize: 15, cursor: "pointer",
-                border: `1px solid ${clase === c ? "var(--brand)" : "var(--border-strong)"}`,
-                background: clase === c ? "var(--brand-tint)" : "var(--surface-1)", color: clase === c ? "var(--brand-fg)" : "var(--fg-1)",
-              }}>{c === "factura" ? "Factura" : "Guía de despacho"}</button>
+              <SelectorArchivos key={c} archivos={[]} onChange={a => subir(c, a)}
+                texto={ocupado === c ? "Subiendo…" : c === "factura" ? "Subir factura" : "Subir guía de despacho"}
+                ayuda="PDF o foto, hasta 15 MB" />
             ))}
           </div>
-          <SelectorArchivos archivos={archivos} onChange={setArchivos}
-            texto={clase === "factura" ? "Subir factura" : "Subir guía de despacho"} ayuda="PDF o foto, hasta 15 MB" />
-          <label style={etiqueta}>
-            Nota
-            <textarea value={nota} onChange={e => setNota(e.target.value)} className="portal-input" style={{ ...input, height: 60, minHeight: 60, padding: 10, resize: "vertical" }} />
-          </label>
-          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12 }}>
-            {error?.en === "subir" && <span style={{ marginRight: "auto", color: "var(--danger)", fontSize: 14 }}>{error.msg}</span>}
-            {/* Mismo tamaño que el Enviar de comentarios. */}
-            <button onClick={subir} disabled={!!ocupado || archivos.length === 0} style={{ ...primario(!!ocupado || archivos.length === 0), height: "auto", fontSize: 15, padding: "7px 18px", gap: 6 }}>
-              {ocupado === "subir" ? <Loader2 size={12} className="animate-spin" /> : null} Enviar {clase === "factura" ? "factura" : "guía"}
-            </button>
-          </div>
+          {error?.en === "subir" && <span style={{ color: "var(--danger)", fontSize: 14 }}>{error.msg}</span>}
         </section>
       )}
 
