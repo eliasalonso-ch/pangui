@@ -99,8 +99,9 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
   return (
     <main style={{ position: "relative", minHeight: "100dvh", background: "var(--surface-canvas)", color: "var(--fg-1)", fontSize: 15, paddingBottom: conBarra ? 96 : 0, overflowX: "hidden" }}>
       {/* Campos a 15px como el texto; 16px en pantallas táctiles, porque con
-          menos el iPhone hace zoom al tocar el campo. */}
-      <style>{`.portal-input { font-size: 15px; } .portal-comentario { font-size: 14px; } @media (pointer: coarse) { .portal-input, .portal-comentario { font-size: 16px; } }`}</style>
+          menos el iPhone hace zoom al tocar el campo. El borde azul al enfocar
+          lleva !important porque el borde base viene en el style inline. */}
+      <style>{`.portal-input { font-size: 15px; } .portal-input:focus { border-color: var(--brand) !important; } .portal-comentario { font-size: 14px; } @media (pointer: coarse) { .portal-input, .portal-comentario { font-size: 16px; } }`}</style>
       {/* El portal no pasa por el AppShell: monta su propio Toaster. */}
       <Toaster />
 
@@ -157,7 +158,7 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
                     <p style={{ margin: 0, color: "var(--fg-3)" }}>Si <b style={{ color: "var(--fg-1)" }}>{email}</b> está registrado, te llegó un código de 6 dígitos. Revisa también spam.</p>
                     <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={codigo}
                       onChange={e => setCodigo(e.target.value.replace(/\D/g, ""))} onKeyDown={e => { if (e.key === "Enter" && codigo.length === 6) verificar(); }}
-                      style={{ ...input, letterSpacing: 6, textAlign: "center", fontSize: 20 }} />
+                      className="portal-input" style={{ ...input, letterSpacing: 6, textAlign: "center", fontSize: 20 }} />
                     <button onClick={verificar} disabled={ocupado || codigo.length !== 6} style={primario(ocupado || codigo.length !== 6)}>
                       {ocupado ? <Loader2 size={16} className="animate-spin" /> : null} Entrar
                     </button>
