@@ -12,14 +12,15 @@ describe("correosRegistrados", () => {
 });
 
 describe("correoMensajeProveedor", () => {
-  it("asunto con empresa y número", () => {
-    expect(correoMensajeProveedor({ empresa: "Electrilam", numero: "C-6", mensaje: "hola", link: "https://x/c/t" }).subject)
-      .toBe("Electrilam te escribió sobre la cotización C-6");
+  it("asunto con empresa y documento", () => {
+    expect(correoMensajeProveedor({ empresa: "Electrilam", documento: "la orden de compra #4", mensaje: "hola", link: "https://x/t" }).subject)
+      .toBe("Electrilam te escribió sobre la orden de compra #4");
   });
-  it("escapa el mensaje y respeta los saltos de línea", () => {
-    const { html } = correoMensajeProveedor({ empresa: "A&B", numero: "C-6", mensaje: "<b>ojo</b>\nlínea 2", link: "https://x/c/t" });
+  it("escapa el mensaje, respeta saltos de línea y ya no habla de código", () => {
+    const { html } = correoMensajeProveedor({ empresa: "A&B", documento: "la cotización C-6", mensaje: "<b>ojo</b>\nlínea 2", link: "https://x/t" });
     expect(html).toContain("A&amp;B");
     expect(html).toContain("&lt;b&gt;ojo&lt;/b&gt;<br>línea 2");
-    expect(html).toContain('href="https://x/c/t"');
+    expect(html).toContain('href="https://x/t"');
+    expect(html).not.toContain("código");
   });
 });

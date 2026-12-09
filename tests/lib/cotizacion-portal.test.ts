@@ -1,7 +1,63 @@
 import { describe, it, expect } from "vitest";
 import {
   correoPermitido, estadoLink, telefonoWhatsApp, mensajeWhatsApp, prefijoValido,
+  vistaLink, estadoLinkOC, rutaLink, documentoDe, clasePermitida, fechaEntregaValida, mensajeWhatsAppOC,
 } from "@/lib/cotizacion-portal";
+
+describe("vistaLink", () => {
+  it("cotización mientras sea cotización; OC desde que es OC", () => {
+    for (const e of ["cotizacion", "adjudicada", "descartada"]) expect(vistaLink(e)).toBe("cotizacion");
+    for (const e of ["aprobada", "enviada", "recibida", "completada", "cancelada"]) expect(vistaLink(e)).toBe("orden_compra");
+  });
+});
+
+describe("estadoLinkOC", () => {
+  it("abierta mientras se pueda recibir; después cerrada; revocada manda", () => {
+    expect(estadoLinkOC({ revocada_at: null }, "enviada")).toBe("activa");
+    expect(estadoLinkOC({ revocada_at: null }, "recibida")).toBe("activa");
+    expect(estadoLinkOC({ revocada_at: null }, "completada")).toBe("cerrada");
+    expect(estadoLinkOC({ revocada_at: "2026-12-01T00:00:00Z" }, "enviada")).toBe("revocada");
+  });
+});
+
+describe("rutaLink y documentoDe", () => {
+  it("arman la ruta y el nombre según la vista", () => {
+    expect(rutaLink("cotizacion", "abc")).toBe("/externo/cotizacion/abc");
+    expect(rutaLink("orden_compra", "abc")).toBe("/externo/orden-de-compra/abc");
+    expect(documentoDe("orden_compra", "#4")).toBe("la orden de compra #4");
+  });
+});
+
+describe("clasePermitida", () => {
+  it("la cotización solo recibe cotizaciones; la OC, factura o guía", () => {
+    expect(clasePermitida("cotizacion", "cotizacion")).toBe(true);
+    expect(clasePermitida("cotizacion", "factura")).toBe(false);
+    expect(clasePermitida("orden_compra", "guia")).toBe(true);
+    expect(clasePermitida("orden_compra", "cotizacion")).toBe(false);
+  });
+});
+
+describe("fechaEntregaValida", () => {
+  it("una fecha YYYY-MM-DD desde hoy", () => {
+    expect(fechaEntregaValida("2026-12-09", "2026-12-09")).toBe(true);
+    expect(fechaEntregaValida("2026-12-08", "2026-12-09")).toBe(false);
+    expect(fechaEntregaValida("12-12-2026", "2026-12-09")).toBe(false);
+    expect(fechaEntregaValida(undefined, "2026-12-09")).toBe(false);
+  });
+});
+
+describe("mensajeWhatsAppOC", () => {
+  it("saluda, dice número, total, entrega y link", () => {
+    const t = mensajeWhatsAppOC({ contacto: "Pedro Pérez", empresa: "Electrilam", numero: "#4", total: 119000, entrega: "2026-12-20", link: "https://x/externo/orden-de-compra/t" });
+    expect(t).toContain("Hola Pedro, te escribe Electrilam");
+    expect(t).toContain("Orden de compra #4 · $119.000");
+    expect(t).toContain("Entrega: 20-12-2026");
+    expect(t).toContain("https://x/externo/orden-de-compra/t");
+  });
+  it("sin entrega no inventa la línea", () => {
+    expect(mensajeWhatsAppOC({ contacto: null, empresa: "E", numero: "#4", total: 1, entrega: null, link: "l" })).not.toContain("Entrega");
+  });
+});
 
 describe("correoPermitido", () => {
   const lista = ["Pedro@GrezUlloa.cl", null, " ventas@electrocom.cl "];
