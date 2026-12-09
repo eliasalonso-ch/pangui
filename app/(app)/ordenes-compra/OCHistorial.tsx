@@ -4,7 +4,10 @@ import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleDot, Loader2, MessageSquare, Paperclip, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
-import { addComentarioOC, deleteComentarioOC, listComentariosOC, listEventosCotizacion, type EventoCotizacionApp } from "@/lib/ordenes-compra-api";
+import {
+  addComentarioOC, deleteComentarioOC, enviarMensajeProveedor, invitacionesDeCotizacion, listComentariosOC,
+  listEventosCotizacion, proveedoresParaCotizar, type EventoCotizacionApp,
+} from "@/lib/ordenes-compra-api";
 import { textoApp } from "@/lib/cotizacion-eventos";
 import { historialOC, type ItemHistorialOC } from "@/lib/oc-historial";
 import { uploadToR2 } from "@/lib/r2";
@@ -54,6 +57,24 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
     queryFn: () => listEventosCotizacion(oc.id),
     enabled: isAdmin && oc.estado !== "borrador",
   });
+  // "Para": Interno (comentario de la OC) o el hilo de un proveedor. Mismas
+  // queryKeys que OCProveedoresCotizacion, así comparten caché.
+  const abierta = isAdmin && oc.estado === "cotizacion";
+  const invQ = useQuery({
+    queryKey: ["cotizacion-invitaciones", oc.id, oc.estado, oc.cotizar_con],
+    queryFn: () => invitacionesDeCotizacion(oc),
+    enabled: abierta,
+  });
+  const provQ = useQuery({
+    queryKey: ["cotizacion-proveedores", oc.cotizar_con],
+    queryFn: () => proveedoresParaCotizar(oc.cotizar_con),
+    enabled: abierta,
+  });
+  const destinos = (invQ.data ?? []).filter(i => !i.revocada_at).map(i => ({
+    id: i.id, nombre: provQ.data?.find(p => p.id === i.proveedor_id)?.nombre ?? "Proveedor",
+  }));
+  const [para, setPara] = useState("interno");
+  const aProveedor = para !== "interno";
   // Solo para mostrar el basurero en lo propio; la RLS es la que decide.
   const uidQuery = useQuery({
     queryKey: ["auth-uid"],
@@ -71,13 +92,20 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
   }
 
   async function enviar() {
-    if (enviando || (!texto.trim() && !foto)) return;
+    if (enviando || (!texto.trim() && (!foto || aProveedor))) return;
     setEnviando(true); setError(null);
     try {
-      const fotoUrl = foto ? await uploadToR2(foto.file, "adjuntos") : null;
-      await addComentarioOC(oc.id, texto, fotoUrl);
-      setTexto(""); quitarFoto();
-      await refrescar();
+      if (aProveedor) {
+        const { correo } = await enviarMensajeProveedor(para, texto);
+        setTexto("");
+        await queryClient.invalidateQueries({ queryKey: ["oc-eventos", oc.id] });
+        if (!correo) setError("Mensaje guardado, pero no se pudo enviar el correo al proveedor. Avísale por WhatsApp.");
+      } else {
+        const fotoUrl = foto ? await uploadToR2(foto.file, "adjuntos") : null;
+        await addComentarioOC(oc.id, texto, fotoUrl);
+        setTexto(""); quitarFoto();
+        await refrescar();
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -119,7 +147,7 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
         <div style={{ border: `1px solid ${foco ? "var(--brand)" : "var(--border)"}`, borderRadius: "var(--r-md)", background: "var(--surface-0)" }}>
           <textarea
             rows={2} disabled={enviando}
-            placeholder={foto ? "Añadir descripción (opcional)…" : "Escribe un comentario…"}
+            placeholder={aProveedor ? `Mensaje para ${destinos.find(d => d.id === para)?.nombre ?? "el proveedor"} (le llega por correo)…` : foto ? "Añadir descripción (opcional)…" : "Escribe un comentario…"}
             value={texto}
             onChange={e => setTexto(e.target.value)}
             onFocus={() => setFoco(true)} onBlur={() => setFoco(false)}
@@ -138,6 +166,16 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
           />
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 6 }}>
+          {abierta && destinos.length > 0 && (
+            <label style={{ marginRight: "auto", display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: "var(--fg-3)" }}>
+              Para:
+              <select value={para} onChange={e => { setPara(e.target.value); if (e.target.value !== "interno") quitarFoto(); }}
+                style={{ fontSize: 14, fontFamily: "inherit", padding: "4px 8px", borderRadius: "var(--r-md)", border: "1px solid var(--border)", background: "var(--surface-0)", color: aProveedor ? "var(--brand)" : "var(--fg-1)" }}>
+                <option value="interno">Interno</option>
+                {destinos.map(d => <option key={d.id} value={d.id}>{d.nombre}</option>)}
+              </select>
+            </label>
+          )}
           {enviando && !foto && <Loader2 size={16} className="animate-spin" style={{ color: "var(--fg-4)" }} />}
           <input ref={fotoRef} type="file" accept="image/*" hidden
             onChange={e => {
@@ -146,9 +184,11 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
               // Sin esto, elegir el mismo archivo dos veces no dispara onChange.
               e.target.value = "";
             }} />
-          <button type="button" onClick={() => fotoRef.current?.click()} disabled={enviando} title="Adjuntar imagen" style={iconoPlano("var(--brand)")}>
-            <Paperclip size={19} />
-          </button>
+          {!aProveedor && (
+            <button type="button" onClick={() => fotoRef.current?.click()} disabled={enviando} title="Adjuntar imagen" style={iconoPlano("var(--brand)")}>
+              <Paperclip size={19} />
+            </button>
+          )}
         </div>
         {error && <div style={{ fontSize: 14, color: "var(--danger)", marginTop: 6 }}>{error}</div>}
       </div>
