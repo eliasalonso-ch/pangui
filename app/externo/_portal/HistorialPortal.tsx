@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, MessageSquare } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { textoPortal, type Documento, type EventoCotizacion } from "@/lib/cotizacion-eventos";
 import { avatarStyle, iniciales } from "@/lib/avatar";
 
@@ -104,11 +104,6 @@ export default function HistorialPortal({ token, empresa, documento, eventos, pu
             </div>
           );
         })}
-        {eventos.length === 0 && (
-          <div style={{ display: "flex", justifyContent: "center", padding: "32px 0", color: "var(--fg-4)" }}>
-            <MessageSquare size={30} style={{ opacity: 0.25 }} />
-          </div>
-        )}
       </div>
     </section>
   );

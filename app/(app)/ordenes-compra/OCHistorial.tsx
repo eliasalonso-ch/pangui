@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleDot, Loader2, MessageSquare, Paperclip, Trash2, X } from "lucide-react";
+import { CircleDot, Loader2, Paperclip, Trash2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import {
   addComentarioOC, deleteComentarioOC, enviarMensajeProveedor, invitacionesDeCotizacion, listComentariosOC,
@@ -264,11 +264,6 @@ export default function OCHistorial({ oc, recepciones, onAbrirRecibo, isAdmin }:
       ) : (
         <div style={{ display: "flex", flexDirection: "column" }}>
           {items.map(i => <Fila key={i.id} item={i} myId={myId} onBorrar={borrar} onAbrirRecibo={onAbrirRecibo} vista={vista} />)}
-          {items.length === 0 && (
-            <div style={{ display: "flex", justifyContent: "center", padding: "32px 0", color: "var(--fg-4)" }}>
-              <MessageSquare size={30} style={{ opacity: 0.25 }} />
-            </div>
-          )}
         </div>
       )}
       <style>{`.oc-act-row .oc-act-actions { opacity: 0; transition: opacity .12s; } .oc-act-row:hover .oc-act-actions, .oc-act-row:focus-within .oc-act-actions { opacity: 1; }`}</style>
