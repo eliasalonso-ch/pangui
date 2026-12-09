@@ -16,7 +16,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
   const inv = await cargarInvitacion(token);
   if (!inv) notFound();
 
-  const cabecera = { empresa: inv.empresa, numero: inv.numero, proveedor: inv.proveedor };
+  const cabecera = { empresa: inv.empresa, numero: inv.numero, proveedor: inv.proveedor, expira: inv.expira_at };
   // Cerrada, vencida o revocada: ni materiales ni respuestas, solo el aviso.
   if (inv.estado !== "activa") return <PortalCotizacion token={token} cabecera={cabecera} estado={inv.estado} />;
 
@@ -25,7 +25,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
 
   const [{ data: lineas }, { data: respuestas }] = await Promise.all([
     admin.from("ordenes_compra_lineas")
-      .select("descripcion, codigo, unidad, cantidad")
+      .select("descripcion, unidad, cantidad")
       .eq("orden_compra_id", inv.orden_compra_id).order("orden"),
     admin.from("cotizacion_respuestas")
       .select("created_at, archivos")
