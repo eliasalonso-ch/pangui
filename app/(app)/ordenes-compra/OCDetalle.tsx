@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import {
   Pencil, Check, X, Send, PackageCheck, Loader2, FileDown, AlertTriangle,
-  MessageCircle, Share2, Ban, Link2, MoreVertical, ChevronRight, RotateCcw, Trash2, Scale, ShoppingCart, Wrench,
+  MessageCircle, Share2, Ban, Link as LinkIcon, MoreVertical, ChevronRight, RotateCcw, Trash2, Scale, ShoppingCart, Wrench,
 } from "lucide-react";
 import { formatearCLP } from "@/lib/tributario";
 import {
@@ -142,12 +142,8 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
   };
 
   /** La acción que empuja la OC al siguiente estado. Lo demás va al menú. */
-  const principal = !isAdmin ? null
-    : cotizando ? (
-      <button onClick={() => setComparando(true)} disabled={ocupado} style={btnPrimario}>
-        <Scale size={14} /> Precios y comparativo
-      </button>
-    ) : editable ? (
+  const principal = !isAdmin || cotizando ? null // Precios y comparativo vive en la barra de abajo.
+    : editable ? (
       // Quien arma la OC es admin: aprobar directo desde borrador. Una OC
       // declara "precios acordados": no se aprueba sobre precios sin confirmar.
       <button onClick={aprobar} disabled={ocupado || !oc.precios_confirmados}
@@ -293,6 +289,14 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
             {!esCot && oc.numero_cotizacion != null && (
               <span style={{ color: "var(--fg-3)" }}> · de C-{oc.numero_cotizacion}</span>
             )}
+            {/* Igual que CopyOTUrlButton en el detalle de la OT. */}
+            <button type="button" onClick={copiarEnlace} title={copiado ? "Enlace copiado" : "Copiar enlace"} aria-label="Copiar enlace"
+              style={{
+                display: "inline-flex", alignItems: "center", justifyContent: "center", verticalAlign: "middle", marginLeft: 8,
+                padding: 0, background: "none", border: "none", cursor: "pointer", color: "var(--brand)",
+              }}>
+              {copiado ? <Check size={22} /> : <LinkIcon size={22} />}
+            </button>
           </h1>
           {esCot && (
             <div style={{ marginTop: 6, fontSize: 14, color: "var(--fg-3)" }}>
@@ -320,10 +324,6 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
         </div>
 
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0 }}>
-          <button onClick={copiarEnlace} title={copiado ? "Enlace copiado" : "Copiar enlace"} aria-label="Copiar enlace"
-            style={{ ...btnIcono, color: copiado ? "var(--success)" : btnIcono.color }}>
-            {copiado ? <Check size={16} /> : <Link2 size={16} />}
-          </button>
           {comparativoGuardado && (
             <button onClick={() => setVerComparativo(true)} style={btn}><Scale size={14} /> Ver comparativo</button>
           )}
@@ -665,7 +665,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
 
       {/* Recibir queda a mano al bajar por una OC larga, como el "Fulfill" de
           MaintainX. El panel de la página es el que hace scroll. */}
-      {isAdmin && recibible ? (
+      {isAdmin && (recibible || cotizando) ? (
         <div style={{
           position: "sticky", bottom: 0, margin: "24px -28px 0", padding: "12px 28px 16px",
           background: "var(--surface-canvas)", borderTop: "1px solid var(--border)",
@@ -675,7 +675,12 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
           <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 16 }}>
             {/* Se recibe las veces que haga falta. La OC no se completa sola:
                 con todo recibido, Completar pasa a ser la acción principal. */}
-            {oc.estado === "recibida" ? (
+            {cotizando ? (
+              // En una cotización, el paso siguiente es comparar y elegir.
+              <button onClick={() => setComparando(true)} disabled={ocupado} style={btnBarraPrincipal}>
+                <Scale size={16} /> Precios y comparativo
+              </button>
+            ) : oc.estado === "recibida" ? (
               <>
                 <button onClick={() => setRecibiendo(true)} style={btnBarraTexto}>
                   <PackageCheck size={16} /> Recibir más
