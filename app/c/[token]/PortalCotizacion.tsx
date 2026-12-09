@@ -98,6 +98,9 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
 
   return (
     <main style={{ position: "relative", minHeight: "100dvh", background: "var(--surface-canvas)", color: "var(--fg-1)", fontSize: 15, paddingBottom: conBarra ? 96 : 0, overflowX: "hidden" }}>
+      {/* Campos a 15px como el texto; 16px en pantallas táctiles, porque con
+          menos el iPhone hace zoom al tocar el campo. */}
+      <style>{`.portal-input { font-size: 15px; } .portal-comentario { font-size: 14px; } @media (pointer: coarse) { .portal-input, .portal-comentario { font-size: 16px; } }`}</style>
       {/* El portal no pasa por el AppShell: monta su propio Toaster. */}
       <Toaster />
 
@@ -144,7 +147,7 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
                     <p style={{ margin: 0, color: "var(--fg-3)" }}>Para ver la solicitud, ingresa el correo que {cabecera.empresa} tiene registrado para {cabecera.proveedor}.</p>
                     <input type="email" autoComplete="email" inputMode="email" placeholder="tu@correo.cl" value={email}
                       onChange={e => setEmail(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && email) pedirCodigo(); }}
-                      style={input} />
+                      className="portal-input" style={input} />
                     <button onClick={pedirCodigo} disabled={ocupado || !email} style={primario(ocupado || !email)}>
                       {ocupado ? <Loader2 size={16} className="animate-spin" /> : null} Enviarme un código
                     </button>
@@ -220,11 +223,11 @@ export default function PortalCotizacion({ token, cabecera, estado, sesion, even
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label style={etiqueta}>
                       Plazo de entrega
-                      <input value={plazo} onChange={e => setPlazo(e.target.value)} placeholder="Ej: inmediata, 5 días hábiles" style={input} />
+                      <input value={plazo} onChange={e => setPlazo(e.target.value)} placeholder="Ej: inmediata, 5 días hábiles" className="portal-input" style={input} />
                     </label>
                     <label className="sm:col-span-2" style={etiqueta}>
                       Nota
-                      <textarea value={nota} onChange={e => setNota(e.target.value)} style={{ ...input, height: 96, minHeight: 96, padding: 10, resize: "vertical" }} />
+                      <textarea value={nota} onChange={e => setNota(e.target.value)} className="portal-input" style={{ ...input, height: 96, minHeight: 96, padding: 10, resize: "vertical" }} />
                     </label>
                   </div>
                   <div style={{ color: "var(--fg-4)" }}>Ingresaste como {sesion.email}.</div>
@@ -294,7 +297,7 @@ function peso(bytes: number) {
 }
 
 const input: React.CSSProperties = {
-  width: "100%", height: 44, padding: "0 12px", boxSizing: "border-box", fontSize: 16, fontFamily: "inherit",
+  width: "100%", height: 44, padding: "0 12px", boxSizing: "border-box", fontFamily: "inherit",
   border: "1px solid var(--border-strong)", borderRadius: "var(--r-md)", background: "var(--surface-1)", color: "var(--fg-1)", outline: "none",
 };
 const primario = (off: boolean): React.CSSProperties => ({

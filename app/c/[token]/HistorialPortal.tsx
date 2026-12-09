@@ -53,7 +53,7 @@ export default function HistorialPortal({ token, empresa, numero, eventos, puede
         <div style={{ marginBottom: 18 }}>
           <div style={{ border: `1px solid ${foco ? "var(--brand)" : "var(--border)"}`, borderRadius: "var(--r-md)", background: "var(--surface-0)" }}>
             <textarea
-              rows={2} disabled={enviando} maxLength={2000} aria-label="Comentario"
+              rows={2} disabled={enviando} maxLength={2000} aria-label="Comentario" className="portal-comentario"
               placeholder={`Escríbele a ${empresa}…`}
               value={texto}
               onChange={e => setTexto(e.target.value)}
@@ -66,7 +66,7 @@ export default function HistorialPortal({ token, empresa, numero, eventos, puede
               }}
               style={{
                 display: "block", width: "100%", boxSizing: "border-box", minHeight: 60, maxHeight: 160, resize: "none",
-                fontSize: 14, border: "none", outline: "none", fontFamily: "inherit", padding: "9px 11px",
+                border: "none", outline: "none", fontFamily: "inherit", padding: "9px 11px",
                 background: "transparent", color: "var(--fg-1)", lineHeight: 1.5,
               }}
             />
