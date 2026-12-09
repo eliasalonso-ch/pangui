@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { admin, cargarInvitacion, sesionActual } from "@/lib/cotizacion-portal-server";
+import { admin, cargarInvitacion, eventosDeInvitacion, sesionActual } from "@/lib/cotizacion-portal-server";
 import PortalCotizacion from "./PortalCotizacion";
 
 export const dynamic = "force-dynamic";
@@ -17,10 +17,11 @@ export default async function Page({ params }: { params: Promise<{ token: string
   if (!inv) notFound();
 
   const cabecera = { empresa: inv.empresa, numero: inv.numero, proveedor: inv.proveedor, expira: inv.expira_at };
-  // Cerrada, vencida o revocada: ni materiales ni respuestas, solo el aviso.
-  if (inv.estado !== "activa") return <PortalCotizacion token={token} cabecera={cabecera} estado={inv.estado} />;
-
+  // Con sesión se ve el hilo, también con el link cerrado (ahí sin compositor).
   const email = await sesionActual(inv);
+  const eventos = email ? await eventosDeInvitacion(inv.id) : [];
+  // Cerrada, vencida o revocada: ni materiales ni respuestas, solo el aviso y el hilo.
+  if (inv.estado !== "activa") return <PortalCotizacion token={token} cabecera={cabecera} estado={inv.estado} eventos={eventos} />;
   if (!email) return <PortalCotizacion token={token} cabecera={cabecera} estado="activa" />;
 
   const [{ data: lineas }, { data: respuestas }] = await Promise.all([
@@ -37,7 +38,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
 
   return (
     <PortalCotizacion
-      token={token} cabecera={cabecera} estado="activa"
+      token={token} cabecera={cabecera} estado="activa" eventos={eventos}
       sesion={{
         email,
         ot: inv.ot ? [inv.ot.numero != null ? `OT #${inv.ot.numero}` : "OT", inv.ot.presupuesto, inv.ot.titulo].filter(Boolean).join(" · ") : null,

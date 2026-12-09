@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2, Check, FileText, Loader2, Upload, Wrench, X } from "lucide-react";
 import type { EstadoLink } from "@/lib/cotizacion-portal";
+import type { EventoCotizacion } from "@/lib/cotizacion-eventos";
 
 interface Props {
   token: string;
@@ -15,6 +16,7 @@ interface Props {
     lineas: { descripcion: string; unidad: string | null; cantidad: number }[];
     respuestas: { fecha: string; archivos: number }[];
   };
+  eventos?: EventoCotizacion[];
 }
 
 const CERRADO: Record<Exclude<EstadoLink, "activa">, string> = {
@@ -35,7 +37,7 @@ const ESTADO_PILL: Record<EstadoLink, { texto: string; fg: string; bg: string }>
  * Pensada para el celular, que es donde abren el link de WhatsApp; en escritorio
  * es una tarjeta centrada con la barra de envío fija abajo.
  */
-export default function PortalCotizacion({ token, cabecera, estado, sesion }: Props) {
+export default function PortalCotizacion({ token, cabecera, estado, sesion, eventos = [] }: Props) {
   const router = useRouter();
   const [paso, setPaso] = useState<"correo" | "codigo">("correo");
   const [email, setEmail] = useState("");

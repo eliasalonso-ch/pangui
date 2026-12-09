@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import { cookies } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 import { correoPermitido, estadoLink, normalizarCorreo, type EstadoLink } from "@/lib/cotizacion-portal";
+import type { EventoCotizacion } from "@/lib/cotizacion-eventos";
 
 /**
  * Servidor del portal de cotización para proveedores (página /c/[token] y
@@ -162,11 +163,13 @@ export async function verificarCodigo(inv: Invitacion, emailIngresado: string, c
   (await cookies()).set(cookieDe(inv.id), sesion, {
     httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", expires: expira,
   });
+  // Cada sesión nueva queda en el hilo: es lo que ve la empresa como "abrió la solicitud".
+  await admin.from("cotizacion_eventos").insert({ invitacion_id: inv.id, tipo: "ingreso", autor: "proveedor", email });
   return "ok";
 }
 
-/** Owner y admin del workspace: los que reciben el aviso de respuesta. */
-export async function notificarRespuesta(inv: Invitacion) {
+/** Avisa a owner y admin del workspace: "{Proveedor} {verbo} la cotización C-6 · OT…". */
+export async function avisarAdmins(inv: Invitacion, titulo: string, verbo: string) {
   const { data: admins } = await admin
     .from("usuarios").select("id")
     .eq("workspace_id", inv.workspace_id).in("rol", ["owner", "admin"]).eq("activo", true);
@@ -176,9 +179,22 @@ export async function notificarRespuesta(inv: Invitacion) {
     : "";
   await admin.from("notifications").insert(admins.map(u => ({
     usuario_id: u.id,
-    titulo: "Cotización respondida",
-    mensaje: `${inv.proveedor} respondió la cotización ${inv.numero}${ot}`,
+    titulo,
+    mensaje: `${inv.proveedor} ${verbo} la cotización ${inv.numero}${ot}`,
     url: `/ordenes-compra?id=${inv.orden_compra_id}`,
     tipo: "cotizacion",
   })));
+}
+
+export const notificarRespuesta = (inv: Invitacion) => avisarAdmins(inv, "Cotización respondida", "respondió");
+
+/** El hilo de una invitación para el portal, lo más nuevo primero. Sin nombres de la empresa. */
+export async function eventosDeInvitacion(invitacionId: string): Promise<EventoCotizacion[]> {
+  const { data, error } = await admin
+    .from("cotizacion_eventos")
+    .select("id, invitacion_id, tipo, autor, usuario_id, email, contenido, respuesta_id, datos, created_at, respuesta:cotizacion_respuestas(archivos, plazo_entrega, nota)")
+    .eq("invitacion_id", invitacionId)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as unknown as EventoCotizacion[];
 }
