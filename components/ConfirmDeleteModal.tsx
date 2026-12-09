@@ -25,6 +25,8 @@ export interface ConfirmDelete {
   description?: string;
   /** Confirm button text. Defaults to "Confirmar". */
   confirmLabel?: string;
+  /** "brand" para confirmar algo que no es destructivo. Default: rojo. */
+  confirmTone?: "danger" | "brand";
   /** Runs on confirm. May be async. If it throws, the message is shown in the
    *  modal and the dialog stays open (so the user can retry). */
   onConfirm: () => void | Promise<void>;
@@ -105,7 +107,7 @@ export default function ConfirmDeleteModal({ pending, onClose }: {
               onClick={run}
               style={{
                 height: 44, width: "100%", border: "none", borderRadius: 8,
-                background: "var(--danger)", color: "#fff", fontSize: 14, fontWeight: 400,
+                background: pending.confirmTone === "brand" ? "var(--brand)" : "var(--danger)", color: "#fff", fontSize: 14, fontWeight: 400,
                 cursor: busy ? "default" : "pointer", fontFamily: "inherit",
                 display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8,
                 opacity: busy ? 0.75 : 1,

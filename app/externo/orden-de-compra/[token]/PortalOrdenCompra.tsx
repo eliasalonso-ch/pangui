@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import ConfirmDeleteModal, { type ConfirmDelete } from "@/components/ConfirmDeleteModal";
 import { DatePicker, fechaDeYmd, ymdDeFecha } from "@/components/ui/date-time-picker";
-import { Building2, Download, FileText, Loader2, Wrench, X } from "lucide-react";
+import { Building2, Download, FileText, Wrench, X } from "lucide-react";
 import { toast } from "sonner";
 import { formatearCLP } from "@/lib/tributario";
 import { fechaDia, type EventoCotizacion } from "@/lib/cotizacion-eventos";
@@ -55,22 +56,30 @@ export default function PortalOrdenCompra(p: Props) {
   const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
   const [entrega, setEntrega] = useState(p.entregaEsperada && p.entregaEsperada >= hoy ? p.entregaEsperada : hoy);
   // Qué se está subiendo (factura o guía), o confirmando.
-  const [ocupado, setOcupado] = useState<"confirmar" | "factura" | "guia" | null>(null);
+  const [ocupado, setOcupado] = useState<"factura" | "guia" | null>(null);
+  const [confirmacion, setConfirmacion] = useState<ConfirmDelete | null>(null);
   const [borrando, setBorrando] = useState<string | null>(null);
   // Cada error se muestra junto a la acción que falló.
-  const [error, setError] = useState<{ en: "confirmar" | "subir"; msg: string } | null>(null);
+  const [error, setError] = useState<{ en: "subir"; msg: string } | null>(null);
 
   const abierta = p.estado === "activa";
   const documento = { vista: "orden_compra", numero: p.numero } as const;
   const est = pill(p.estadoOC, p.confirmada);
 
-  async function confirmar() {
-    setOcupado("confirmar"); setError(null);
-    try {
-      await postPortal(p.token, "confirmar", { entrega });
-      toast.success("Confirmaste la orden", { description: `${p.empresa} ya lo puede ver.` });
-      router.refresh();
-    } catch (e) { setError({ en: "confirmar", msg: (e as Error).message }); } finally { setOcupado(null); }
+  /** Confirmar no se deshace: la fecha queda y los documentos ya no se borran. Se avisa antes. */
+  function confirmar() {
+    setConfirmacion({
+      title: `¿Confirmas la orden ${p.numero} con entrega el ${fechaDia(entrega)}?`,
+      description: `Le avisaremos a ${p.empresa}. Después no podrás cambiar la fecha ni borrar los documentos que subiste.`,
+      confirmLabel: "Confirmar orden",
+      confirmTone: "brand",
+      // Si falla, el modal muestra el error y queda abierto para reintentar.
+      onConfirm: async () => {
+        await postPortal(p.token, "confirmar", { entrega });
+        toast.success("Confirmaste la orden", { description: `${p.empresa} ya lo puede ver.` });
+        router.refresh();
+      },
+    });
   }
 
   /** Elegir el archivo ya es enviarlo: sin botón aparte. Lo que quiera aclarar, va en comentarios. */
@@ -86,30 +95,31 @@ export default function PortalOrdenCompra(p: Props) {
   }
 
   /** Antes de confirmar la orden, lo subido es borrador: se puede quitar. */
-  async function borrar(d: Props["documentos"][number]) {
-    if (!confirm(`¿Borrar ${d.nombre}?`)) return;
-    setBorrando(d.respuestaId); setError(null);
-    try {
-      await postPortal(p.token, "borrar-documento", { respuestaId: d.respuestaId });
-      router.refresh();
-    } catch (e) { setError({ en: "subir", msg: (e as Error).message }); } finally { setBorrando(null); }
+  function borrar(d: Props["documentos"][number]) {
+    setConfirmacion({
+      label: d.nombre,
+      confirmLabel: "Borrar",
+      onConfirm: async () => {
+        setBorrando(d.respuestaId);
+        try {
+          await postPortal(p.token, "borrar-documento", { respuestaId: d.respuestaId });
+          router.refresh();
+        } finally { setBorrando(null); }
+      },
+    });
   }
 
   const barra = abierta && !p.confirmada ? (
     <>
-      {error?.en === "confirmar" ? (
-        <span style={{ color: "var(--danger)", fontSize: 14, minWidth: 0 }}>{error.msg}</span>
-      ) : (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
           <span className="hidden sm:inline" style={{ fontWeight: 600 }}>Entrego el</span>
           <div style={{ width: 170 }}>
             <DatePicker value={fechaDeYmd(entrega)} min={fechaDeYmd(hoy)} onChange={d => setEntrega(ymdDeFecha(d))}
               placeholder="Fecha de entrega" alto={44} />
           </div>
-        </div>
-      )}
-      <button onClick={confirmar} disabled={!!ocupado || !entrega} style={{ ...primario(!!ocupado || !entrega), flexShrink: 0, padding: "0 22px" }}>
-        {ocupado === "confirmar" ? <Loader2 size={16} className="animate-spin" /> : null} Confirmar orden
+      </div>
+      <button onClick={confirmar} disabled={!entrega} style={{ ...primario(!entrega), flexShrink: 0, padding: "0 22px" }}>
+        Confirmar orden
       </button>
     </>
   ) : undefined;
@@ -131,6 +141,7 @@ export default function PortalOrdenCompra(p: Props) {
 
   return (
     <Marco titulo={`Orden de compra ${p.numero}`} pill={<Pill texto={est.texto} fg={est.fg} bg={est.bg} />} barra={barra} utm="orden_compra">
+      <ConfirmDeleteModal pending={confirmacion} onClose={() => setConfirmacion(null)} />
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>{p.proveedor}</h2>
