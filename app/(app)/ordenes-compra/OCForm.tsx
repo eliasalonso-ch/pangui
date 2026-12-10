@@ -132,6 +132,8 @@ export default function OCForm({
           options={proveedores}
           onChange={(id: string) => elegirProveedor(id || null)}
           emptyLabel="Sin proveedor"
+          // Ya aprobada o enviada: el proveedor tiene su link y su PDF; cambiarlo es otra OC.
+          disabled={inicial?.estado === "aprobada" || inicial?.estado === "enviada"}
         />
       </FieldRow>
 

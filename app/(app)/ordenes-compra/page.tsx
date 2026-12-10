@@ -16,7 +16,7 @@ import { usePartesCatalogo } from "@/lib/queries";
 import OCDetalle from "./OCDetalle";
 import OCForm from "./OCForm";
 import AvisoCambiosCotizacion from "./AvisoCambiosCotizacion";
-import { resumenCambiosCotizacion } from "@/lib/oc-cotizacion";
+import { resumenCambiosCotizacion, resumenCambiosOC } from "@/lib/oc-cotizacion";
 import { OCFiltrosBar } from "./OCFiltrosBar";
 import { EmptyState, EmptyDetail } from "@/components/EmptyState";
 import { useSuscripcion } from "@/hooks/useSuscripcion";
@@ -296,6 +296,12 @@ function OrdenesCompraPageInner() {
       if (nuevo && esCotizacion(nuevo.estado)) {
         const texto = resumenCambiosCotizacion(etiquetaNumeroOC(nuevo),
           { ...detalle, lineas: lineasDetalle }, { ...v, lineas: v.lineas ?? lineasDetalle });
+        if (texto) setAviso({ oc: nuevo, texto });
+      } else if (nuevo && (nuevo.estado === "aprobada" || nuevo.estado === "enviada")) {
+        // OC que el proveedor quizás ya tiene: el aviso decide a quién (solo si le llegó).
+        const texto = resumenCambiosOC(etiquetaNumeroOC(nuevo),
+          { ...detalle, lineas: lineasDetalle, total: Number(detalle.total) },
+          { ...v, lineas: v.lineas ?? lineasDetalle, total: Number(nuevo.total) });
         if (texto) setAviso({ oc: nuevo, texto });
       }
       queryClient.invalidateQueries({ queryKey: ["oc-lineas", detalle.id] });

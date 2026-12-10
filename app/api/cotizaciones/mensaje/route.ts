@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { correoMensajeProveedor, correosRegistrados, documentoDe, rutaLink, vistaLink } from "@/lib/cotizacion-portal";
 import { etiquetaNumeroOC } from "@/types/ordenes-compra";
+import { enviarCorreo } from "@/lib/correo-pangui";
 
 export const dynamic = "force-dynamic";
 
@@ -40,11 +41,11 @@ export async function POST(req: NextRequest) {
   // Ya quedó guardado: si el correo falla, se dice pero no se pierde nada.
   const { data: inv } = await supabase
     .from("cotizacion_invitaciones")
-    .select("token, workspace:workspaces(nombre), oc:ordenes_compra(estado, numero, numero_manual, numero_cotizacion), proveedor:proveedores(email, contactos:proveedor_contactos(email))")
+    .select("token, workspace:workspaces(nombre, email_contacto), oc:ordenes_compra(estado, numero, numero_manual, numero_cotizacion), proveedor:proveedores(email, contactos:proveedor_contactos(email))")
     .eq("id", invitacionId).maybeSingle();
   const d = inv as any;
   const destinos = correosRegistrados(d?.proveedor?.email, d?.proveedor?.contactos ?? []);
-  if (!d || destinos.length === 0 || !process.env.RESEND_API_KEY) return NextResponse.json({ ok: true, correo: false });
+  if (!d || destinos.length === 0) return NextResponse.json({ ok: true, correo: false });
 
   const vista = vistaLink(d.oc?.estado ?? "cotizacion");
   const { subject, html } = correoMensajeProveedor({
@@ -53,10 +54,6 @@ export async function POST(req: NextRequest) {
     mensaje: texto,
     link: `${req.nextUrl.origin}${rutaLink(vista, d.token)}`,
   });
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: process.env.RESEND_FROM ?? "Pangui <noreply@getpangui.com>", to: destinos, subject, html }),
-  }).catch(() => null);
-  return NextResponse.json({ ok: true, correo: !!res?.ok });
+  const correo = await enviarCorreo({ to: destinos, subject, html, replyTo: d.workspace?.email_contacto });
+  return NextResponse.json({ ok: true, correo });
 }

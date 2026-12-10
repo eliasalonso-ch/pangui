@@ -6,6 +6,7 @@
  */
 
 import { esCotizacion, type EstadoOrdenCompra } from "@/types/ordenes-compra";
+import { correoPangui, escaparHtml, parrafo, cita, datos, tablaLineas } from "@/lib/correo-pangui";
 
 export type EstadoLink = "activa" | "cerrada" | "vencida" | "revocada";
 
@@ -140,22 +141,78 @@ export const TIPOS_ARCHIVO: Record<string, string> = {
 };
 export const MAX_ARCHIVO = 15 * 1024 * 1024;
 
-export function escaparHtml(s: string): string {
-  return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
-}
+export { escaparHtml };
 
 /** A quién se le avisa: el correo del proveedor y los de sus contactos, una vez cada uno. */
 export function correosRegistrados(principal: string | null | undefined, contactos: { email: string | null }[]): string[] {
   return [...new Set([principal, ...contactos.map(c => c.email)].map(normalizarCorreo).filter(Boolean))];
 }
 
-/** El correo que le llega al proveedor cuando la empresa le escribe en su hilo. */
+const primerNombre = (contacto: string | null) =>
+  contacto?.trim() ? `Hola ${escaparHtml(contacto.trim().split(/\s+/)[0])}, ` : "";
+
+/** El correo que le llega al proveedor cuando la empresa le escribe en su hilo (también el aviso de cambios). */
 export function correoMensajeProveedor(d: { empresa: string; documento: string; mensaje: string; link: string }): { subject: string; html: string } {
-  const empresa = escaparHtml(d.empresa);
   return {
     subject: `${d.empresa} te escribió sobre ${d.documento}`,
-    html: `<p><b>${empresa}</b> te escribió sobre ${escaparHtml(d.documento)}:</p>
-<blockquote style="margin:16px 0;padding:12px 16px;border-left:3px solid #007AFF;background:#F1F4F8">${escaparHtml(d.mensaje).replace(/\n/g, "<br>")}</blockquote>
-<p><a href="${escaparHtml(d.link)}" style="color:#007AFF;font-weight:600">Ver y responder</a></p>`,
+    html: correoPangui({
+      titulo: `${d.empresa} te escribió`,
+      cuerpo: parrafo(`<strong>${escaparHtml(d.empresa)}</strong> te escribió sobre ${escaparHtml(d.documento)}:`) + cita(d.mensaje),
+      boton: { texto: "Ver y responder", link: d.link },
+      pie: `Te llegó este correo porque ${escaparHtml(d.empresa)} trabaja contigo en Pangui.`,
+    }),
+  };
+}
+
+/** La empresa le pide al proveedor cotizar estos materiales. */
+export function correoCotizacion(d: {
+  empresa: string; numero: string; contacto: string | null; link: string;
+  lineas: { cantidad: number; unidad?: string | null; descripcion: string; codigo?: string | null }[];
+}): { subject: string; html: string } {
+  const que = d.lineas.length === 1 ? "este material" : `estos ${d.lineas.length} materiales`;
+  return {
+    subject: `Solicitud de cotización ${d.numero} — ${d.empresa}`,
+    html: correoPangui({
+      titulo: `Solicitud de cotización ${d.numero}`,
+      cuerpo: parrafo(`${primerNombre(d.contacto)}<strong>${escaparHtml(d.empresa)}</strong> te pide cotizar ${que}. Sube tu cotización (PDF o foto) desde el botón de abajo.`)
+        + tablaLineas(d.lineas),
+      boton: { texto: "Subir mi cotización", link: d.link },
+      pie: `Te llegó este correo porque ${escaparHtml(d.empresa)} te pidió una cotización en Pangui.`,
+    }),
+  };
+}
+
+/** La OC aprobada; el PDF va adjunto. */
+export function correoOrdenCompra(d: {
+  empresa: string; numero: string; contacto: string | null; total: number; entrega: string | null;
+  condicionesPago: string | null; link: string | null; consultas: string;
+}): { subject: string; html: string } {
+  const filas: [string, string][] = [["Total", `$${Math.round(Number(d.total)).toLocaleString("es-CL")}`]];
+  if (d.entrega) filas.push(["Fecha de entrega", escaparHtml(d.entrega.split("-").reverse().join("-"))]);
+  if (d.condicionesPago) filas.push(["Condiciones de pago", escaparHtml(d.condicionesPago)]);
+  return {
+    subject: `Orden de compra ${d.numero} — ${d.empresa}`,
+    html: correoPangui({
+      titulo: `Orden de compra ${d.numero}`,
+      cuerpo: parrafo(`${primerNombre(d.contacto)}<strong>${escaparHtml(d.empresa)}</strong> te envía la orden de compra ${escaparHtml(d.numero)}. El detalle va en el PDF adjunto.`)
+        + datos(filas)
+        + (d.link ? parrafo("Desde el botón puedes confirmarla, subir tu factura o guía de despacho y escribirnos.") : ""),
+      boton: d.link ? { texto: "Ver la orden de compra", link: d.link } : undefined,
+      pie: `Ante cualquier consulta, responde este correo o contacta a ${escaparHtml(d.consultas)}.`,
+    }),
+  };
+}
+
+/** La empresa canceló una OC que el proveedor ya tenía. */
+export function correoOCCancelada(d: { empresa: string; numero: string; motivo: string | null; link: string | null }): { subject: string; html: string } {
+  return {
+    subject: `Orden de compra ${d.numero} cancelada — ${d.empresa}`,
+    html: correoPangui({
+      titulo: `Orden de compra ${d.numero} cancelada`,
+      cuerpo: parrafo(`<strong>${escaparHtml(d.empresa)}</strong> canceló la orden de compra ${escaparHtml(d.numero)}. No la despaches; si ya va en camino, responde este correo.`)
+        + (d.motivo ? cita(d.motivo) : ""),
+      boton: d.link ? { texto: "Ver la orden de compra", link: d.link } : undefined,
+      pie: `Te llegó este correo porque ${escaparHtml(d.empresa)} te había enviado esta orden de compra en Pangui.`,
+    }),
   };
 }

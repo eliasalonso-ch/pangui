@@ -3,6 +3,7 @@
 import { Children, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   Pencil, Check, X, Send, PackageCheck, Loader2, FileDown, AlertTriangle,
   MessageCircle, Share2, Ban, Link as LinkIcon, MoreVertical, ChevronRight, RotateCcw, Trash2, Scale, ShoppingCart, Wrench,
@@ -12,7 +13,7 @@ import {
   listLineas, listRecepciones, aprobarOC, rechazarOC, descargarPDF, enviarAlProveedor,
   confirmarPrecios, marcarEnviada, completarOC, generarPDF, compartirPDF, getEmisorOC,
   reabrirOC, deleteOrdenCompra, descartarCotizacion, getOrdenCompra, listOCsDeCotizacion,
-  updateOrdenCompra, costoRecibido, invitacionDeOrden, nombreWorkspace,
+  updateOrdenCompra, costoRecibido, invitacionDeOrden, nombreWorkspace, cancelarOC, avisarCancelacionOC,
 } from "@/lib/ordenes-compra-api";
 import { ESTADOS_OC_ABIERTA, mensajeWhatsAppOC, rutaLink, telefonoWhatsApp } from "@/lib/cotizacion-portal";
 import { textoWhatsApp } from "@/lib/oc-cotizacion";
@@ -100,6 +101,12 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
   const cotizando = oc.estado === "cotizacion";
   const esCot = esCotizacion(oc.estado);
   const editable = cotizando || oc.estado === "borrador" || oc.estado === "pendiente_aprobacion";
+  // Ya aprobada o enviada pero sin nada recibido: todavía se puede corregir (y
+  // avisarle al proveedor) o cancelar. Con algo recibido no: guardar rehace las
+  // líneas y perdería lo recibido.
+  const corregible = !esCot && (oc.estado === "aprobada" || oc.estado === "enviada")
+    && lineasQuery.isSuccess && recepcionesQuery.isSuccess && recepciones.length === 0
+    && !lineas.some(l => Number(l.cantidad_recibida ?? 0) > 0);
   const proveedoresQuery = useProveedoresActivos();
   // Adjudicada: las OC que salieron de ella.
   const generadasQuery = useQuery({
@@ -167,7 +174,15 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
     });
   }
 
-  const aprobar = () => accion(() => aprobarOC(oc.id));
+  // Aprobar = sale al proveedor: el correo con el PDF va solo, si tiene a dónde.
+  const aprobar = () => accion(async () => {
+    await aprobarOC(oc.id);
+    if (!oc.contacto?.email && !oc.proveedor?.email) return;
+    await enviarAlProveedor(oc.id).then(
+      to => { toast.success(`Orden de compra enviada a ${to}`); },
+      e => { toast.error("Quedó aprobada, pero el correo no salió", { description: (e as Error).message }); },
+    );
+  });
 
   /** La acción que empuja la OC al siguiente estado. Lo demás va al menú. */
   const principal = !isAdmin || cotizando ? null // Precios y comparativo vive en la barra de abajo.
@@ -249,6 +264,21 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
       }
       if (!confirm(`Se enviará la orden de compra a ${dest} con el PDF adjunto.`)) return;
       accion(async () => { await enviarAlProveedor(oc.id); });
+    },
+  });
+  if (isAdmin && corregible) opcionesMenu.push({
+    label: "Cancelar orden", icon: <Ban size={16} />, peligro: true,
+    onClick: () => {
+      setMenu(false);
+      const motivo = prompt("¿Por qué se cancela? Si el proveedor ya la tenía, le llega por correo. (Opcional)");
+      if (motivo == null) return;
+      accion(async () => {
+        await cancelarOC(oc.id, motivo);
+        await avisarCancelacionOC(oc.id).then(
+          correo => { if (correo) toast.success("Le avisamos al proveedor por correo"); },
+          e => { toast.error("Quedó cancelada, pero el correo no salió", { description: (e as Error).message }); },
+        );
+      });
     },
   });
   if (isAdmin && oc.estado === "pendiente_aprobacion") opcionesMenu.push({
@@ -372,7 +402,7 @@ export default function OCDetalle({ oc, isAdmin, onEdit, onCambio, onEliminada, 
             <button onClick={() => setVerComparativo(true)} style={btn}><Scale size={14} /> Ver comparativo</button>
           )}
           {/* Editar azul y ⋮ con el ícono oscuro, como en el detalle de la OT. */}
-          {isAdmin && editable && <button onClick={onEdit} style={btnPrimario}><Pencil size={14} /> Editar</button>}
+          {isAdmin && (editable || corregible) && <button onClick={onEdit} style={btnPrimario}><Pencil size={14} /> Editar</button>}
           {principal}
           {opcionesMenu.length > 0 && (
             <div style={{ position: "relative" }}>

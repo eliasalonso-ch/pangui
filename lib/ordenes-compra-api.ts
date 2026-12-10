@@ -582,10 +582,21 @@ export async function enviarAAprobacion(id: string): Promise<void> {
   if (error) throw error;
 }
 
-export async function cancelarOC(id: string): Promise<void> {
+export async function cancelarOC(id: string, motivo?: string | null): Promise<void> {
   const sb = createClient();
-  const { error } = await sb.from("ordenes_compra").update({ estado: "cancelada" }).eq("id", id);
+  const { error } = await sb.from("ordenes_compra")
+    .update({ estado: "cancelada", cierre_motivo: motivo?.trim() || null }).eq("id", id);
   if (error) throw error;
+}
+
+/** Correo al proveedor de que la OC se canceló (solo si ya la tenía). `false` = no salió o no hacía falta. */
+export async function avisarCancelacionOC(ocId: string): Promise<boolean> {
+  const res = await fetch("/api/email-oc/cancelada", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ocId }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? "No se pudo avisar al proveedor.");
+  return !!data.correo;
 }
 
 /**
@@ -1026,6 +1037,16 @@ export async function proveedoresParaCotizar(ids: string[]): Promise<ProveedorPa
     .in("id", ids);
   if (error) throw error;
   return (data ?? []) as unknown as ProveedorParaCotizar[];
+}
+
+/** "Enviar por correo" a un proveedor de la cotización. Devuelve a quién salió. */
+export async function enviarCotizacionPorCorreo(invitacionId: string): Promise<string> {
+  const res = await fetch("/api/cotizaciones/correo", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invitacionId }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? "No se pudo enviar el correo.");
+  return data.to ?? "";
 }
 
 /** Al abrir WhatsApp: queda como enviada y el link vale 30 días más desde hoy. */

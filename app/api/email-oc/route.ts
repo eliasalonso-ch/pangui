@@ -2,14 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { datosOrdenCompra, pdfOrdenCompra } from "@/lib/oc-pdf-server";
-import { rutaLink } from "@/lib/cotizacion-portal";
+import { correoOrdenCompra, rutaLink } from "@/lib/cotizacion-portal";
+import { enviarCorreo } from "@/lib/correo-pangui";
 
 export const dynamic = "force-dynamic";
-
-/** El nombre del contacto va dentro del HTML del correo, que sale de la empresa. */
-function escapar(s: string): string {
-  return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
-}
 
 /**
  * Envía la orden de compra al proveedor, con el PDF adjunto.
@@ -104,75 +100,18 @@ export async function POST(req: NextRequest) {
 
   const numero = oc.numero_manual || (oc.numero != null ? `#${oc.numero}` : "");
   const empresa = emisor?.razon_social || emisor?.nombre || "Pangui";
-  const entrega = oc.fecha_entrega_esperada
-    ? oc.fecha_entrega_esperada.split("-").reverse().join("-")
-    : null;
-
-  const html = `<!DOCTYPE html>
-<html lang="es">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f8fafc;font-family:system-ui,sans-serif;">
-  <div style="max-width:560px;margin:32px auto;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-    <div style="background:#273D88;padding:24px 32px;">
-      <p style="color:#fff;font-size:22px;font-weight:700;margin:0;">${empresa}</p>
-      <p style="color:#a5b4fc;font-size:13px;margin:4px 0 0;">Orden de compra ${numero}</p>
-    </div>
-    <div style="padding:28px 32px;">
-      <p style="color:#1a1a1a;font-size:16px;margin:0 0 8px;">${contacto
-        ? `Estimado/a <strong>${escapar(contacto.nombre)}</strong>`
-        : `Estimados${proveedor?.nombre ? ` <strong>${proveedor.nombre}</strong>` : ""}`},</p>
-      <p style="color:#374151;font-size:15px;line-height:1.6;margin:0 0 20px;">
-        Adjuntamos la orden de compra ${numero}. El detalle completo está en el PDF adjunto.
-      </p>
-      <div style="background:#f1f5f9;border-radius:8px;padding:16px 20px;margin-bottom:20px;">
-        <table style="width:100%;border-collapse:collapse;">
-          <tr>
-            <td style="font-size:12px;font-weight:600;color:#6b7280;padding:4px 0;width:45%;">Total</td>
-            <td style="font-size:14px;color:#1a1a1a;font-weight:700;padding:4px 0;">$${Number(oc.total).toLocaleString("es-CL")}</td>
-          </tr>
-          ${entrega ? `<tr>
-            <td style="font-size:12px;font-weight:600;color:#6b7280;padding:4px 0;">Fecha de entrega</td>
-            <td style="font-size:14px;color:#1a1a1a;padding:4px 0;">${entrega}</td>
-          </tr>` : ""}
-          ${oc.condiciones_pago ? `<tr>
-            <td style="font-size:12px;font-weight:600;color:#6b7280;padding:4px 0;">Condiciones de pago</td>
-            <td style="font-size:14px;color:#1a1a1a;padding:4px 0;">${oc.condiciones_pago}</td>
-          </tr>` : ""}
-        </table>
-      </div>
-      ${link ? `<p style="margin:0 0 20px;"><a href="${link}" style="display:inline-block;background:#273D88;color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 20px;border-radius:8px;">Ver la orden de compra</a></p>
-      <p style="color:#6b7280;font-size:13px;line-height:1.6;margin:0 0 20px;">Ahí puedes confirmarla, subir tu factura o guía de despacho y escribirnos.</p>` : ""}
-      <p style="color:#6b7280;font-size:13px;line-height:1.6;margin:0;">
-        Ante cualquier consulta, responde a este correo o contacta a ${perfil.nombre ?? "nuestro equipo"}${emisor?.telefono ? ` (${emisor.telefono})` : ""}.
-      </p>
-    </div>
-    <div style="padding:16px 32px;background:#f8fafc;border-top:1px solid #e5e7eb;">
-      <p style="color:#9ca3af;font-size:11px;margin:0;">Enviado desde Pangui por ${empresa}.</p>
-    </div>
-  </div>
-</body>
-</html>`;
-
-  const resendRes = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${process.env.RESEND_API_KEY}`,
-    },
-    body: JSON.stringify({
-      from: process.env.RESEND_FROM ?? "Pangui <noreply@getpangui.com>",
-      to: destinatarios,
-      // Las respuestas del proveedor van a la empresa, no al buzón de Pangui.
-      ...(emisor?.email_contacto ? { reply_to: emisor.email_contacto } : {}),
-      subject: `Orden de compra ${numero} — ${empresa}`,
-      html,
-      attachments: [{ filename: nombreArchivo, content: pdfBase64 }],
-    }),
+  const { subject, html } = correoOrdenCompra({
+    empresa, numero, contacto: contacto?.nombre ?? null, total: Number(oc.total),
+    entrega: oc.fecha_entrega_esperada ?? null, condicionesPago: oc.condiciones_pago ?? null, link,
+    consultas: `${perfil.nombre ?? "nuestro equipo"}${emisor?.telefono ? ` (${emisor.telefono})` : ""}`,
   });
 
-  if (!resendRes.ok) {
-    const err = await resendRes.text();
-    console.error("[email-oc] Resend error:", err);
+  const enviado = await enviarCorreo({
+    to: destinatarios, subject, html, replyTo: emisor?.email_contacto,
+    attachments: [{ filename: nombreArchivo, content: pdfBase64 }],
+  });
+
+  if (!enviado) {
     return NextResponse.json({ error: "No se pudo enviar el correo." }, { status: 502 });
   }
 

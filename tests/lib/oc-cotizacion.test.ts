@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   armarComparativo, ganadoresPorDefecto, todoA, resumirComparativo, armarConfirmacion, textoWhatsApp,
-  leerPrecio, mostrarPrecio, resumenCambiosCotizacion,
+  leerPrecio, mostrarPrecio, resumenCambiosCotizacion, resumenCambiosOC,
 } from "@/lib/oc-cotizacion";
 import { etiquetaNumeroOC } from "@/types/ordenes-compra";
 import type { OrdenCompraLinea, PrecioCotizacion } from "@/types/ordenes-compra";
@@ -202,5 +202,24 @@ describe("resumenCambiosCotizacion", () => {
     const r = resumenCambiosCotizacion("C-7", base, { ...base, fecha_entrega_esperada: "2026-12-20", direccion_despacho: "" });
     expect(r).toContain("• Fecha de entrega esperada: 20 de diciembre de 2026");
     expect(r).toContain("• Ya no hay dirección de despacho");
+  });
+});
+
+describe("resumenCambiosOC", () => {
+  const l = (id: string, cantidad: number, precio: number) => ({ grupo_linea_id: id, descripcion: `Item ${id}`, cantidad, unidad: "un", precio_unitario: precio });
+  it("avisa precio, cantidad y total; la cotización no habla de precios", () => {
+    const antes = { lineas: [l("a", 2, 1000), l("b", 1, 500)], total: 2975 };
+    const despues = { lineas: [l("a", 3, 1200)], total: 4284 };
+    const t = resumenCambiosOC("#7", antes, despues)!;
+    expect(t).toContain("Actualizamos la orden de compra #7:");
+    expect(t).toContain("• Cambiamos: Item a — de 2 a 3 un");
+    expect(t).toContain("• Precio de Item a: de $1.000 a $1.200 c/u");
+    expect(t).toContain("• Quitamos: Item b");
+    expect(t).toContain("• Total: de $2.975 a $4.284");
+    expect(resumenCambiosCotizacion("C-1", antes, despues)).not.toContain("Precio");
+  });
+  it("sin cambios da null", () => {
+    const e = { lineas: [l("a", 2, 1000)], total: 2380 };
+    expect(resumenCambiosOC("#7", e, e)).toBeNull();
   });
 });

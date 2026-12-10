@@ -11,7 +11,7 @@ import { useProveedoresActivos, nombreProveedor } from "./OCComparativo";
 import type { OrdenCompra } from "@/types/ordenes-compra";
 
 /**
- * Después de editar una cotización: ofrece avisarles a los proveedores con un
+ * Después de editar una cotización (o una OC ya enviada): ofrece avisarles a los proveedores con un
  * mensaje que ya trae los cambios. Va por el mismo camino que un comentario a
  * un proveedor (/api/cotizaciones/mensaje): queda en su hilo y le llega por
  * correo. Solo a quienes ya la recibieron; a uno recién agregado se le manda
@@ -33,8 +33,12 @@ export default function AvisoCambiosCotizacion({ oc, texto: inicial, onClose }: 
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const candidatas = (invQ.data ?? []).filter(i =>
-    oc.cotizar_con.includes(i.proveedor_id) && !i.revocada_at && (i.enviada_at || i.abierta_at || i.respuestas.length > 0));
+  // Cotización: los de "Cotizar con" que ya la recibieron. OC: su proveedor, si
+  // ya la tiene (salió por correo, o abrió el link que le mandaron por WhatsApp).
+  const esCot = oc.estado === "cotizacion";
+  const candidatas = (invQ.data ?? []).filter(i => !i.revocada_at && (esCot
+    ? oc.cotizar_con.includes(i.proveedor_id) && (i.enviada_at || i.abierta_at || i.respuestas.length > 0)
+    : i.proveedor_id === oc.proveedor_id && (oc.enviada_at || i.enviada_at || i.abierta_at)));
   const elegidas = candidatas.filter(i => !quitados.has(i.id));
 
   // Nadie la ha recibido todavía: no hay a quién avisar.
@@ -71,7 +75,7 @@ export default function AvisoCambiosCotizacion({ oc, texto: inicial, onClose }: 
   const vacio = !texto.trim();
 
   return (
-    <Modal open onClose={onClose} busy={enviando} title="¿Avisar a los proveedores?" width={560}
+    <Modal open onClose={onClose} busy={enviando} title={esCot ? "¿Avisar a los proveedores?" : "¿Avisarle al proveedor?"} width={560}
       footer={
         <>
           <span style={{ flex: 1, fontSize: 14, color: "var(--danger)" }}>{error}</span>
@@ -84,7 +88,7 @@ export default function AvisoCambiosCotizacion({ oc, texto: inicial, onClose }: 
       }>
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <p style={{ margin: 0, fontSize: 14, color: "var(--fg-3)" }}>
-          Les llega por correo y queda en su hilo, con el link a la cotización actualizada.
+          Les llega por correo y queda en su hilo, con el link {esCot ? "a la cotización actualizada" : "a la orden de compra actualizada"}.
         </p>
         <textarea value={texto} onChange={e => setTexto(e.target.value)} maxLength={2000} rows={8} aria-label="Mensaje"
           {...focoInput} style={{ ...inputStyle, height: "auto", padding: "10px 12px", resize: "vertical", fontFamily: "inherit", lineHeight: 1.5 }} />

@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Circle, Clock, Eye, FileText, Link2, MessageCircle, Send, XCircle } from "lucide-react";
+import { Check, Circle, Clock, Eye, FileText, Link2, Loader2, Mail, MessageCircle, Send, XCircle } from "lucide-react";
+import { toast } from "sonner";
 import {
-  invitacionesDeCotizacion, proveedoresParaCotizar, marcarInvitacionEnviada, revocarInvitacion, nombreWorkspace,
+  invitacionesDeCotizacion, proveedoresParaCotizar, marcarInvitacionEnviada, revocarInvitacion, nombreWorkspace, enviarCotizacionPorCorreo,
   type InvitacionCotizacion, type ProveedorParaCotizar,
 } from "@/lib/ordenes-compra-api";
 import { estadoLink, mensajeWhatsApp, rutaLink, telefonoWhatsApp } from "@/lib/cotizacion-portal";
@@ -20,6 +21,7 @@ export default function OCProveedoresCotizacion({ oc, materiales }: { oc: OrdenC
   const queryClient = useQueryClient();
   const [copiado, setCopiado] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [enviandoCorreo, setEnviandoCorreo] = useState<string | null>(null);
 
   const invQ = useQuery({
     queryKey: ["cotizacion-invitaciones", oc.id, oc.estado, oc.cotizar_con],
@@ -54,6 +56,16 @@ export default function OCProveedoresCotizacion({ oc, materiales }: { oc: OrdenC
       setCopiado(inv.id); setTimeout(() => setCopiado(c => (c === inv.id ? null : c)), 2000);
       if (!inv.enviada_at) marcarInvitacionEnviada(inv.id, inv.contacto_id).then(refrescar, () => {});
     } catch (e) { setError((e as Error).message); }
+  }
+
+  async function enviarCorreo(p: ProveedorParaCotizar, inv: InvitacionCotizacion) {
+    setEnviandoCorreo(inv.id); setError(null);
+    try {
+      const to = await enviarCotizacionPorCorreo(inv.id);
+      toast.success(`Cotización enviada a ${p.nombre}`, { description: to });
+      refrescar();
+    } catch (e) { setError((e as Error).message); }
+    finally { setEnviandoCorreo(null); }
   }
 
   async function revocar(p: ProveedorParaCotizar, inv: InvitacionCotizacion) {
@@ -108,6 +120,9 @@ export default function OCProveedoresCotizacion({ oc, materiales }: { oc: OrdenC
                   ) : (
                     <span style={{ color: "var(--fg-3)" }}>Sin celular: copia el link y mándalo tú</span>
                   )}
+                  <button onClick={() => enviarCorreo(p, inv!)} disabled={enviandoCorreo === inv!.id} style={accion}>
+                    {enviandoCorreo === inv!.id ? <Loader2 size={14} className="animate-spin" /> : <Mail size={14} />} Enviar por correo
+                  </button>
                   <button onClick={() => copiar(inv!)} style={accion}>
                     {copiado === inv!.id ? <Check size={14} /> : <Link2 size={14} />} {copiado === inv!.id ? "Copiado" : "Copiar link"}
                   </button>

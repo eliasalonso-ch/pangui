@@ -165,27 +165,35 @@ export function textoWhatsApp(numeroCotizacion: number | null, lineas: LineaText
   return [`Hola, ¿me puedes cotizar lo siguiente?${ref}`, "", ...items, "", "Gracias."].join("\n");
 }
 
-type LineaAviso = { grupo_linea_id?: string | null; descripcion: string; cantidad: number; unidad?: string | null };
-type EstadoAviso = { lineas: LineaAviso[]; fecha_entrega_esperada?: string | null; direccion_despacho?: string | null };
+type LineaAviso = { grupo_linea_id?: string | null; descripcion: string; cantidad: number; unidad?: string | null; precio_unitario?: number };
+type EstadoAviso = { lineas: LineaAviso[]; fecha_entrega_esperada?: string | null; direccion_despacho?: string | null; total?: number };
 
 const cant = (l: LineaAviso) => `${l.cantidad.toLocaleString("es-CL")} ${l.unidad ?? ""}`.trim();
+const pesos = (n: number) => `$${Math.round(n).toLocaleString("es-CL")}`;
 
 /**
- * El mensaje para avisarles a los proveedores que la cotización cambió, o null
- * si no cambió nada de lo que ellos cotizan. Las líneas se cruzan por
+ * Lo que cambió, una viñeta por cambio. Las líneas se cruzan por
  * grupo_linea_id (setLineasOC lo conserva al editar); una sin él es nueva.
+ * `conPrecios`: en una OC el proveedor también tiene que saber si cambió un
+ * precio o el total; en una cotización los precios los pone él.
  */
-export function resumenCambiosCotizacion(numero: string, antes: EstadoAviso, despues: EstadoAviso): string | null {
+function listaCambios(antes: EstadoAviso, despues: EstadoAviso, conPrecios: boolean): string[] {
   const previas = new Map(antes.lineas.filter(l => l.grupo_linea_id).map(l => [l.grupo_linea_id!, l]));
   const siguen = new Set(despues.lineas.map(l => l.grupo_linea_id).filter(Boolean));
   const agregadas: string[] = [], cambiadas: string[] = [];
   for (const l of despues.lineas) {
     const a = l.grupo_linea_id ? previas.get(l.grupo_linea_id) : undefined;
-    if (!a) { agregadas.push(`• Agregamos: ${l.descripcion} — ${cant(l)}`); continue; }
+    if (!a) {
+      agregadas.push(`• Agregamos: ${l.descripcion} — ${cant(l)}${conPrecios && l.precio_unitario ? ` a ${pesos(l.precio_unitario)} c/u` : ""}`);
+      continue;
+    }
     if (a.descripcion !== l.descripcion || (a.unidad ?? "") !== (l.unidad ?? "")) {
       cambiadas.push(`• Cambiamos: ${a.descripcion} — ahora ${l.descripcion}, ${cant(l)}`);
     } else if (a.cantidad !== l.cantidad) {
       cambiadas.push(`• Cambiamos: ${a.descripcion} — de ${a.cantidad.toLocaleString("es-CL")} a ${cant(l)}`);
+    }
+    if (conPrecios && Number(a.precio_unitario ?? 0) !== Number(l.precio_unitario ?? 0)) {
+      cambiadas.push(`• Precio de ${l.descripcion}: de ${pesos(Number(a.precio_unitario ?? 0))} a ${pesos(Number(l.precio_unitario ?? 0))} c/u`);
     }
   }
   const quitadas = antes.lineas.filter(l => !l.grupo_linea_id || !siguen.has(l.grupo_linea_id))
@@ -200,11 +208,28 @@ export function resumenCambiosCotizacion(numero: string, antes: EstadoAviso, des
   if ((antes.direccion_despacho?.trim() || null) !== dir) {
     otros.push(dir ? `• Dirección de despacho: ${dir}` : "• Ya no hay dirección de despacho");
   }
+  if (conPrecios && antes.total != null && despues.total != null && Math.round(antes.total) !== Math.round(despues.total)) {
+    otros.push(`• Total: de ${pesos(antes.total)} a ${pesos(despues.total)}`);
+  }
+  return [...agregadas, ...cambiadas, ...quitadas, ...otros];
+}
 
-  const cambios = [...agregadas, ...cambiadas, ...quitadas, ...otros];
+/** El mensaje para avisarles a los proveedores que la cotización cambió, o null si no cambió nada de lo que cotizan. */
+export function resumenCambiosCotizacion(numero: string, antes: EstadoAviso, despues: EstadoAviso): string | null {
+  const cambios = listaCambios(antes, despues, false);
   if (cambios.length === 0) return null;
   return [
     `Actualizamos la cotización ${numero}:`, ...cambios, "",
     "Si ya nos cotizaste, envíanos tu cotización actualizada desde el mismo link.",
+  ].join("\n");
+}
+
+/** Lo mismo para una OC ya enviada: también precios y total. null si no cambió nada que le importe al proveedor. */
+export function resumenCambiosOC(numero: string, antes: EstadoAviso, despues: EstadoAviso): string | null {
+  const cambios = listaCambios(antes, despues, true);
+  if (cambios.length === 0) return null;
+  return [
+    `Actualizamos la orden de compra ${numero}:`, ...cambios, "",
+    "Revisa la orden actualizada y su PDF en el link.",
   ].join("\n");
 }
