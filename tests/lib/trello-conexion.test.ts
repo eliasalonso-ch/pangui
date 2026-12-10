@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SUGERENCIAS, estadoTrello, listaSugerida, trelloListo, type ConexionTrello } from "@/lib/trello-conexion";
+import { SUGERENCIAS, estadoTrello, listaSugerida, nombreEtiqueta, trelloListo, type ConexionTrello } from "@/lib/trello-conexion";
 
 const listas = [
   { id: "a", nombre: "Pendiente" }, { id: "b", nombre: "En espera" }, { id: "c", nombre: "Hecho ✅" },
@@ -35,5 +35,21 @@ describe("estadoTrello y trelloListo", () => {
     expect(trelloListo({ ...c, board_id: null })).toBe(false);
     expect(trelloListo({ ...c, estado: "revocado" })).toBe(false);
     expect(trelloListo(null)).toBe(false);
+  });
+});
+
+describe("nombreEtiqueta", () => {
+  it("usa el nombre si la etiqueta tiene", () => {
+    expect(nombreEtiqueta("Materiales", "green")).toBe("Materiales");
+  });
+  it("sin nombre: el color en español, con su tono", () => {
+    expect(nombreEtiqueta("", "green")).toBe("Verde");
+    expect(nombreEtiqueta("", "red_dark")).toBe("Rojo oscuro");
+    expect(nombreEtiqueta("", "sky_light")).toBe("Celeste claro");
+    expect(nombreEtiqueta("", "black")).toBe("Gris");
+  });
+  it("color desconocido o sin color", () => {
+    expect(nombreEtiqueta("", "magenta")).toBe("magenta");
+    expect(nombreEtiqueta("", null)).toBe("Sin nombre");
   });
 });

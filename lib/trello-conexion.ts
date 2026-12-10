@@ -62,6 +62,21 @@ export function listaSugerida(listas: ListaTrello[], claves: string[]): string {
   return listas.find(l => claves.some(k => normal(l.nombre).includes(k)))?.id ?? "";
 }
 
+/** Colores de etiqueta de Trello (vienen en inglés, con tono _dark o _light). */
+const COLORES: Record<string, string> = {
+  green: "Verde", yellow: "Amarillo", orange: "Naranjo", red: "Rojo", purple: "Morado",
+  blue: "Azul", sky: "Celeste", lime: "Lima", pink: "Rosado", black: "Gris",
+};
+
+/** Nombre a mostrar de una etiqueta: el suyo o, si no tiene, su color en español. */
+export function nombreEtiqueta(nombre: string | null | undefined, color: string | null | undefined): string {
+  if (nombre?.trim()) return nombre.trim();
+  if (!color) return "Sin nombre";
+  const [base, tono] = color.split("_");
+  if (!COLORES[base]) return color;
+  return COLORES[base] + (tono === "dark" ? " oscuro" : tono === "light" ? " claro" : "");
+}
+
 /** Vuelta de Trello a /integraciones/trello. */
 export const MENSAJE_VUELTA_TRELLO: Record<string, { texto: string; ok: boolean }> = {
   conectado: { texto: "Trello conectado. Ahora elige el tablero y sus listas.", ok: true },

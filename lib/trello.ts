@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "@/lib/google-calendar";
-import type { DetalleTablero, MiembroTrello, TableroTrello } from "@/lib/trello-conexion";
+import { nombreEtiqueta, type DetalleTablero, type MiembroTrello, type TableroTrello } from "@/lib/trello-conexion";
 
 /**
  * Trello, lado servidor (rutas /api/trello/*). Usa TRELLO_API_KEY,
@@ -77,7 +77,7 @@ export async function detalleTablero(token: string, id: string): Promise<Detalle
   return {
     listas: listas.map(l => ({ id: l.id, nombre: l.name })),
     miembros: miembros.map(m => ({ id: m.id, nombre: nombreDe(m) })),
-    etiquetas: etiquetas.map(e => ({ id: e.id, nombre: e.name || e.color || "Sin nombre", color: e.color })),
+    etiquetas: etiquetas.map(e => ({ id: e.id, nombre: nombreEtiqueta(e.name, e.color), color: e.color })),
   };
 }
 
