@@ -40,12 +40,9 @@ export const EMPTY_FILTROS_OC: FiltrosOC = {
 };
 
 /**
- * Atajos de un clic sobre la lista de Órdenes. Estados y atrasadas van al
- * servidor junto con otIds: con 20 por página, filtrar solo lo cargado se
- * perdía las OC más viejas justo en "qué está por llegar".
+ * Estados y atrasadas van al servidor junto con otIds: con 20 por página,
+ * filtrar solo lo cargado se perdía las OC más viejas.
  */
-export const ESTADOS_POR_RECIBIR: EstadoOrdenCompra[] = ["enviada", "recibida_parcial"];
-export const ESTADOS_POR_APROBAR: EstadoOrdenCompra[] = ["borrador", "pendiente_aprobacion"];
 /** Las que todavía esperan mercadería: solo estas pueden estar atrasadas. */
 export const ESTADOS_ATRASABLES: EstadoOrdenCompra[] = ["aprobada", "enviada", "recibida_parcial"];
 

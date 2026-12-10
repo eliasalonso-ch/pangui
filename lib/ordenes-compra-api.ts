@@ -274,19 +274,6 @@ export async function listOTsConOC(): Promise<Record<VistaOC, OTDestino[]>> {
   return { ordenes: orden(porVista.ordenes), cotizaciones: orden(porVista.cotizaciones) };
 }
 
-/**
- * Estado y entrega de las OC abiertas, para contar los atajos de la lista
- * (los cuenta filter-registry). Dos columnas por OC: barato aunque sean cientos.
- */
-export async function listOCsAbiertas(): Promise<{ estado: EstadoOrdenCompra; fecha_entrega_esperada: string | null }[]> {
-  const { data, error } = await createClient()
-    .from("ordenes_compra")
-    .select("estado, fecha_entrega_esperada")
-    .in("estado", ["borrador", "pendiente_aprobacion", "aprobada", "enviada", "recibida_parcial"]);
-  if (error) throw error;
-  return (data ?? []) as { estado: EstadoOrdenCompra; fecha_entrega_esperada: string | null }[];
-}
-
 export interface ResumenComprasOT {
   /** OC vigentes: sin cotizaciones, canceladas ni rechazadas. */
   ocs: number;
