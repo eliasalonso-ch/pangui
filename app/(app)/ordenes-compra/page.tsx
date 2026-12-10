@@ -336,6 +336,34 @@ function OrdenesCompraPageInner() {
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "var(--surface-canvas)" }}>
       {aviso && <AvisoCambiosCotizacion oc={aviso.oc} texto={aviso.texto} onClose={() => setAviso(null)} />}
 
+      {/* Control segmentado en su propia franja, con separador abajo: riel
+          hundido con la opción activa como pastilla clara encima (el mismo de
+          "Resumen mensual" en Electrilam). */}
+      <div style={{ flexShrink: 0, padding: "10px 20px", borderBottom: "1px solid var(--border)", background: "var(--surface-canvas)" }}>
+        <div role="tablist" style={{
+          display: "inline-flex", gap: 2, padding: 3,
+          // Radio y borde del buscador y los botones (8, --border); la pastilla
+          // va a 8 - padding para que las curvas queden concéntricas.
+          border: "1px solid var(--border)", borderRadius: 8, background: "var(--color-kumo-recessed)",
+        }}>
+          {(["ordenes", "cotizaciones"] as const).map(v => (
+            <button key={v} role="tab" aria-selected={vista === v}
+              onClick={() => { setVista(v); close(); setModo("ver"); }}
+              style={{
+                // 34px: el alto de los chips de filtro (components/filtros/primitivas).
+                height: 34, padding: "0 12px", borderRadius: 5, cursor: "pointer", fontFamily: "inherit", fontSize: 14,
+                border: "1px solid " + (vista === v ? "var(--border)" : "transparent"),
+                background: vista === v ? "var(--surface-1)" : "transparent",
+                boxShadow: vista === v ? "var(--shadow-sm)" : "none",
+                color: vista === v ? "var(--fg-1)" : "var(--fg-3)",
+                transition: "background 120ms, color 120ms",
+              }}>
+              {v === "ordenes" ? "Órdenes" : "Cotizaciones"}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Barra de herramientas. Misma construccion que /planes y /ordenes:
           tono canvas porque es chrome —no una superficie de contenido— y
           controles de 38px. */}
@@ -343,7 +371,7 @@ function OrdenesCompraPageInner() {
         flexShrink: 0, borderBottom: "1px solid var(--border)",
         background: "var(--surface-canvas)",
       }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gridTemplateRows: "38px 32px", alignItems: "start", padding: "9px 20px", minHeight: 96, columnGap: 12, rowGap: 8 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gridTemplateRows: "38px", alignItems: "start", padding: "9px 20px", columnGap: 12 }}>
           <div style={{ display: "contents" }}>
           <div style={{ position: "relative", width: 320, maxWidth: "100%", gridColumn: 2, gridRow: 1 }}>
             <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--fg-4)", pointerEvents: "none" }} />
@@ -372,22 +400,7 @@ function OrdenesCompraPageInner() {
             )}
           </div>
 
-          <div role="tablist" style={{ gridColumn: 1, gridRow: 1, display: "flex", gap: 4, alignSelf: "center" }}>
-            {(["ordenes", "cotizaciones"] as const).map(v => (
-              <button key={v} role="tab" aria-selected={vista === v}
-                onClick={() => { setVista(v); close(); setModo("ver"); }}
-                style={{
-                  height: 32, padding: "0 12px", borderRadius: 8, cursor: "pointer", fontFamily: "inherit", fontSize: 14,
-                  border: "1px solid " + (vista === v ? "var(--brand)" : "var(--border)"),
-                  background: vista === v ? "var(--brand-tint)" : "var(--surface-1)",
-                  color: vista === v ? "var(--brand)" : "var(--fg-2)",
-                }}>
-                {v === "ordenes" ? "Órdenes" : "Cotizaciones"}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ gridColumn: 1, gridRow: 2 }}>
+          <div style={{ gridColumn: 1, gridRow: 1, alignSelf: "center" }}>
           <OCFiltrosBar
             filtros={filtros}
             onChange={setFiltros}
