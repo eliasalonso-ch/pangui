@@ -72,7 +72,8 @@ export type ActividadTipo =
   | "comentario"
   | "fotos_grupo_subidas"
   | "pendiente_creado"
-  | "pendiente_hecho";
+  | "pendiente_hecho"
+  | "pendiente_reprogramado";
 
 // DB role taxonomy (post role-system rewrite). `jefe`/`tecnico` are legacy
 // aliases kept only so old rows/string comparisons don't break; new data uses
