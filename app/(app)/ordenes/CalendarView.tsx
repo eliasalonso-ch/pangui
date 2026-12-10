@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronLeft, ChevronRight, RotateCw, Lock, MapPin, Clock, User, AlertCircle, X, CalendarClock,
@@ -483,9 +483,43 @@ export default function CalendarView({ ordenes, loadingExtras, reprogramadaIds, 
     ? format(anchor, "MMMM yyyy", { locale: es })
     : `${format(anchor, "MMMM yyyy", { locale: es })} | Semana ${getWeek(anchor, { weekStartsOn: 1, firstWeekContainsDate: 4 })}`;
 
+  // Alto libre de la lista de una celda y de una tarjeta, medidos del DOM (todas
+  // las celdas del mes miden lo mismo). Se re-mide al cambiar el tamaño del
+  // grid y cuando cambian las OTs/el mes (la primera tarjeta puede aparecer recién).
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [altoCelda, setAltoCelda] = useState({ lista: 0, tarjeta: 26 });
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid || mode !== "mes") return;
+    const medir = () => {
+      const lista = grid.querySelector<HTMLElement>("[data-cal-lista]")?.clientHeight ?? 0;
+      const t = grid.querySelector<HTMLElement>("[data-cal-tarjeta]")?.offsetHeight;
+      setAltoCelda(prev => {
+        const tarjeta = t || prev.tarjeta;
+        return prev.lista === lista && prev.tarjeta === tarjeta ? prev : { lista, tarjeta };
+      });
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(grid);
+    return () => ro.disconnect();
+  }, [mode, anchor, calendarEntriesByDate]);
+
   const dow = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
-  const monthInlineLimit = 2;
-  const monthOverflowPreviewLimit = 1;
+  // Cuántas OTs entran ENTERAS en una celda del mes, según el alto que tiene
+  // ahora (cambia con la ventana y con la fila de filtros de arriba, que se parte
+  // en 1 o 2 líneas). Antes era un 2 fijo y en celdas bajas la segunda quedaba
+  // cortada por la mitad. Las que no caben van al botón "N más".
+  const visiblesEnMes = (total: number) => {
+    const { lista, tarjeta } = altoCelda;
+    if (!lista) return Math.min(total, 2); // aún sin medir: lo de siempre
+    const GAP = 3; // gap de la columna de tarjetas
+    const MAS = 20; // alto del botón "N más" (su minHeight)
+    const caben = Math.max(0, Math.floor((lista + GAP) / (tarjeta + GAP)));
+    if (total <= caben) return total;
+    // Con "N más" abajo: k tarjetas + k gaps + el botón tienen que entrar.
+    return Math.max(0, Math.floor((lista - MAS) / (tarjeta + GAP)));
+  };
   const dayModalDate = dayModalKey ? parseOTDate(dayModalKey) : null;
   const dayModalItems = dayModalKey ? (calendarEntriesByDate.get(dayModalKey) ?? []) : [];
 
@@ -661,7 +695,7 @@ export default function CalendarView({ ordenes, loadingExtras, reprogramadaIds, 
         </div>
 
         {/* Cells */}
-        <div style={{
+        <div ref={gridRef} style={{
           flexGrow: 1,
           flexShrink: 1,
           flexBasis: 0,
@@ -683,7 +717,7 @@ export default function CalendarView({ ordenes, loadingExtras, reprogramadaIds, 
             const isLastCol = col === 6;
             const totalRows = Math.ceil(days.length / 7);
             const isLastRow = row === totalRows - 1;
-            const visibleMonthCount = items.length > monthInlineLimit ? monthOverflowPreviewLimit : monthInlineLimit;
+            const visibleMonthCount = visiblesEnMes(items.length);
             const visibleItems = mode === "mes" ? items.slice(0, visibleMonthCount) : items;
             const hiddenCount = mode === "mes" ? Math.max(items.length - visibleMonthCount, 0) : 0;
             return (
@@ -697,18 +731,19 @@ export default function CalendarView({ ordenes, loadingExtras, reprogramadaIds, 
                   borderBottom: !isLastRow ? "1px solid var(--border)" : "none",
                   background: isDropTarget ? "var(--brand-tint)" : isWeekend(day) ? "var(--surface-hover)" : "var(--surface-canvas)",
                   opacity: inMonth ? 1 : 0.55,
-                  padding:"6px 6px",
+                  // Aire justo: cada px arriba es una tarjeta menos en celdas bajas.
+                  padding:"4px 6px 6px",
                   display:"flex", flexDirection:"column", minHeight: 0, minWidth: 0,
                   transition: "background 0.1s",
                   overflow: "hidden",
                 }}
               >
-                <div style={{ display:"flex", alignItems:"center", justifyContent:"flex-end", gap:6, marginBottom:5, minHeight:20 }}>
+                <div style={{ display:"flex", alignItems:"center", justifyContent:"flex-end", gap:6, marginBottom:3, height:20, flexShrink:0 }}>
                   <span style={{
-                    fontSize: 14, fontWeight: 400,
+                    fontSize: 14, fontWeight: 400, lineHeight: "20px",
                     color: isToday ? "white" : inMonth ? "var(--fg-2)" : "var(--fg-4)",
                     background: isToday ? "var(--brand)" : "transparent",
-                    padding: isToday ? "1px 7px" : 0,
+                    padding: isToday ? "0 7px" : 0,
                     borderRadius: 999,
                     minWidth: isToday ? 22 : 0,
                     textAlign:"center",
@@ -716,10 +751,10 @@ export default function CalendarView({ ordenes, loadingExtras, reprogramadaIds, 
                     {format(day, "dd")}
                   </span>
                 </div>
-                <div style={{
+                <div data-cal-lista style={{
                   display:"flex", flexDirection:"column", gap:3,
                   overflowX:"hidden", overflowY: mode === "semana" ? "auto" : "hidden",
-                  flex:1, minWidth:0, paddingRight: mode === "semana" && items.length > 8 ? 2 : 0,
+                  flex:1, minWidth:0, minHeight:0, paddingRight: mode === "semana" && items.length > 8 ? 2 : 0,
                 }}>
                   {visibleItems.map(entry => (
                     <EventCard
@@ -837,6 +872,7 @@ function EventCard({ orden, isReprogramada, isSelected, isDragging, isPreview = 
 
   return (
     <div
+      data-cal-tarjeta
       draggable={!isPreview}
       onDragStart={(e) => {
         if (isPreview) {

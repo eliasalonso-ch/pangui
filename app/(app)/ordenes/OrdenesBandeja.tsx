@@ -1244,9 +1244,19 @@ export default function OrdenesBandeja({
 
   // Apply filters + search + sort
   const filtered = useMemo(() => {
-    // Calendar is an independent view. List-only search, filters,
-    // scopes and read-state toggles must not leak into them when navigating.
-    if (view !== "lista") return ordenes.slice();
+    // Calendario: set completo (snapshot + filas frescas), no `ordenes`: esa es la
+    // página del scroll infinito (las ~20 creadas más recién), y una OT completada
+    // este mes pero creada hace tiempo nunca aparecía. Sin snapshot aún, cae a
+    // `ordenes`. Usa la misma fila de filtros que la lista (se dibuja en las dos
+    // vistas); pestaña, scope y búsqueda son solo de la lista: el buscador no se
+    // ve en el calendario, así que no puede filtrar a escondidas.
+    if (view !== "lista") {
+      let cal = applyFiltros(countOrdenes, filtros, {
+        ubicaciones, todayKey, search: "", matchesSearch, banderaColorPorOrden, cobradaIds, impresaPorOrden, origenDe: origenDeOT,
+      });
+      if (ocultarMarcadas) cal = cal.filter(o => !marcadas.has(o.id));
+      return cal.slice();
+    }
 
     // Prioridad de fuentes:
     //   1. búsqueda  -> resultados del servidor (todas las coincidencias)
@@ -1699,8 +1709,11 @@ export default function OrdenesBandeja({
       {/* ── Navigation header ── */}
       {/* Toolbar is chrome, so it sits at the canvas tone alongside the sidebar
           and top bar rather than reading as a white surface. */}
-      {view === "lista" && <div style={{ flexShrink:0, borderBottom:"1px solid var(--border)", background:"var(--surface-canvas)" }}>
+      <div style={{ flexShrink:0, borderBottom:"1px solid var(--border)", background:"var(--surface-canvas)" }}>
 
+        {/* Buscador, acciones y avisos: solo lista. La fila de filtros de abajo
+            se ve también en el calendario y filtra lo mismo. */}
+        {view === "lista" && <>
         {/* Top row */}
         <div style={{
           display:"flex", alignItems:"center", justifyContent:"space-between",
@@ -1861,6 +1874,7 @@ export default function OrdenesBandeja({
             </button>
           </div>
         )}
+        </>}
 
         {/* Sub-nav: inline filter buttons */}
         <div style={{
@@ -1912,7 +1926,7 @@ export default function OrdenesBandeja({
             wsId={wsId}
           />
         </div>
-      </div>}
+      </div>
 
       {/* ── Main split pane ── */}
       <div ref={splitContainerRef} style={{ display:"flex", flexGrow:1, flexShrink:1, flexBasis:0, minHeight:0, minWidth:0, overflow:"hidden" }}>
