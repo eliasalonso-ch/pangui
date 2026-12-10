@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   parseDescMeta,
   buildDescripcion,
+  conNumeroOT,
   fetchOrdenes,
   fetchOrden,
   createOrden,
@@ -79,6 +80,26 @@ vi.mock("@/lib/cuotas-client", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+// ── conNumeroOT ───────────────────────────────────────────────────────────────
+
+describe("conNumeroOT", () => {
+  it("antepone el N° a una línea de meta sin N°, sin tocar Ubicación ni el cuerpo", () => {
+    expect(conNumeroOT("Solicitante: Enzo | Ubicación: Dichato\n\nRevisar generador", "SF920261231463"))
+      .toBe("N° OT: SF920261231463 | Solicitante: Enzo | Ubicación: Dichato\n\nRevisar generador");
+  });
+  it("reemplaza un N° existente", () => {
+    expect(conNumeroOT("N° OT: SF1 | Hito: Enzo\n\ncuerpo", "SF2")).toBe("N° OT: SF2 | Hito: Enzo\n\ncuerpo");
+  });
+  it("agrega la línea cuando la descripción no tiene meta", () => {
+    expect(conNumeroOT("Revisar generador", "SF9")).toBe("N° OT: SF9\n\nRevisar generador");
+    expect(conNumeroOT(null, "SF9")).toBe("N° OT: SF9");
+  });
+  it("vacío quita el N° y deja el resto", () => {
+    expect(conNumeroOT("N° OT: SF1 | Hito: Enzo\n\ncuerpo", "")).toBe("Hito: Enzo\n\ncuerpo");
+    expect(conNumeroOT("N° OT: SF1\n\ncuerpo", " ")).toBe("cuerpo");
+  });
 });
 
 // ── parseDescMeta ─────────────────────────────────────────────────────────────

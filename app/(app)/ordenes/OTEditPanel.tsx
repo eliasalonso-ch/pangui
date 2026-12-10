@@ -5,7 +5,7 @@ import {
   X, ArrowLeft, Loader2, User, MapPin, CalendarDays, Tag, Check, ChevronDown, Building2, Hash, Plus, DollarSign, Paperclip, FileText, File, Zap, Locate, Contact,
 } from "lucide-react";
 import { Engine } from "@/components/icons/Engine";
-import { updateOrden, parseDescMeta, buildDescripcion, ELECTRILAM_WORKSPACE_ID } from "@/lib/ordenes-api";
+import { updateOrden, parseDescMeta, buildDescripcion, conNumeroOT, ELECTRILAM_WORKSPACE_ID } from "@/lib/ordenes-api";
 import { fetchSolicitantes as fetchSolicitantesCatalog, upsertSolicitante, type Solicitante } from "@/lib/solicitantes-api";
 import { uploadToR2 } from "@/lib/r2";
 import { createClient } from "@/lib/supabase";
@@ -516,6 +516,7 @@ export default function OTEditPanel({
   myId, wsId, onClose, onSaved,
 }: Props) {
   const _meta = parseDescMeta(orden.descripcion ?? null);
+  const cerrada = orden.estado === "completado";
   const [form, setForm] = useState<FormState>({
     titulo:        orden.titulo ?? "",
     n_ot:          _meta.nOT          ?? "",
@@ -612,6 +613,21 @@ export default function OTEditPanel({
     if (!form.titulo.trim()) { setError("El título es obligatorio."); return; }
     setSaving(true);
     setError(null);
+    // OT cerrada: la base solo acepta corregir el N° de OT (owner/admin), así que
+    // se manda eso y nada más. Mandar el formulario completo era el 400.
+    if (cerrada) {
+      try {
+        const n = form.n_ot.trim();
+        onSaved(await updateOrden(orden.id, myId, {
+          n_serie: n || null,
+          descripcion: conNumeroOT(orden.descripcion ?? null, n),
+        }));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Error al guardar.");
+        setSaving(false);
+      }
+      return;
+    }
     try {
       const uploadedLinks: OTLink[] = [];
       for (const a of adjuntos) {
@@ -716,6 +732,15 @@ export default function OTEditPanel({
       {/* Scrollable body */}
       <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
         <div style={{ padding: "28px", maxWidth: 1180 }}>
+
+          {cerrada && (
+            <div style={{
+              marginBottom: 16, padding: "10px 14px", borderRadius: 8,
+              background: "var(--st-wait-bg)", color: "var(--st-wait-fg)", fontSize: 14,
+            }}>
+              Esta OT está cerrada: solo se guarda el N° de OT (owner o admin). Los demás cambios no se guardan.
+            </div>
+          )}
 
           {/* Title — sticky: al bajar por el formulario sigue a la vista qué OT se está editando. */}
           <div style={{ marginBottom: 24, position: "sticky", top: 0, zIndex: 1, background: "var(--surface-canvas)" }}>

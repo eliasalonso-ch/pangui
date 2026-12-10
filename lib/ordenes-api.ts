@@ -61,6 +61,25 @@ export function parseDescMeta(raw: string | null): DescMeta {
   return result;
 }
 
+/**
+ * La descripción con el segmento "N° OT: …" de la primera línea cambiado (o
+ * agregado / quitado), sin tocar nada más. Para las OTs cerradas, donde solo se
+ * puede corregir el N° de OT: rearmar con buildDescripcion perdería los
+ * segmentos "Ubicación:" y "Lugar:", y la base rechaza cualquier otro cambio.
+ */
+export function conNumeroOT(raw: string | null, nOT: string): string {
+  const desc = raw ?? "";
+  const n = nOT.trim();
+  const [primera, ...resto] = desc.split("\n\n");
+  const conMeta = /(^| \| )(N° OT|Solicitante|Hito|Ubicación|Lugar): /.test(primera);
+  const segs = conMeta ? primera.split(" | ").filter(s => !s.startsWith("N° OT: ")) : [];
+  if (n) segs.unshift(`N° OT: ${n}`);
+  const header = segs.join(" | ");
+  const body = (conMeta ? resto.join("\n\n") : desc).trim();
+  if (header && body) return `${header}\n\n${body}`;
+  return header || body;
+}
+
 export function buildDescripcion(opts: {
   nOT: string;
   solicitante: string;
