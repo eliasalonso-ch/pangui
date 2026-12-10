@@ -125,4 +125,9 @@ describe("destinoPorDefecto", () => {
     expect(destinoPorDefecto("15:00")).toBe("calendar");
     expect(destinoPorDefecto(null)).toBe("tasks");
   });
+  it("con Trello listo, va a Trello con o sin hora", () => {
+    expect(destinoPorDefecto("15:00", true)).toBe("trello");
+    expect(destinoPorDefecto(null, true)).toBe("trello");
+    expect(destinoPorDefecto(null, false)).toBe("tasks");
+  });
 });
