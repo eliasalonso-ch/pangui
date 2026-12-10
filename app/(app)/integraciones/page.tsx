@@ -7,7 +7,8 @@ import { integracionesDe, type Integracion } from "@/lib/integraciones";
 import { getConexionMeconecta, estadoVisible, type EstadoVisible } from "@/lib/meconecta-conexion";
 import { leerConexionGoogle, estadoGoogle, estadoGoogleTasks } from "@/lib/google-calendar-conexion";
 import { getPerfilUsuario } from "@/lib/perfil-usuario";
-import { LogoUdec, LogoGoogleCalendar, LogoGoogleTasks, EstadoBadge } from "@/components/integraciones/Logos";
+import { LogoUdec, LogoGoogleCalendar, LogoGoogleTasks, LogoTrello, EstadoBadge } from "@/components/integraciones/Logos";
+import { leerConexionTrello, estadoTrello } from "@/lib/trello-conexion";
 import { useGateIntegraciones } from "@/components/integraciones/useGateIntegraciones";
 
 type Estado = { estado: EstadoVisible; label?: string };
@@ -16,12 +17,14 @@ type Estado = { estado: EstadoVisible; label?: string };
 const LEER_ESTADO: Record<string, () => Promise<Estado>> = {
   "google-calendar": () => leerConexionGoogle().then(estadoGoogle),
   "google-tasks": () => leerConexionGoogle().then(estadoGoogleTasks),
+  trello: () => leerConexionTrello().then(estadoTrello),
   meconecta: () => getConexionMeconecta().then(c => ({ estado: estadoVisible(c) })),
 };
 
 const LOGO: Record<string, React.ReactNode> = {
   "google-calendar": <LogoGoogleCalendar alto={84} />,
   "google-tasks": <LogoGoogleTasks alto={80} />,
+  trello: <LogoTrello alto={72} />,
   meconecta: <LogoUdec completo alto={72} />,
 };
 
