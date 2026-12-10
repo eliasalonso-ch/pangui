@@ -2,6 +2,8 @@
 // tests de vitest (tests/lib/trello.test.ts). La usan las edge functions
 // trello-sync (pendiente → tarjeta) y trello-webhook (acción → pendiente).
 
+// Deno exige la extensión; el tsc del proyecto (que llega acá por los tests) no la acepta.
+// @ts-expect-error TS5097
 import { utcDeSantiago } from "./ics-pendientes.ts";
 
 export const URL_APP = "https://app.getpangui.com";
