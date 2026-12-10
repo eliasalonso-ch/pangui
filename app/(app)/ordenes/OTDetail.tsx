@@ -10,7 +10,7 @@ import { createHoja, fetchHojasCalculadas, hojasParaInforme } from "@/lib/hojas-
 import { notifySolicitudMateriales } from "@/lib/notificar";
 import { tieneItos } from "@/lib/itos-gate";
 import {
-  X, Pencil, Trash2, Check, Copy, MapPin, Settings2, User, Flag, Calendar, Send, AlertTriangle, Loader2, CircleDot, PauseCircle, PlayCircle, CheckCircle2, XCircle, ChevronDown, ChevronLeft, ChevronRight, Plus, Image, Building2, Play, Pause, RotateCcw, FileText, Sheet, FileDown, MoreVertical, Upload, Download, Package, Search, ClipboardCheck, Info, Hash as HashIcon, Camera, PenLine, CheckSquare, Type, DollarSign, List, ListChecks, Mic, MicOff, GitBranch, Wrench, Link as LinkIcon, Paperclip, Phone, Mail, Circle, MessageSquare, Minus, ArrowUp, ArrowDown, RotateCw, UserRoundX, UserRoundCheck, Zap, Locate, Contact, Clock, SmilePlus, Share2, Power,
+  X, Pencil, Trash2, Check, Copy, MapPin, Settings2, User, Flag, Calendar, Send, AlertTriangle, Loader2, CircleDot, PauseCircle, PlayCircle, CheckCircle2, XCircle, ChevronDown, ChevronLeft, ChevronRight, Plus, Image, Building2, Play, Pause, RotateCcw, FileText, Sheet, FileDown, MoreVertical, Upload, Download, Package, Search, ClipboardCheck, Info, Hash as HashIcon, Camera, PenLine, CheckSquare, Type, DollarSign, List, ListChecks, Mic, MicOff, GitBranch, Wrench, Link as LinkIcon, Paperclip, Phone, Mail, Circle, MessageSquare, Minus, ArrowUp, ArrowDown, RotateCw, UserRoundX, UserRoundCheck, Zap, Locate, Contact, Clock, SmilePlus, Share2, Power, CalendarClock,
 } from "lucide-react";
 import { Engine } from "@/components/icons/Engine";
 import { cn } from "@/lib/utils";
@@ -369,6 +369,7 @@ const ACT_ICON: Record<ActividadTipo, React.ComponentType<{ className?: string; 
   fotos_grupo_subidas:  Image,
   pendiente_creado:     Clock,
   pendiente_hecho:      CheckSquare,
+  pendiente_reprogramado: CalendarClock,
 };
 
 const ACT_LABEL: Record<ActividadTipo, string> = {
@@ -387,6 +388,7 @@ const ACT_LABEL: Record<ActividadTipo, string> = {
   fotos_grupo_subidas:  "Fotos subidas al grupo",
   pendiente_creado:     "Nuevo pendiente",
   pendiente_hecho:      "Pendiente hecho",
+  pendiente_reprogramado: "Pendiente reprogramado",
 };
 
 function fmtTs(ts: string) {

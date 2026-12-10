@@ -15,8 +15,9 @@
 //      - 'tasks' → tarea: abiertos y hechos se crean o actualizan (hecho = tarea
 //        completada); los cancelados, o de OTs en la papelera, se borran.
 //      - 'ninguno', o un destino que la persona no ha conectado: no se escribe.
-//      Si el destino cambió, primero se borra lo que había del otro lado
-//      (gcal_remoto_tipo dice dónde vive).
+//      Si el destino cambió, el trigger ya dejó lo del otro lado en
+//      gcal_borrados (migración 20261210160000). Los de destino 'trello' son
+//      de trello-sync: acá ni se reclaman ni se borran sus tarjetas.
 // Errores por pendiente: reintento en el próximo tick del cron, hasta MAX_INTENTOS.
 // Si el pendiente cambió mientras se subía (gcal_version), queda encolado otra vez.
 // Token revocado (invalid_grant): la conexión queda 'revocado' y se avisa a esa persona.
@@ -131,7 +132,7 @@ Deno.serve(async (req) => {
 
       // 2. Eventos y tareas de pendientes borrados. Si su destino ya no está
       // (se cambió o se apagó), no hay dónde borrarlo: se descarta.
-      const { data: borrados } = await sb.from("gcal_borrados").select("id, event_id, intentos, tipo").eq("usuario_id", yo).limit(LOTE);
+      const { data: borrados } = await sb.from("gcal_borrados").select("id, event_id, intentos, tipo").eq("usuario_id", yo).in("tipo", ["evento", "tarea"]).limit(LOTE);
       for (const b of borrados ?? []) {
         try {
           const base = bases[b.tipo as "evento" | "tarea"];
@@ -148,7 +149,7 @@ Deno.serve(async (req) => {
       // 3. Pendientes encolados, reclamados para esta corrida. Los de un destino
       // sin conectar quedan 'ok' sin id: al elegir ese calendario o lista, la
       // base los vuelve a encolar.
-      const { data: reclamados, error: e1 } = await sb.rpc("gcal_reclamar", { p_usuario: yo, p_limite: LOTE });
+      const { data: reclamados, error: e1 } = await sb.rpc("gcal_reclamar", { p_usuario: yo, p_limite: LOTE, p_destinos: ["calendar", "tasks", "ninguno"] });
       if (e1) throw e1;
       const version = new Map((reclamados ?? []).map((x: { id: string; version: number }) => [x.id, x.version]));
       if (!version.size) { if (!r.errores) await marcarConexion("activo", null); continue; }
@@ -164,13 +165,6 @@ Deno.serve(async (req) => {
           let tipo: "evento" | "tarea" | null = eventId ? (f.gcal_remoto_tipo ?? (f.orden_id ? "evento" : "tarea")) : null;
           const destino = f.gcal_destino === "calendar" ? "evento" : f.gcal_destino === "tasks" ? "tarea" : null;
           const base = destino ? bases[destino] : null;
-
-          // Cambió de destino (o se apagó): se borra lo que había del otro lado.
-          if (eventId && tipo !== destino) {
-            if (bases[tipo!]) await borrar(bases[tipo!]!, eventId);
-            eventId = null;
-            tipo = null;
-          }
 
           const enPapelera = !!f.ordenes_trabajo?.deleted_at;
           // Evento: solo abiertos. Tarea: también hechos (quedan completados).

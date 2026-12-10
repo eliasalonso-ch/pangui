@@ -46,6 +46,17 @@ export function LogoGoogleTasks({ alto }: { alto: number }) {
   );
 }
 
+/** Ícono de Trello: el tablero con dos columnas, en el azul de la marca. */
+export function LogoTrello({ alto }: { alto: number }) {
+  return (
+    <svg role="img" aria-label="Trello" width={alto} height={alto} viewBox="0 0 64 64" style={{ flexShrink: 0 }}>
+      <rect width="64" height="64" rx="12" fill="#0C66E4" />
+      <rect x="11" y="11" width="18" height="38" rx="4" fill="#FFFFFF" />
+      <rect x="35" y="11" width="18" height="24" rx="4" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
 export function LogoPangui({ size }: { size: number }) {
   // eslint-disable-next-line @next/next/no-img-element
   return <img src="/logo.svg" alt="Pangui" width={size} height={size} style={{ objectFit: "contain", flexShrink: 0 }} />;

@@ -37,16 +37,19 @@ export const PRIORIDADES_PENDIENTE: [PrioridadPendiente, string][] = [
 ];
 
 /**
- * A dónde va el pendiente en Google (migración 20261124240000). Por defecto,
- * con hora es una cita (Calendar) y sin hora un to-do del día (Tasks).
+ * A dónde se envía el pendiente (migraciones 20261124240000 y 20261210160000).
+ * Por defecto: Trello si la persona lo tiene listo; si no, con hora es una cita
+ * (Calendar) y sin hora un to-do del día (Tasks).
  */
-export type DestinoGooglePendiente = "calendar" | "tasks" | "ninguno";
+export type DestinoGooglePendiente = "calendar" | "tasks" | "trello" | "ninguno";
 export const DESTINOS_GOOGLE: [DestinoGooglePendiente, string][] = [
   ["calendar", "Google Calendar"],
   ["tasks", "Google Tasks"],
+  ["trello", "Trello"],
   ["ninguno", "No enviar"],
 ];
-export const destinoPorDefecto = (hora: string | null): DestinoGooglePendiente => (hora ? "calendar" : "tasks");
+export const destinoPorDefecto = (hora: string | null, trello = false): DestinoGooglePendiente =>
+  (trello ? "trello" : hora ? "calendar" : "tasks");
 
 export const etiquetaDe = <K extends string>(lista: [K, string][], k: K) => lista.find(x => x[0] === k)?.[1] ?? k;
 
@@ -63,6 +66,9 @@ export interface DatosPendiente {
   /** Minutos antes de fecha + hora (sin hora = 08:30). 0 = a la hora. Manda el push, el correo y el aviso de Google. */
   aviso_minutos: number;
   gcal_destino: DestinoGooglePendiente;
+  /** Trello: responsable y etiqueta (ids). Solo al crear; después mandan en Trello. */
+  trello_miembros?: string[] | null;
+  trello_etiquetas?: string[] | null;
 }
 
 export interface Pendiente extends DatosPendiente {

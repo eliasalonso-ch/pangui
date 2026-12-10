@@ -43,6 +43,14 @@ export const INTEGRACIONES: Integracion[] = [
     href: "/integraciones/google-tasks",
   },
   {
+    slug: "trello",
+    nombre: "Trello",
+    proveedor: "Atlassian",
+    descripcion:
+      "Tus pendientes llegan como tarjetas al tablero del equipo, y completarlas, dejarlas en espera o reprogramarlas en Trello actualiza la OT.",
+    href: "/integraciones/trello",
+  },
+  {
     slug: "meconecta",
     nombre: "MeConecta",
     proveedor: "Universidad de Concepción",

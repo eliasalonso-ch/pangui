@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import Modal from "@/components/Modal";
@@ -14,6 +14,7 @@ import {
   type DatosPendiente, type DestinoGooglePendiente, type EstadoPendiente, type Pendiente, type PrioridadPendiente,
 } from "@/lib/pendientes-api";
 import { leerConexionGoogle, tienePermisoCalendar, tienePermisoTasks } from "@/lib/google-calendar-conexion";
+import { leerConexionTrello, leerTableroTrello, trelloListo } from "@/lib/trello-conexion";
 
 /**
  * Diálogo para crear o editar un pendiente. Sigue el bloque "Set Reminder" de
@@ -23,6 +24,9 @@ import { leerConexionGoogle, tienePermisoCalendar, tienePermisoTasks } from "@/l
  * el RecurrenceControls del formulario de OT. Los atajos usan el estilo de los
  * botones de Prioridad de ese formulario.
  */
+
+const NOMBRE_DESTINO: Record<DestinoGooglePendiente, string> = { calendar: "Google Calendar", tasks: "Google Tasks", trello: "Trello", ninguno: "" };
+const SLUG_DESTINO: Record<DestinoGooglePendiente, string> = { calendar: "google-calendar", tasks: "google-tasks", trello: "trello", ninguno: "" };
 
 const rotulo: React.CSSProperties = { fontSize: 14, fontWeight: 400, color: "var(--fg-3)", letterSpacing: "0.01em", marginBottom: 8 };
 // Todo a 40 px: el alto por defecto de DatePicker, TimePicker y Desplegable.
@@ -56,9 +60,24 @@ export default function PendienteDialog({ ordenId, pendiente, onClose, onSaved }
   const [destinoTocado, setDestinoTocado] = useState(!!pendiente);
   // La conexión con Google es personal: sin conexión no hay a dónde enviar y el campo no se muestra.
   const { data: conexion } = useQuery({ queryKey: ["calendario-google"], queryFn: leerConexionGoogle, staleTime: 60_000 });
+  const { data: conexionTrello } = useQuery({ queryKey: ["conexion-trello"], queryFn: leerConexionTrello, staleTime: 60_000 });
+  const conTrello = trelloListo(conexionTrello);
+  // Al crear, si nadie tocó el destino y la persona tiene Trello listo, va a Trello.
+  useEffect(() => {
+    if (conTrello && !destinoTocado) setD(prev => ({ ...prev, gcal_destino: destinoPorDefecto(prev.hora, true) }));
+  }, [conTrello, destinoTocado]);
+  // Responsable y etiqueta: solo al crear y con destino Trello.
+  const pedirTrello = !pendiente && d.gcal_destino === "trello" && conTrello;
+  const { data: tableroTrello } = useQuery({
+    queryKey: ["trello-tablero", conexionTrello?.board_id],
+    queryFn: () => leerTableroTrello(conexionTrello!.board_id!),
+    enabled: pedirTrello,
+    staleTime: 5 * 60_000,
+  });
   const destinoListo: Record<DestinoGooglePendiente, boolean> = {
     calendar: tienePermisoCalendar(conexion ?? null) && !!conexion?.calendar_id,
     tasks: tienePermisoTasks(conexion ?? null) && !!conexion?.tasklist_id,
+    trello: conTrello,
     ninguno: true,
   };
   // Aviso personalizado: se abre solo si el aviso guardado no es una plantilla.
@@ -75,7 +94,7 @@ export default function PendienteDialog({ ordenId, pendiente, onClose, onSaved }
   const cambiar = (p: Partial<DatosPendiente>) => {
     setD(prev => {
       const n = { ...prev, ...p };
-      if ("hora" in p && !destinoTocado) n.gcal_destino = destinoPorDefecto(n.hora);
+      if ("hora" in p && !destinoTocado) n.gcal_destino = destinoPorDefecto(n.hora, conTrello);
       return n;
     });
     setError(null);
@@ -252,22 +271,39 @@ export default function PendienteDialog({ ordenId, pendiente, onClose, onSaved }
         </div>
       </fieldset>
 
-      {conexion && (
+      {(conexion || conexionTrello) && (
         <div>
-          <div style={rotulo}>Enviar a Google</div>
-          <Desplegable<DestinoGooglePendiente> ariaLabel="Enviar a Google" anchoCompleto alto={ALTO} value={d.gcal_destino}
+          <div style={rotulo}>Enviar a</div>
+          <Desplegable<DestinoGooglePendiente> ariaLabel="Enviar a" anchoCompleto alto={ALTO} value={d.gcal_destino}
             onChange={v => { setDestinoTocado(true); cambiar({ gcal_destino: v }); }}
             opciones={DESTINOS_GOOGLE.map(([value, label]) => ({ value, label }))} />
           <p style={{ margin: "8px 0 0", fontSize: 13, lineHeight: 1.5, color: "var(--fg-4)" }}>
             {!destinoListo[d.gcal_destino] ? (
               <>
-                Todavía no conectas {d.gcal_destino === "calendar" ? "Google Calendar" : "Google Tasks"}: se enviará cuando lo conectes en{" "}
-                <Link href={`/integraciones/${d.gcal_destino === "calendar" ? "google-calendar" : "google-tasks"}`} prefetch={false} style={{ color: "var(--brand)" }}>Integraciones</Link>.
+                Todavía no conectas {NOMBRE_DESTINO[d.gcal_destino]}: se enviará cuando lo conectes en{" "}
+                <Link href={`/integraciones/${SLUG_DESTINO[d.gcal_destino]}`} prefetch={false} style={{ color: "var(--brand)" }}>Integraciones</Link>.
               </>
             ) : d.gcal_destino === "calendar" ? "Como evento en tu calendario, a su hora."
               : d.gcal_destino === "tasks" ? "Como tarea por hacer en tu lista; Google Tasks guarda el día, no la hora."
+              : d.gcal_destino === "trello" ? (pendiente ? "Como tarjeta en tu tablero. Responsable y etiqueta se cambian en Trello." : `Como tarjeta en «${conexionTrello?.board_nombre ?? "tu tablero"}».`)
               : "Queda solo en Pangui."}
           </p>
+          {pedirTrello && (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12, marginTop: 12 }}>
+              <div>
+                <div style={rotulo}>Responsable</div>
+                <Desplegable ariaLabel="Responsable en Trello" anchoCompleto alto={ALTO} value={d.trello_miembros?.[0] ?? ""}
+                  onChange={v => cambiar({ trello_miembros: v ? [v] : null })}
+                  opciones={[{ value: "", label: "Nadie" }, ...(tableroTrello?.miembros ?? []).map(m => ({ value: m.id, label: m.nombre }))]} />
+              </div>
+              <div>
+                <div style={rotulo}>Etiqueta</div>
+                <Desplegable ariaLabel="Etiqueta en Trello" anchoCompleto alto={ALTO} value={d.trello_etiquetas?.[0] ?? ""}
+                  onChange={v => cambiar({ trello_etiquetas: v ? [v] : null })}
+                  opciones={[{ value: "", label: "Ninguna" }, ...(tableroTrello?.etiquetas ?? []).map(e => ({ value: e.id, label: e.nombre }))]} />
+              </div>
+            </div>
+          )}
         </div>
       )}
 

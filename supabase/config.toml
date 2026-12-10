@@ -51,6 +51,11 @@ verify_jwt = false
 [functions.pendientes-ics]
 verify_jwt = false
 
+# trello-webhook es pública: la llama Trello, que no tiene JWT. Se autentica
+# con la firma x-trello-webhook (TRELLO_API_SECRET).
+[functions.trello-webhook]
+verify_jwt = false
+
 # Invoked by the notifications database webhook, not by an end-user session.
 # The handler validates the notification against the authoritative database row.
 [functions.send-push-notification]
