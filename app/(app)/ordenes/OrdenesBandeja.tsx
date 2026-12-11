@@ -1720,39 +1720,6 @@ export default function OrdenesBandeja({
           padding:"9px 20px", minHeight:56, gap:12, flexWrap:"wrap",
         }}>
           <div style={{ display:"flex", alignItems:"center", gap:8, flex:"1 1 520px", minWidth:0, justifyContent:"flex-end", flexWrap:"wrap" }}>
-            {/* Search */}
-            <div style={{ position:"relative", maxWidth:280, minWidth:220, flex:"1 1 220px" }}>
-              <Search size={14} style={{ position:"absolute", left:10, top:"50%", transform:"translateY(-50%)", color:"var(--fg-4)", pointerEvents:"none" }} />
-              <input
-                type="text"
-                placeholder="Buscar Órdenes de Trabajo"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                style={{
-                  paddingLeft:34, paddingRight:search ? 28 : 10,
-                  height:38, width:"100%",
-                  border:"1px solid var(--border)", borderRadius:8,
-                  fontSize: 14, fontWeight: 400, color:"var(--fg-1)", background:"var(--surface-1)",
-                  outline:"none", fontFamily:"inherit",
-                }}
-                onFocus={e => { e.currentTarget.style.borderColor = "var(--brand)"; }}
-                onBlur={e => { e.currentTarget.style.borderColor = "var(--border)"; }}
-              />
-              {search && (
-                <button
-                  onClick={() => setSearch("")}
-                  style={{ position:"absolute", right:8, top:"50%", transform:"translateY(-50%)", background:"transparent", border:"none", cursor:"pointer", color:"var(--fg-4)", display:"flex" }}
-                >
-                  <X size={12} />
-                </button>
-              )}
-              {searchHitCap && (
-                <div style={{ position:"absolute", left:0, top:"calc(100% + 4px)", fontSize: 14, color:"var(--fg-4)", whiteSpace:"nowrap" }}>
-                  {`Más de ${ORDENES_SEARCH_LIMIT} resultados · refina la búsqueda`}
-                </div>
-              )}
-            </div>
-
             {/* Exportar Excel. Junto al buscador porque actua sobre lo que el
                 buscador y los filtros dejan a la vista, no sobre toda la app. */}
             {puedeExportar && (
@@ -1794,27 +1761,64 @@ export default function OrdenesBandeja({
               <MeconectaCheck onOpenOrden={openOT} />
             )}
 
-            {/* Nueva OT button */}
-            <button
-              type="button"
-              onClick={openCreate}
-              style={{
-                display:"flex", alignItems:"center", gap:6,
-                padding:"0 16px", height:38,
-                background:"var(--brand)", color:"var(--fg-on-brand)",
-                border:"none", borderRadius:8,
-                // Matches the search input's type: 14px / 500.
-                fontSize: 14, fontWeight: 400,
-                cursor:"pointer", fontFamily:"inherit",
-                whiteSpace:"nowrap", flexShrink:0,
-              }}
-              // Flat colour shift on hover — no shadow, no opacity fade.
-              onMouseEnter={e => { e.currentTarget.style.background = "var(--brand-active)"; }}
-              onMouseLeave={e => { e.currentTarget.style.background = "var(--brand)"; }}
-            >
-              <Plus size={16} strokeWidth={2} />
-              Nueva Orden de Trabajo
-            </button>
+            {/* Buscador siempre pegado a la izquierda de "Nueva OT": van en un
+                grupo que no se parte, así el wrap nunca los separa. */}
+            <div style={{ display:"flex", alignItems:"center", gap:8, flex:"0 1 auto", minWidth:0 }}>
+              {/* Search */}
+              <div style={{ position:"relative", maxWidth:280, minWidth:220, flex:"0 1 280px" }}>
+                <Search size={14} style={{ position:"absolute", left:10, top:"50%", transform:"translateY(-50%)", color:"var(--fg-4)", pointerEvents:"none" }} />
+                <input
+                  type="text"
+                  placeholder="Buscar Órdenes de Trabajo"
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  style={{
+                    paddingLeft:34, paddingRight:search ? 28 : 10,
+                    height:38, width:"100%",
+                    border:"1px solid var(--border)", borderRadius:8,
+                    fontSize: 14, fontWeight: 400, color:"var(--fg-1)", background:"var(--surface-1)",
+                    outline:"none", fontFamily:"inherit",
+                  }}
+                  onFocus={e => { e.currentTarget.style.borderColor = "var(--brand)"; }}
+                  onBlur={e => { e.currentTarget.style.borderColor = "var(--border)"; }}
+                />
+                {search && (
+                  <button
+                    onClick={() => setSearch("")}
+                    style={{ position:"absolute", right:8, top:"50%", transform:"translateY(-50%)", background:"transparent", border:"none", cursor:"pointer", color:"var(--fg-4)", display:"flex" }}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+                {searchHitCap && (
+                  <div style={{ position:"absolute", left:0, top:"calc(100% + 4px)", fontSize: 14, color:"var(--fg-4)", whiteSpace:"nowrap" }}>
+                    {`Más de ${ORDENES_SEARCH_LIMIT} resultados · refina la búsqueda`}
+                  </div>
+                )}
+              </div>
+
+              {/* Nueva OT button */}
+              <button
+                type="button"
+                onClick={openCreate}
+                style={{
+                  display:"flex", alignItems:"center", gap:6,
+                  padding:"0 16px", height:38,
+                  background:"var(--brand)", color:"var(--fg-on-brand)",
+                  border:"none", borderRadius:8,
+                  // Matches the search input's type: 14px / 500.
+                  fontSize: 14, fontWeight: 400,
+                  cursor:"pointer", fontFamily:"inherit",
+                  whiteSpace:"nowrap", flexShrink:0,
+                }}
+                // Flat colour shift on hover — no shadow, no opacity fade.
+                onMouseEnter={e => { e.currentTarget.style.background = "var(--brand-active)"; }}
+                onMouseLeave={e => { e.currentTarget.style.background = "var(--brand)"; }}
+              >
+                <Plus size={16} strokeWidth={2} />
+                Nueva Orden de Trabajo
+              </button>
+            </div>
           </div>
         </div>
 
