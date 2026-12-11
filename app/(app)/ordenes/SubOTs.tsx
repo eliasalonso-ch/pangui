@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { GitBranch, Plus, Loader2, ChevronDown } from "lucide-react";
 import OTRow, { PRIORIDAD } from "./OTRow";
-import { subotsAbiertas } from "@/lib/sub-ots";
+import { etapaBase, subotsAbiertas } from "@/lib/sub-ots";
 import type { OrdenTrabajo, Prioridad, SubOtContexto, Usuario } from "@/types/ordenes";
 import type { NuevaSubOT } from "@/lib/ordenes-api";
 
@@ -131,10 +131,10 @@ export function NuevaSubOTModal({
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !creando) onClose(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, creando]);
 
   if (!open) return null;
 
@@ -267,7 +267,7 @@ export function SubOTEncabezado({
       {ctx && (
         <>
           <span style={{ display: "block", fontSize: 14, color: "var(--fg-1)" }}>
-            de {ctx.presupuesto ?? ctx.n_serie ?? "#" + ctx.numero} · {ctx.titulo}
+            de {codigo ? etapaBase(codigo) : (ctx.presupuesto ?? ctx.n_serie ?? "#" + ctx.numero)} · {ctx.titulo}
           </span>
           <span style={{ display: "block", fontSize: 13, color: "var(--fg-3)" }}>
             Líderes: {ctx.lideres.map((l) => l.nombre).join(", ")}{ctx.ubicacion ? ` · ${ctx.ubicacion}` : ""}

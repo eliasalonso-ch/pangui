@@ -916,7 +916,9 @@ export default function OTDetail({
   const [subCtx, setSubCtx] = useState<SubOtContexto | null>(null);
   const [nuevaSubOpen, setNuevaSubOpen] = useState(false);
   const [bloqueoSubs, setBloqueoSubs] = useState<OrdenTrabajo[] | null>(null);
-  const [exigirSubs, setExigirSubs] = useState(orden.requiere_subots_cerradas ?? false);
+  // Derivado de props (la fila de lista no trae el campo); override optimista mientras guarda.
+  const [exigirOptimista, setExigirOptimista] = useState<boolean | null>(null);
+  const exigirSubs = exigirOptimista ?? orden.requiere_subots_cerradas ?? false;
   const [cambiandoExigir, setCambiandoExigir] = useState(false);
   // Crea etapas: owner/admin o un líder (asignado a la principal). La DB lo vuelve a revisar.
   const puedeCrearSub = !orden.parent_id && orden.estado !== "completado"
@@ -1053,19 +1055,20 @@ export default function OTDetail({
 
   async function handleCrearSub(input: NuevaSubOT) {
     const id = await createSubOrden(orden, input, myId); // el modal muestra el error si falla
-    setSubOrdenes(await fetchSubOrdenes(orden.id));
+    fetchSubOrdenes(orden.id).then(setSubOrdenes).catch(() => { /* el poll la trae */ });
     setNuevaSubOpen(false);
     openOrden(id);
   }
 
   async function handleCambiarExigir(next: boolean) {
-    setExigirSubs(next);
+    setExigirOptimista(next);
     setCambiandoExigir(true);
     try {
       await updateOrden(orden.id, myId, { requiere_subots_cerradas: next });
       onOrdenUpdated({ requiere_subots_cerradas: next });
+      setExigirOptimista(null);
     } catch (err) {
-      setExigirSubs(!next);
+      setExigirOptimista(null);
       alert(err instanceof Error ? err.message : "No se pudo guardar el cambio.");
     } finally {
       setCambiandoExigir(false);

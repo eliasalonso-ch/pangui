@@ -26,7 +26,8 @@ export interface HojaCobro {
   filas: Record<string, string>[];
   /** Nombre de quien creó la hoja: en la práctica, el técnico que la llenó. */
   autor?: string;
-  /** Sub-OTs: "P1245-1 Excavación" si la hoja es de una etapa; sin él, es de la principal. */
+  /** Sub-OTs: "P1245-1 Excavación" si la hoja es de una etapa; sin él, es de la principal.
+   *  En el export web la línea título de la etapa sale siempre una vez, antes de su primer material. */
   etapa?: string;
 }
 
