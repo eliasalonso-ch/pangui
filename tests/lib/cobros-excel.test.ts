@@ -113,6 +113,20 @@ describe("lineasDeOt: materiales", () => {
     const l = lineasDeOt(ot([hoja("materiales_solicitados", "Plafón|1|un"), cobro]), catalogo);
     expect(l.slice(1, -1)).toEqual([{ texto: "3 enctri10", codigo: "enctri10", cantidad: 3 }]);
   });
+
+  it("separa el material por etapa con un título", () => {
+    const deEtapa = (etapa: string | undefined, item: string): HojaCobro => ({
+      tipo: "materiales_usados",
+      columnas: [{ id: "a", label: "Material" }, { id: "b", label: "Cantidad" }],
+      filas: [{ a: item, b: "2" }],
+      ...(etapa ? { etapa } : {}),
+    });
+    const o = ot([deEtapa(undefined, "cable"), deEtapa("P1245-1 Excavación", "arena"), deEtapa("P1245-2 Canalización", "tubo")]);
+    const textos = lineasDeOt(o, new Map()).map((l) => l.texto);
+    expect(textos.indexOf("P1245-1 Excavación")).toBeGreaterThan(textos.findIndex((t) => t.includes("cable")));
+    expect(textos.indexOf("P1245-1 Excavación")).toBeLessThan(textos.findIndex((t) => t.includes("arena")));
+    expect(textos.indexOf("P1245-2 Canalización")).toBeLessThan(textos.findIndex((t) => t.includes("tubo")));
+  });
 });
 
 describe("pestanaCobros: el dibujo de bloques del Excel de Claudio", () => {

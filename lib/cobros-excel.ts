@@ -26,6 +26,8 @@ export interface HojaCobro {
   filas: Record<string, string>[];
   /** Nombre de quien creó la hoja: en la práctica, el técnico que la llenó. */
   autor?: string;
+  /** Sub-OTs: "P1245-1 Excavación" si la hoja es de una etapa; sin él, es de la principal. */
+  etapa?: string;
 }
 
 export interface OtCobro {
@@ -119,9 +121,15 @@ export function lineasDeOt(ot: OtCobro, catalogo: Map<string, string>): Linea[] 
   const conFilas = (h: HojaCobro) => h.filas.some((f) => Object.values(f).some((v) => String(v ?? "").trim()));
   const sinUsados = !ot.hojas.some((h) => (h.tipo === "materiales_usados" || h.tipo === "cobro") && conFilas(h));
 
+  let etapaMostrada: string | undefined;
   for (const hoja of ot.hojas) {
     const solicitud = hoja.tipo === "materiales_solicitados";
     if (solicitud && !sinUsados) continue; // lo pedido no es lo usado
+    // La línea título de la etapa sale una sola vez, antes de su primer material.
+    const pushMat = (l: Linea) => {
+      if (hoja.etapa && hoja.etapa !== etapaMostrada) { materiales.push({ texto: hoja.etapa }); etapaMostrada = hoja.etapa; }
+      materiales.push(l);
+    };
     const sufijo = solicitud ? " (según solicitud)" : "";
     // Por etiqueta y no por posición: las hojas se renombran a gusto.
     const col = (...etiquetas: string[]) => hoja.columnas.find((c) => etiquetas.includes(norm(c.label)))?.id;
@@ -143,7 +151,7 @@ export function lineasDeOt(ot: OtCobro, catalogo: Map<string, string>): Linea[] 
         // "Sin materiales": sólo deja constancia en la hoja obligatoria; no se cobra.
         if (codigo.toLowerCase() === SIN_MATERIALES) continue;
         if (codigo) {
-          materiales.push({ texto: [cant, (obs || item || codigo) + sufijo].filter(Boolean).join(" "), codigo, cantidad: numero(cant) ?? undefined });
+          pushMat({ texto: [cant, (obs || item || codigo) + sufijo].filter(Boolean).join(" "), codigo, cantidad: numero(cant) ?? undefined });
           continue;
         }
         if (hoja.tipo === "cobro") continue; // hoja de cobro sin código: como antes
@@ -189,8 +197,8 @@ export function lineasDeOt(ot: OtCobro, catalogo: Map<string, string>): Linea[] 
       if (codigos.some((c) => c.toLowerCase() === SIN_MATERIALES)) continue; // "Sin materiales" escrito a mano
       const texto = [cant, unidad, item].filter(Boolean).join(" ") + sufijo;
       const cantidad = n != null ? { cantidad: n } : {};
-      if (!codigos.length) materiales.push({ texto, ...cantidad });
-      codigos.forEach((codigo, i) => materiales.push({ texto: i ? "" : texto, codigo, ...cantidad }));
+      if (!codigos.length) pushMat({ texto, ...cantidad });
+      codigos.forEach((codigo, i) => pushMat({ texto: i ? "" : texto, codigo, ...cantidad }));
     }
   }
 

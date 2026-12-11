@@ -41,6 +41,7 @@ async function otsCompletadas(wsId: string, desde: string, hasta: string, column
       .from("ordenes_trabajo")
       .select(columnas)
       .eq("workspace_id", wsId)
+      .is("parent_id", null) // las etapas nunca son una fila propia de cobro
       .eq("estado", "completado")
       .is("deleted_at", null)
       .gte("completado_en", new Date(`${desde}T00:00:00`).toISOString())
@@ -63,26 +64,58 @@ async function cargarOts(wsId: string, desde: string, hasta: string): Promise<Ot
   const ots = await otsCompletadas(wsId, desde, hasta,
     `${COLS_PESTANA}, numero, solicitante, hito, tipo_trabajo, tiempo_total_segundos, asignados_ids, ubicacion_texto, lugar, ubicaciones(edificio, detalle), lugares(nombre)`);
 
-  // Hojas con sus filas; de a 100 OTs para no armar una URL gigante.
-  const hojasPorOt = new Map<string, OtCobro["hojas"]>();
   const ids = ots.map((o) => String(o.id));
+
+  // Sub-OTs: sus hojas, tiempo y responsables van en la línea de la principal (igual que electrilam_cobros_traer).
+  type Etapa = { id: string; parent_id: string; titulo: string | null; sub_indice: number | null; sub_ot_codigo: string | null; tiempo_total_segundos: number | null; asignados_ids: string[] | null };
+  const etapas: Etapa[] = [];
   for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await sb
+      .from("ordenes_trabajo")
+      .select("id, parent_id, titulo, sub_indice, sub_ot_codigo, tiempo_total_segundos, asignados_ids")
+      .in("parent_id", ids.slice(i, i + 100))
+      .is("deleted_at", null)
+      .neq("estado", "cancelado")
+      .order("sub_indice");
+    if (error) throw error;
+    etapas.push(...((data ?? []) as unknown as Etapa[]));
+  }
+  const etapaPorId = new Map(etapas.map((e) => [e.id, e]));
+
+  // Hojas con sus filas; de a 100 OTs para no armar una URL gigante.
+  // Las de la principal van en `propias`; las de cada etapa, en `deEtapas` (por principal).
+  const propias = new Map<string, OtCobro["hojas"]>();
+  const deEtapas = new Map<string, { sub: number; hoja: OtCobro["hojas"][number] }[]>();
+  const idsHojas = [...ids, ...etapas.map((e) => e.id)];
+  for (let i = 0; i < idsHojas.length; i += 100) {
     const { data, error } = await sb
       .from("hojas_inventario")
       .select("orden_id, tipo, columnas, created_at, autor:usuarios!created_by(nombre), filas:hojas_inventario_filas(orden, celdas)")
-      .in("orden_id", ids.slice(i, i + 100))
+      .in("orden_id", idsHojas.slice(i, i + 100))
       .order("created_at");
     if (error) throw error;
     for (const h of (data ?? []) as unknown as { orden_id: string; tipo: string; columnas: { id: string; label: string }[] | null; autor: Rel; filas: { orden: number | null; celdas: Record<string, unknown> | null }[] | null }[]) {
       const filas = [...(h.filas ?? [])].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
       const columnas = h.columnas ?? [];
-      hojasPorOt.set(h.orden_id, [...(hojasPorOt.get(h.orden_id) ?? []), { tipo: h.tipo, columnas, autor: txt(uno(h.autor).nombre), filas: celdasConResultados(columnas, filas, true) }]);
+      const base = { tipo: h.tipo, columnas, autor: txt(uno(h.autor).nombre), filas: celdasConResultados(columnas, filas, true) };
+      const e = etapaPorId.get(h.orden_id);
+      if (e) {
+        const hoja = { ...base, etapa: [e.sub_ot_codigo, e.titulo].filter(Boolean).join(" ") };
+        deEtapas.set(e.parent_id, [...(deEtapas.get(e.parent_id) ?? []), { sub: e.sub_indice ?? 0, hoja }]);
+      } else {
+        propias.set(h.orden_id, [...(propias.get(h.orden_id) ?? []), base]);
+      }
     }
   }
 
   return ots.map((o) => {
     const ubi = uno(o.ubicaciones as Rel);
     const lug = uno(o.lugares as Rel);
+    const suyas = etapas.filter((e) => e.parent_id === String(o.id));
+    const segundos = Number(o.tiempo_total_segundos ?? 0) + suyas.reduce((n, e) => n + Number(e.tiempo_total_segundos ?? 0), 0);
+    const asignados = new Set([...(Array.isArray(o.asignados_ids) ? o.asignados_ids : []), ...suyas.flatMap((e) => e.asignados_ids ?? [])]).size;
+    // Array.sort es estable: dentro de una etapa queda el orden de created_at.
+    const hojasEtapas = [...(deEtapas.get(String(o.id)) ?? [])].sort((a, b) => a.sub - b.sub).map((x) => x.hoja);
     return {
       id: String(o.id),
       numeroPangui: typeof o.numero === "number" ? o.numero : null,
@@ -95,9 +128,9 @@ async function cargarOts(wsId: string, desde: string, hasta: string): Promise<Ot
       fecha: fechaOt(o),
       descripcion: txt(o.titulo),
       emergencia: o.tipo_trabajo === "emergencia",
-      minutosApp: o.tiempo_total_segundos ? Number(o.tiempo_total_segundos) / 60 : null,
-      asignados: Array.isArray(o.asignados_ids) ? o.asignados_ids.length : 0,
-      hojas: hojasPorOt.get(String(o.id)) ?? [],
+      minutosApp: segundos ? segundos / 60 : null,
+      asignados,
+      hojas: [...(propias.get(String(o.id)) ?? []), ...hojasEtapas],
     };
   });
 }
