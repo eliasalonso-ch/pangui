@@ -398,13 +398,22 @@ BEGIN
     PERFORM public.work_order_command_error('INVALID_COMMAND', 'titulo is required.');
   END IF;
 
-  -- sub-OTs: responsables propios (solo usuarios activos del workspace); si no vienen, los de la principal.
+  -- sub-OTs: el activo del payload debe ser de este workspace (la función es SECURITY DEFINER y
+  -- un trigger escribiría estado/períodos sobre un activo ajeno). Se pasa solo activo_id a propósito.
+  IF NULLIF(v_payload ->> 'activo_id', '') IS NOT NULL THEN
+    PERFORM public.assert_work_order_references_v1(v_workspace_id, jsonb_build_object('activo_id', v_payload -> 'activo_id'));
+  END IF;
+
+  -- sub-OTs: responsables propios (solo usuarios activos del workspace), en el orden del payload.
   v_asignados := CASE WHEN v_payload ? 'asignados_ids' THEN ARRAY(
-      SELECT u.id FROM public.usuarios u
+      SELECT u.id
+      FROM jsonb_array_elements_text(v_payload -> 'asignados_ids') WITH ORDINALITY a(v, ord)
+      JOIN public.usuarios u ON u.id = a.v::uuid
       WHERE u.workspace_id = v_workspace_id
         AND COALESCE(u.activo, true)
-        AND u.id IN (SELECT (jsonb_array_elements_text(v_payload -> 'asignados_ids'))::uuid))
-    ELSE COALESCE(v_parent.asignados_ids, ARRAY[]::uuid[]) END;
+      GROUP BY u.id
+      ORDER BY min(a.ord))
+    ELSE COALESCE(v_parent.asignados_ids, ARRAY[]::uuid[]) END; -- sin payload: los de la principal
 
   INSERT INTO public.work_order_commands (
     workspace_id, command_id, actor_id, command_type, payload_hash

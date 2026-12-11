@@ -3,6 +3,7 @@
 -- Esperado:
 --   RESULTADO 1) idx=1 asig=true prio=alta fin=2026-12-31 presu=- activo=-
 --   || 2) a=rechazado || 3) asig=true || 4) flag=true || 5) cerrada=rechazado
+--   || 6) activo=rechazado || 7) activo=ok
 do $prueba$
 declare
   c_ws    constant uuid := 'f1b64714-6de2-4d49-b6e4-5959553e94d7';
@@ -12,7 +13,7 @@ declare
   c_a     constant uuid := '0a9c063e-8c23-48c3-a5a9-37649d53e209';
   v_p uuid; v_q uuid; v_res jsonb; v_sub public.ordenes_trabajo%rowtype;
   v_d text;
-  r1 text; r2 text; r3 text; r4 text; r5 text;
+  r1 text; r2 text; r3 text; r4 text; r5 text; r6 text; r7 text;
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', c_owner, 'role', 'authenticated')::text, true);
   insert into public.ordenes_trabajo (workspace_id, titulo, descripcion, estado, prioridad, tipo, tipo_trabajo, presupuesto, asignados_ids, activo_id)
@@ -25,9 +26,9 @@ begin
   v_res := public.create_sub_work_order_v1(jsonb_build_object(
     'contract_version', 1, 'command_id', gen_random_uuid(), 'workspace_id', c_ws, 'actor_id', c_lider,
     'payload', jsonb_build_object('parent_id', v_p, 'titulo', 'Excavación zqxprueba',
-      'asignados_ids', jsonb_build_array(c_h), 'prioridad', 'alta', 'fecha_termino', '2026-12-31')));
+      'asignados_ids', jsonb_build_array(c_a, c_h), 'prioridad', 'alta', 'fecha_termino', '2026-12-31')));
   select * into v_sub from public.ordenes_trabajo where id = (v_res #>> '{data,work_order,id}')::uuid;
-  r1 := 'idx=' || v_sub.sub_indice || ' asig=' || (v_sub.asignados_ids = array[c_h])
+  r1 := 'idx=' || v_sub.sub_indice || ' asig=' || (v_sub.asignados_ids = array[c_a, c_h])
      || ' prio=' || v_sub.prioridad || ' fin=' || v_sub.fecha_termino
      || ' presu=' || coalesce(v_sub.presupuesto, '-') || ' activo=' || coalesce(v_sub.activo_id::text, '-');
 
@@ -76,5 +77,24 @@ begin
     r5 := 'cerrada=' || case when v_d ilike '%closed work orders%' then 'rechazado' else sqlerrm end;
   end;
 
-  raise exception 'RESULTADO 1) % || 2) % || 3) % || 4) % || 5) %', r1, r2, r3, r4, r5;
+  -- 6) activo de OTRO workspace: rechazado (id fijo de prod, activo de otro espacio)
+  begin
+    perform public.create_sub_work_order_v1(jsonb_build_object(
+      'contract_version', 1, 'command_id', gen_random_uuid(), 'workspace_id', c_ws, 'actor_id', c_owner,
+      'payload', jsonb_build_object('parent_id', v_p, 'titulo', 'Activo ajeno',
+        'activo_id', '75a6226a-7f78-4d14-bcd8-2b20fe191186')));
+    r6 := 'activo=permitido';
+  exception when others then
+    get stacked diagnostics v_d = pg_exception_detail;
+    r6 := 'activo=' || case when v_d ilike '%another workspace%' then 'rechazado' else sqlerrm end;
+  end;
+
+  -- 7) activo del mismo workspace: se guarda
+  v_res := public.create_sub_work_order_v1(jsonb_build_object(
+    'contract_version', 1, 'command_id', gen_random_uuid(), 'workspace_id', c_ws, 'actor_id', c_owner,
+    'payload', jsonb_build_object('parent_id', v_p, 'titulo', 'Activo propio',
+      'activo_id', (select id from public.activos where workspace_id = c_ws limit 1))));
+  r7 := 'activo=' || case when (v_res #>> '{data,work_order,activo_id}') is not null then 'ok' else 'nulo' end;
+
+  raise exception 'RESULTADO 1) % || 2) % || 3) % || 4) % || 5) % || 6) % || 7) %', r1, r2, r3, r4, r5, r6, r7;
 end $prueba$;
