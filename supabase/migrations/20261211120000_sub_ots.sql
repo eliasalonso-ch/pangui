@@ -3,6 +3,9 @@
 -- Aplicar SOLA en Pangui (yqwsryjbmlvcghnwnzik), nunca con db push. Compatible con la web
 -- y el mobile actuales: sus bandejas siguen filtrando parent_id is null hasta el deploy.
 
+-- Falla rápido si otra sesión retiene un lock sobre ordenes_trabajo, en vez de encolar bloqueando la app.
+set local lock_timeout = '5s';
+
 -- ── 1. Esquema, N°, cierre y borrado ───────────────────────────────────────
 
 alter table public.ordenes_trabajo
@@ -52,15 +55,19 @@ as $$
 declare
   v_padre record;
 begin
-  select id, parent_id, workspace_id into v_padre
+  select id, parent_id, workspace_id, estado, deleted_at into v_padre
   from public.ordenes_trabajo
   where id = new.parent_id
-  for update;
+  for no key update;
   if v_padre.id is null or v_padre.workspace_id is distinct from new.workspace_id then
     raise exception 'La OT principal no existe en este espacio' using errcode = 'P0001';
   end if;
   if v_padre.parent_id is not null then
     raise exception 'Una sub-OT no puede tener sub-OTs' using errcode = 'P0001';
+  end if;
+  -- Una principal cerrada o borrada no recibe etapas (la recurrencia clona las hijas bajo la OT nueva, pendiente).
+  if v_padre.estado in ('completado', 'cancelado') or v_padre.deleted_at is not null then
+    raise exception 'La OT principal está cerrada' using errcode = 'P0001';
   end if;
   select coalesce(max(sub_indice), 0) + 1 into new.sub_indice
   from public.ordenes_trabajo
@@ -70,7 +77,7 @@ begin
 end
 $$;
 
-create trigger trg_sub_ot_antes_insertar
+create or replace trigger trg_sub_ot_antes_insertar
 before insert on public.ordenes_trabajo
 for each row when (new.parent_id is not null)
 execute function public.fn_sub_ot_antes_insertar();
@@ -108,6 +115,7 @@ begin
   select string_agg(coalesce(public.sub_ot_codigo(h), '#' || h.numero), ', ' order by h.sub_indice) into v_faltan
   from public.ordenes_trabajo h
   where h.parent_id = new.id
+    and h.workspace_id = new.workspace_id -- parent_id se puede editar a mano: una hija de otro workspace no cuenta
     and h.deleted_at is null
     and h.estado not in ('completado', 'cancelado');
   if v_faltan is not null then
@@ -117,7 +125,7 @@ begin
 end
 $$;
 
-create trigger trg_exigir_subots_cerradas
+create or replace trigger trg_exigir_subots_cerradas
 before update of estado on public.ordenes_trabajo
 for each row when (
   new.estado = 'completado' and old.estado is distinct from 'completado'
@@ -134,12 +142,12 @@ as $$
 begin
   update public.ordenes_trabajo
   set deleted_at = new.deleted_at
-  where parent_id = new.id and deleted_at is null;
+  where parent_id = new.id and workspace_id = new.workspace_id and deleted_at is null;
   return null;
 end
 $$;
 
-create trigger trg_sub_ots_borrar_con_padre
+create or replace trigger trg_sub_ots_borrar_con_padre
 after update of deleted_at on public.ordenes_trabajo
 for each row when (old.deleted_at is null and new.deleted_at is not null and new.parent_id is null)
 execute function public.fn_sub_ots_borrar_con_padre();
@@ -147,8 +155,9 @@ execute function public.fn_sub_ots_borrar_con_padre();
 -- ── 2. Visibilidad ─────────────────────────────────────────────────────────
 
 -- ¿Soy responsable (líder) de esta OT? SECURITY DEFINER: se usa dentro de la policy de
--- ordenes_trabajo y no puede volver a pasar por ella. Queda ejecutable por anon (la policy
--- puede evaluarla para cualquier rol; sin sesión devuelve false).
+-- ordenes_trabajo y no puede volver a pasar por ella. Se concede a anon explícitamente (el ACL por
+-- defecto de public no lo hace): la policy aplica a PUBLIC y Postgres exige EXECUTE al evaluarla,
+-- si no todo SELECT anónimo daría 42501. Sin sesión devuelve false.
 create or replace function public.soy_lider_de(p_orden_id uuid)
 returns boolean
 language sql stable security definer set search_path = ''
@@ -159,6 +168,7 @@ as $$
       and (select auth.uid()) = any(coalesce(p.asignados_ids, '{}'::uuid[]))
   )
 $$;
+grant execute on function public.soy_lider_de(uuid) to anon, authenticated, service_role;
 
 -- Con solo_asignadas, el líder también ve todas las etapas de su OT.
 alter policy ordenes_select on public.ordenes_trabajo using (

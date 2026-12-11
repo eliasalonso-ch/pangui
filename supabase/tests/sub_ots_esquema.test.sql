@@ -5,12 +5,15 @@
 --   RESULTADO 1) idx=1,2 presu=-,- || 2) nieta=Una sub-OT no puede tener sub-OTs
 --   || 3) Faltan sub-OTs por cerrar: P9999-2 -> completado || 4) sinflag=completado
 --   || 5) codigo=ok || 6) borradas=1 || 7) default=true/false
+--   || 8) hija-ajena-ignorada=completado || 9) hija-de-cerrada=La OT principal está cerrada
 do $prueba$
 declare
   c_ws    constant uuid := 'f1b64714-6de2-4d49-b6e4-5959553e94d7';
   c_owner constant uuid := '17929bdc-a2c0-4139-8469-a239feaa0f44';
-  v_p uuid; v_h1 uuid; v_h2 uuid; v_q uuid; v_qh uuid; v_x uuid;
-  r1 text; r2 text; r3 text; r4 text; r5 text; r6 text; r7 text;
+  v_p uuid; v_h1 uuid; v_h2 uuid; v_q uuid; v_qh uuid; v_x uuid; v_aj uuid; v_pr uuid;
+  -- workspace ajeno (de prod: 94be4366…)
+  c_ws2    constant uuid := '94be4366-36e3-4c19-810e-cefc799c533e';
+  r1 text; r2 text; r3 text; r4 text; r5 text; r6 text; r7 text; r8 text; r9 text;
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', c_owner, 'role', 'authenticated')::text, true);
 
@@ -81,5 +84,29 @@ begin
   select 'default=' || string_agg(requiere_subots_cerradas::text, '/' order by parent_id nulls first)
   into r7 from public.ordenes_trabajo where id = v_x or parent_id = v_x;
 
-  raise exception 'RESULTADO 1) % || 2) % || 3) % || 4) % || 5) % || 6) % || 7) %', r1, r2, r3, r4, r5, r6, r7;
+  -- 8) parent_id editado a mano hacia una principal de OTRO workspace: esa hija no bloquea el cierre
+  -- (aquí se corre como postgres, sin RLS: simula el PATCH). Principal con la regla activa.
+  insert into public.ordenes_trabajo (workspace_id, titulo, descripcion, estado, prioridad, tipo, tipo_trabajo)
+  values (c_ws, 'Regla zqxprueba', '', 'pendiente', 'media', 'solicitud', 'reactiva') returning id into v_pr;
+  update public.ordenes_trabajo set requiere_subots_cerradas = true where id = v_pr;
+  insert into public.ordenes_trabajo (workspace_id, titulo, descripcion, estado, prioridad, tipo)
+  values (c_ws2, 'Ajena zqxprueba', '', 'pendiente', 'media', 'solicitud') returning id into v_aj;
+  update public.ordenes_trabajo set parent_id = v_pr where id = v_aj;
+  begin
+    update public.ordenes_trabajo
+    set estado = 'completado', cierre_forzado = true, cierre_forzado_motivo = 'prueba', cierre_forzado_por = c_owner
+    where id = v_pr;
+    r8 := 'hija-ajena-ignorada=' || (select estado from public.ordenes_trabajo where id = v_pr);
+  exception when others then r8 := 'hija-ajena-bloquea=' || sqlerrm;
+  end;
+
+  -- 9) no se crean etapas bajo una principal cerrada (v_pr ya está completada)
+  begin
+    insert into public.ordenes_trabajo (workspace_id, titulo, descripcion, estado, prioridad, tipo, parent_id)
+    values (c_ws, 'Hija de cerrada', '', 'pendiente', 'media', 'solicitud', v_pr);
+    r9 := 'hija-de-cerrada=aceptada';
+  exception when others then r9 := 'hija-de-cerrada=' || sqlerrm;
+  end;
+
+  raise exception 'RESULTADO 1) % || 2) % || 3) % || 4) % || 5) % || 6) % || 7) % || 8) % || 9) %', r1, r2, r3, r4, r5, r6, r7, r8, r9;
 end $prueba$;

@@ -6,6 +6,7 @@
 --   || 3) ctx=Principal zqxprueba abrir=false lideres=1 hermana=null
 --   || 4) busca=Etapa uno zqxprueba || 5) owner suelta=false
 --   || 6) lider-en-ambas suelta=false || 7) admin suelta=false || 8) otro-ws progreso=null codigo=null sin-ws progreso=null codigo=null
+--   || 9) anon ordenes=0
 -- Setup: el líder también está asignado a la etapa dos (caso 6) y el admin (sin solo_asignadas)
 -- a la etapa uno (caso 7). Los casos 1-5 no cambian: dependen de la visibilidad de cada usuario.
 do $prueba$
@@ -19,7 +20,7 @@ declare
   c_otro  constant uuid := '758af123-f5b1-4df5-aef4-c1f38f59ac83'; -- owner de OTRO workspace (94be4366…)
   c_sinws constant uuid := '00000000-0000-0000-0000-00000000dead'; -- autenticado sin fila en usuarios: my_workspace_id() null
   v_p uuid; v_s1 uuid; v_s2 uuid;
-  r1 text; r2 text; r3 text; r4 text; r5 text; r6 text; r7 text; r8 text;
+  r1 text; r2 text; r3 text; r4 text; r5 text; r6 text; r7 text; r8 text; r9 text;
   o_p public.ordenes_trabajo; o_s1 public.ordenes_trabajo;
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', c_owner, 'role', 'authenticated')::text, true);
@@ -78,6 +79,14 @@ begin
   r8 := r8 || ' sin-ws progreso=' || coalesce(public.subots_progreso(o_p)::text, 'null')
      || ' codigo=' || coalesce(public.sub_ot_codigo(o_s1), 'null');
 
+  -- 9) anon: la policy ordenes_select llama a soy_lider_de; sin EXECUTE para anon todo SELECT anónimo daría 42501
   execute 'reset role';
-  raise exception 'RESULTADO 1) % || 2) % || 3) % || 4) % || 5) % || 6) % || 7) % || 8) %', r1, r2, r3, r4, r5, r6, r7, r8;
+  execute 'set local role anon';
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  begin
+    r9 := 'anon ordenes=' || (select count(*) from public.ordenes_trabajo);
+  exception when others then r9 := 'anon error=' || sqlerrm;
+  end;
+  execute 'reset role';
+  raise exception 'RESULTADO 1) % || 2) % || 3) % || 4) % || 5) % || 6) % || 7) % || 8) % || 9) %', r1, r2, r3, r4, r5, r6, r7, r8, r9;
 end $prueba$;
