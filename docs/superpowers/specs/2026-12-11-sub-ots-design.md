@@ -34,7 +34,8 @@ Problemas encontrados:
 | Niveles | Un solo nivel. Una sub-OT no puede tener sub-OTs. |
 | Visibilidad | Técnico solo de la sub-OT: la ve en su bandeja con card distinta y encabezado de solo lectura de la principal; no abre la principal ni ve hermanas. Líder/admin: principal igual que hoy, sub-OTs dentro del detalle. |
 | Quién crea | owner/admin + cualquier asignado a la principal (líder), aunque el workspace tenga `crear_ot_solo_admins`. |
-| Numeración | `sub_indice` fijo en DB. Se muestra `{n_serie}-{sub_indice}` (P1245-1); sin `n_serie`: `#{numero_padre}-{sub_indice}`. Sigue teniendo su `numero` interno. |
+| Numeración | `sub_indice` fijo en DB. Se muestra `{base}-{sub_indice}` con base = N° de presupuesto de la principal (`P1245`, columna `presupuesto`, sin "Rev.N") → si no `n_serie` → si no `#numero`. Lo calcula la DB (`sub_ot_codigo`), no el cliente. Sigue teniendo su `numero` interno. |
+| RLS del líder | Con `solo_asignadas`, el líder (técnico asignado a la principal) también ve todas las sub-OTs de su OT: `ordenes_select` suma `parent_id is not null and soy_lider_de(parent_id)`. |
 | Regla de cierre | Flag por OT `requiere_subots_cerradas`, default por workspace (patrón `requiere_*`). Cancelada cuenta como cerrada. Bloqueo en DB. |
 | Timer | Cada sub-OT con timer propio; la principal conserva el suyo. Total de la principal = propio + suma de sub-OTs, calculado al mostrar (no se guarda). Se elimina el espejo de 3 regímenes. El timer no entra al cobro de h.h (regla: hojas + comentarios). |
 | Cobro | Una sola línea por la principal, con las hojas de cada sub-OT agrupadas por etapa. "Ejecutado sin OC" solo al cerrar la principal. |
