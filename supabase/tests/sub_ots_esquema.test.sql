@@ -85,13 +85,16 @@ begin
   into r7 from public.ordenes_trabajo where id = v_x or parent_id = v_x;
 
   -- 8) parent_id editado a mano hacia una principal de OTRO workspace: esa hija no bloquea el cierre
-  -- (aquí se corre como postgres, sin RLS: simula el PATCH). Principal con la regla activa.
+  -- (corre como postgres, sin RLS: simula el PATCH del dueño de la OT ajena; la guardia de OTs recibidas lee los claims).
+  -- Principal con la regla activa.
   insert into public.ordenes_trabajo (workspace_id, titulo, descripcion, estado, prioridad, tipo, tipo_trabajo)
   values (c_ws, 'Regla zqxprueba', '', 'pendiente', 'media', 'solicitud', 'reactiva') returning id into v_pr;
   update public.ordenes_trabajo set requiere_subots_cerradas = true where id = v_pr;
   insert into public.ordenes_trabajo (workspace_id, titulo, descripcion, estado, prioridad, tipo)
   values (c_ws2, 'Ajena zqxprueba', '', 'pendiente', 'media', 'solicitud') returning id into v_aj;
+  perform set_config('request.jwt.claims', json_build_object('sub', '758af123-f5b1-4df5-aef4-c1f38f59ac83', 'role', 'authenticated')::text, true);
   update public.ordenes_trabajo set parent_id = v_pr where id = v_aj;
+  perform set_config('request.jwt.claims', json_build_object('sub', c_owner, 'role', 'authenticated')::text, true);
   begin
     update public.ordenes_trabajo
     set estado = 'completado', cierre_forzado = true, cierre_forzado_motivo = 'prueba', cierre_forzado_por = c_owner
