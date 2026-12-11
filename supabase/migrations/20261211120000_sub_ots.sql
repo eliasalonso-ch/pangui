@@ -141,3 +141,147 @@ create trigger trg_sub_ots_borrar_con_padre
 after update of deleted_at on public.ordenes_trabajo
 for each row when (old.deleted_at is null and new.deleted_at is not null and new.parent_id is null)
 execute function public.fn_sub_ots_borrar_con_padre();
+
+-- ── 2. Visibilidad ─────────────────────────────────────────────────────────
+
+-- ¿Soy responsable (líder) de esta OT? SECURITY DEFINER: se usa dentro de la policy de
+-- ordenes_trabajo y no puede volver a pasar por ella. Queda ejecutable por anon (la policy
+-- puede evaluarla para cualquier rol; sin sesión devuelve false).
+create or replace function public.soy_lider_de(p_orden_id uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.ordenes_trabajo p
+    where p.id = p_orden_id
+      and (select auth.uid()) = any(coalesce(p.asignados_ids, '{}'::uuid[]))
+  )
+$$;
+
+-- Con solo_asignadas, el líder también ve todas las etapas de su OT.
+alter policy ordenes_select on public.ordenes_trabajo using (
+  (workspace_id = (select public.my_workspace_id()))
+  and (
+    (not (select public.solo_asignadas_para_mi()))
+    or ((select auth.uid()) = any(coalesce(asignados_ids, '{}'::uuid[])))
+    or (parent_id is not null and public.soy_lider_de(parent_id))
+  )
+);
+
+-- Sub-OT "suelta": me la asignaron y no soy líder de la principal → va en mi bandeja.
+-- Campo calculado: .or("parent_id.is.null,es_sub_suelta.is.true").
+create or replace function public.es_sub_suelta(o public.ordenes_trabajo)
+returns boolean
+language sql stable set search_path = ''
+as $$
+  select o.parent_id is not null
+     and (select auth.uid()) = any(coalesce(o.asignados_ids, '{}'::uuid[]))
+     and not public.soy_lider_de(o.parent_id)
+$$;
+
+-- Progreso para el chip de la bandeja: {"total": n, "cerradas": m}, null sin etapas.
+-- SECURITY DEFINER: cuenta todas las etapas aunque la RLS esconda alguna.
+create or replace function public.subots_progreso(o public.ordenes_trabajo)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select case when count(*) = 0 then null else jsonb_build_object(
+           'total', count(*),
+           'cerradas', count(*) filter (where s.estado in ('completado', 'cancelado'))) end
+  from public.ordenes_trabajo s
+  where o.parent_id is null
+    and s.parent_id = o.id
+    and s.deleted_at is null
+    and (public.my_workspace_id() is null or s.workspace_id = public.my_workspace_id())
+$$;
+revoke execute on function public.subots_progreso(public.ordenes_trabajo) from public, anon;
+grant execute on function public.subots_progreso(public.ordenes_trabajo) to authenticated, service_role;
+
+-- Encabezado de solo lectura de la principal para quien ve la etapa (aunque no vea la
+-- principal). null si quien llama no puede ver la sub-OT.
+create or replace function public.sub_ot_contexto(p_sub_id uuid)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', p.id,
+    'codigo', public.sub_ot_codigo(s),
+    'numero', p.numero,
+    'presupuesto', p.presupuesto,
+    'n_serie', p.n_serie,
+    'titulo', p.titulo,
+    'ubicacion', (select concat_ws(' · ', u.edificio, u.detalle) from public.ubicaciones u where u.id = p.ubicacion_id),
+    'lideres', coalesce((
+      select jsonb_agg(jsonb_build_object('id', us.id, 'nombre', us.nombre) order by us.nombre)
+      from public.usuarios us
+      where us.id = any(coalesce(p.asignados_ids, '{}'::uuid[]))), '[]'::jsonb),
+    'puede_abrir', not public.solo_asignadas_para_mi()
+                   or (select auth.uid()) = any(coalesce(p.asignados_ids, '{}'::uuid[]))
+  )
+  from public.ordenes_trabajo s
+  join public.ordenes_trabajo p on p.id = s.parent_id
+  where s.id = p_sub_id
+    and s.deleted_at is null
+    and s.workspace_id = public.my_workspace_id()
+    and (not public.solo_asignadas_para_mi()
+         or (select auth.uid()) = any(coalesce(s.asignados_ids, '{}'::uuid[]))
+         or (select auth.uid()) = any(coalesce(p.asignados_ids, '{}'::uuid[])))
+$$;
+revoke execute on function public.sub_ot_contexto(uuid) from public, anon;
+grant execute on function public.sub_ot_contexto(uuid) to authenticated, service_role;
+
+-- Búsqueda: igual que en prod, salvo que también devuelve las sub-OTs sueltas.
+CREATE OR REPLACE FUNCTION public.search_ordenes_v1(p_workspace_id uuid, p_query text, p_limit integer DEFAULT 300)
+ RETURNS SETOF ordenes_trabajo
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with me as (
+    select
+      u.id as user_id,
+      u.workspace_id,
+      (u.rol = 'member' and coalesce(u.solo_asignadas, false)) as restricted
+    from public.usuarios u
+    where u.id = (select auth.uid())
+  ),
+  q as (
+    -- Escape LIKE metacharacters so a literal %, _ or backslash stays literal.
+    select '%' ||
+      replace(replace(replace(btrim(p_query), '\', '\\'), '%', '\%'), '_', '\_')
+      || '%' as pattern
+  )
+  select o.*
+  from public.ordenes_trabajo o
+  left join public.ubicaciones   ub on ub.id = o.ubicacion_id
+  left join public.lugares       lu on lu.id = o.lugar_id
+  left join public.activos       ac on ac.id = o.activo_id
+  left join public.categorias_ot ca on ca.id = o.categoria_id
+  cross join q
+  -- SECURITY DEFINER bypasses RLS, so p_workspace_id must NOT be trusted from
+  -- the client: pin the search to the caller's OWN workspace and require the
+  -- requested one to match it. Otherwise any authenticated user could pass an
+  -- arbitrary workspace_id and read another tenant's orders.
+  where o.workspace_id = (select workspace_id from me)
+    and o.workspace_id = p_workspace_id
+    and (o.parent_id is null or public.es_sub_suelta(o))
+    and o.deleted_at is null
+    -- Mirror aplicarVisibilidad(): only a restricted member is narrowed, and
+    -- only to OTs they are assigned to.
+    and (
+      not (select restricted from me)
+      or o.asignados_ids @> array[(select user_id from me)]
+    )
+    and (
+      o.titulo         ilike q.pattern escape '\'
+      or o.descripcion ilike q.pattern escape '\'
+      or o.solicitante ilike q.pattern escape '\'
+      or ub.edificio   ilike q.pattern escape '\'
+      or ub.detalle    ilike q.pattern escape '\'
+      or lu.nombre     ilike q.pattern escape '\'
+      or ac.nombre     ilike q.pattern escape '\'
+      or ca.nombre     ilike q.pattern escape '\'
+    )
+  order by o.created_at desc
+  limit least(coalesce(p_limit, 300), 1000);
+$function$;
