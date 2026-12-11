@@ -996,7 +996,23 @@ export default function OrdenesBandeja({
               // técnico, o una restaurada de la papelera) solo vive en el
               // snapshot. Antes esto disparaba refreshList y, con él, la
               // descarga completa del workspace por UNA fila que ya tenemos.
-              if (row.parent_id) return;
+              // Una etapa: si es suelta (técnico restringido) va al snapshot como
+              // cualquier OT; si no, solo cambia el chip "1/3" de su principal.
+              if (row.parent_id && !row.es_sub_suelta) {
+                const parentId = row.parent_id;
+                fetchOrdenListItem(parentId)
+                  .then(p => {
+                    if (!p) return;
+                    // Solo reemplaza donde la principal ya está: no la agrega a ningún snapshot.
+                    const swap = (prev: OrdenBulkItem[] | null | undefined) =>
+                      prev ? prev.map(o => o.id === parentId ? p : o) : prev;
+                    setOrdenes(prev => prev.map(o => o.id === parentId ? p : o));
+                    setAllOrdenesForCounts(prev => swap(prev) ?? null);
+                    queryClient.setQueryData<OrdenBulkItem[]>(["ordenes-snapshot", wsId], prev => swap(prev) ?? undefined);
+                  })
+                  .catch(() => { /* transitorio */ });
+                return;
+              }
               const upsert = (prev: OrdenBulkItem[] | null | undefined) => {
                 if (!prev) return prev;
                 return prev.some(o => o.id === row.id)

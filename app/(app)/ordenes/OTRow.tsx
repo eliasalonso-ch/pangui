@@ -8,9 +8,10 @@ import {
   CheckCircle2, Circle,
   Minus, Pause, Check, RotateCw, UserRoundX, UserRoundCheck,
   ArrowUp, ArrowDown, AlertTriangle, FlagTriangleRight, ClipboardCheck,
-  Printer, PrinterCheck, Loader2, BadgeDollarSign,
+  Printer, PrinterCheck, Loader2, BadgeDollarSign, GitBranch,
   type LucideIcon,
 } from "lucide-react";
+import { etapaBase } from "@/lib/sub-ots";
 import { COLORES_BANDERA, type OTBandera } from "@/lib/ot-banderas";
 import type { OTImpresion } from "@/lib/ot-impresiones";
 import type { OTCobro } from "@/lib/ot-cobros";
@@ -739,6 +740,9 @@ function OTRow({ orden, usuarios, isSelected, onClick, onPrefetch, myId, onAssig
   // description text actually changes, not on every parent re-render.
   const meta      = useMemo(() => parseDescMeta(orden.descripcion ?? null), [orden.descripcion]);
   const titulo    = orden.titulo || meta.descripcion?.slice(0, 80) || "Sin título";
+  // Sub-OT: el N° es el de la etapa (P1245-1), no el "N° OT" heredado en la descripción.
+  const codigoEtapa = orden.parent_id ? orden.sub_ot_codigo ?? null : null;
+  const progreso = orden.subots_progreso ?? null;
   const [copied, setCopied] = useState(false);
   const [dropOpen, setDropOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -813,7 +817,12 @@ function OTRow({ orden, usuarios, isSelected, onClick, onPrefetch, myId, onAssig
       {/* Top: row number + N°OT + due date */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", }}>
         <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          {meta.nOT && (
+          {codigoEtapa ? (
+            <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 14, color: "var(--brand-fg)", fontFamily: "var(--font-mono)", letterSpacing: "0.02em" }}>
+              <GitBranch size={14} style={{ flexShrink: 0 }} />
+              {codigoEtapa}
+            </span>
+          ) : meta.nOT && (
             <span style={{ display: "flex", alignItems: "center", gap: 3 }}>
               <span style={{ fontSize: 14, fontWeight: 400, color: "var(--brand-fg)", fontFamily: "var(--font-mono)", letterSpacing: "0.02em" }}>
                 {meta.nOT}
@@ -886,7 +895,9 @@ function OTRow({ orden, usuarios, isSelected, onClick, onPrefetch, myId, onAssig
         height: 20, lineHeight: "20px",
         overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
       }}>
-        {meta.hito && <><span style={{ color: "var(--fg-4)" }}>ITO:</span> {meta.hito}</>}
+        {codigoEtapa
+          ? <><span style={{ color: "var(--fg-4)" }}>Sub-OT de</span> {etapaBase(codigoEtapa)}</>
+          : meta.hito && <><span style={{ color: "var(--fg-4)" }}>ITO:</span> {meta.hito}</>}
       </p>
 
       {/* Bottom row */}
@@ -927,6 +938,13 @@ function OTRow({ orden, usuarios, isSelected, onClick, onPrefetch, myId, onAssig
           {orden.prioridad !== "ninguna" && (
             <RowBadge icon={prio.icon} iconColor={prio.color}>
               {prio.label}
+            </RowBadge>
+          )}
+
+          {/* Principal con etapas: cuántas van cerradas. */}
+          {progreso && (
+            <RowBadge icon={GitBranch} iconColor={progreso.cerradas === progreso.total ? "var(--success)" : "var(--fg-3)"}>
+              {progreso.cerradas}/{progreso.total}
             </RowBadge>
           )}
 
