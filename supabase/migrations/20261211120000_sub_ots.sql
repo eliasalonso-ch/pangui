@@ -825,6 +825,7 @@ execute function private.electrilam_presupuesto_terminado();
 -- con "P1245-1 <etapa> · " en el nombre: Cobros (lineasDeOt) pone un título por hoja cuando
 -- hay ≥2, así el material sale separado por etapa sin cambiar la app de Electrilam.
 -- Tiempo y responsables = toda la familia (respaldo de h.h cuando la hoja no las trae).
+-- Una etapa cancelada no se cobra: no aporta hojas, tiempo ni responsables.
 create or replace function public.electrilam_cobros_traer(p_clave text, p_desde date, p_excluir uuid[] default '{}'::uuid[])
 returns jsonb
 language plpgsql stable security definer
@@ -846,7 +847,7 @@ begin
                                     union all
                                     select unnest(s.asignados_ids)
                                     from public.ordenes_trabajo s
-                                    where s.parent_id = o.id and s.deleted_at is null) z(a)) end,
+                                    where s.parent_id = o.id and s.deleted_at is null and s.estado <> 'cancelado') z(a)) end,
       'ubicacion_texto', o.ubicacion_texto, 'lugar', o.lugar,
       'edificio', u.edificio, 'detalle', u.detalle, 'lugar_nombre', l.nombre,
       'completado_en', o.completado_en, 'cobrada_at', c.cobrada_at,
@@ -865,7 +866,7 @@ begin
           union all
           select s.id, s.sub_indice, concat_ws(' ', public.sub_ot_codigo(s), s.titulo)
           from public.ordenes_trabajo s
-          where s.parent_id = o.id and s.deleted_at is null
+          where s.parent_id = o.id and s.deleted_at is null and s.estado <> 'cancelado'
         ) x
         join public.hojas_inventario h on h.orden_id = x.orden_id
         left join public.usuarios us on us.id = h.created_by), '[]'::jsonb)
@@ -877,7 +878,7 @@ begin
     cross join lateral (
       select count(*) as n, coalesce(sum(s.tiempo_total_segundos), 0) as segundos
       from public.ordenes_trabajo s
-      where s.parent_id = o.id and s.deleted_at is null
+      where s.parent_id = o.id and s.deleted_at is null and s.estado <> 'cancelado'
     ) fam
     where o.workspace_id = ws and o.parent_id is null
       and o.estado = 'completado' and o.deleted_at is null
