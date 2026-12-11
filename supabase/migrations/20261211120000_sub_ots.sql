@@ -793,3 +793,86 @@ BEGIN
   RETURN v_result;
 END;
 $function$;
+
+-- ── 4. Electrilam: el presupuesto y el cobro son de la principal ───────────
+
+-- El aviso «Ejecutado sin OC» sale solo cuando se cierra la principal.
+drop trigger if exists electrilam_presupuesto_terminado on public.ordenes_trabajo;
+create trigger electrilam_presupuesto_terminado
+after update of estado, presupuesto, tipo_trabajo on public.ordenes_trabajo
+for each row
+when (
+  new.workspace_id = 'f1b64714-6de2-4d49-b6e4-5959553e94d7'
+  and new.parent_id is null
+  and new.estado = 'completado' and new.tipo_trabajo = 'presupuesto' and new.deleted_at is null
+  and coalesce(new.presupuesto, '') <> ''
+  and (old.estado is distinct from new.estado or old.presupuesto is distinct from new.presupuesto
+       or old.tipo_trabajo is distinct from new.tipo_trabajo)
+)
+execute function private.electrilam_presupuesto_terminado();
+
+-- Cobros trae solo principales. Las hojas de cada etapa van después de las de la principal,
+-- con "P1245-1 <etapa> · " en el nombre: Cobros (lineasDeOt) pone un título por hoja cuando
+-- hay ≥2, así el material sale separado por etapa sin cambiar la app de Electrilam.
+-- Tiempo y responsables = toda la familia (respaldo de h.h cuando la hoja no las trae).
+create or replace function public.electrilam_cobros_traer(p_clave text, p_desde date, p_excluir uuid[] default '{}'::uuid[])
+returns jsonb
+language plpgsql stable security definer
+set search_path to ''
+as $function$
+declare ws constant uuid := 'f1b64714-6de2-4d49-b6e4-5959553e94d7';
+begin
+  if not private.electrilam_clave_ok(p_clave) then raise exception 'clave inválida' using errcode = '42501'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', o.id, 'numero', o.numero, 'n_serie', o.n_serie, 'numero_meconecta', o.numero_meconecta,
+      'descripcion', o.descripcion, 'titulo', o.titulo, 'observacion', o.observacion, 'solicitante', o.solicitante,
+      'hito', o.hito, 'tipo_trabajo', o.tipo_trabajo, 'prioridad', o.prioridad,
+      'tiempo_total_segundos', case when fam.n = 0 then o.tiempo_total_segundos
+                                    else coalesce(o.tiempo_total_segundos, 0) + fam.segundos end,
+      'asignados', case when fam.n = 0 then coalesce(cardinality(o.asignados_ids), 0)
+                        else (select count(distinct z.a)
+                              from (select unnest(o.asignados_ids)
+                                    union all
+                                    select unnest(s.asignados_ids)
+                                    from public.ordenes_trabajo s
+                                    where s.parent_id = o.id and s.deleted_at is null) z(a)) end,
+      'ubicacion_texto', o.ubicacion_texto, 'lugar', o.lugar,
+      'edificio', u.edificio, 'detalle', u.detalle, 'lugar_nombre', l.nombre,
+      'completado_en', o.completado_en, 'cobrada_at', c.cobrada_at,
+      'hojas', coalesce((
+        select jsonb_agg(jsonb_build_object(
+            'tipo', h.tipo,
+            'nombre', case when x.etapa is null then h.nombre
+                           else x.etapa || ' · ' || coalesce(h.nombre, 'Hoja') end,
+            'columnas', h.columnas, 'created_at', h.created_at,
+            'autor', us.nombre,
+            'filas', coalesce((select jsonb_agg(jsonb_build_object('orden', f.orden, 'celdas', f.celdas) order by f.orden)
+                               from public.hojas_inventario_filas f where f.hoja_id = h.id), '[]'::jsonb))
+          order by x.ord, h.created_at)
+        from (
+          select o.id as orden_id, 0 as ord, null::text as etapa
+          union all
+          select s.id, s.sub_indice, concat_ws(' ', public.sub_ot_codigo(s), s.titulo)
+          from public.ordenes_trabajo s
+          where s.parent_id = o.id and s.deleted_at is null
+        ) x
+        join public.hojas_inventario h on h.orden_id = x.orden_id
+        left join public.usuarios us on us.id = h.created_by), '[]'::jsonb)
+    ) order by o.completado_en)
+    from public.ordenes_trabajo o
+    left join public.ubicaciones u on u.id = o.ubicacion_id
+    left join public.lugares l on l.id = o.lugar_id
+    left join public.ot_cobros c on c.orden_id = o.id
+    cross join lateral (
+      select count(*) as n, coalesce(sum(s.tiempo_total_segundos), 0) as segundos
+      from public.ordenes_trabajo s
+      where s.parent_id = o.id and s.deleted_at is null
+    ) fam
+    where o.workspace_id = ws and o.parent_id is null
+      and o.estado = 'completado' and o.deleted_at is null
+      and o.completado_en >= p_desde::timestamp at time zone 'America/Santiago'
+      and c.cobrada_at is null
+      and o.id <> all (coalesce(p_excluir, '{}'))
+  ), '[]'::jsonb);
+end $function$;
