@@ -62,6 +62,13 @@ export type CreateSubWorkOrderPayloadV1 = {
   titulo: string;
   inheritance_policy: "operational" | "minimal";
   include_all_procedures?: boolean;
+  // sub-OTs: responsables y datos propios de la etapa (sin ellos hereda de la principal)
+  asignados_ids?: string[];
+  descripcion?: string;
+  prioridad?: string;
+  fecha_inicio?: string | null;
+  fecha_termino?: string | null;
+  activo_id?: string | null;
 };
 
 export type EditWorkOrderChangesV1 = Omit<Partial<CreateWorkOrderPayloadV1>, "tipo_trabajo"> & {
@@ -69,6 +76,7 @@ export type EditWorkOrderChangesV1 = Omit<Partial<CreateWorkOrderPayloadV1>, "ti
   requiere_materiales?: boolean;
   requiere_hoja?: boolean;
   requiere_fotos?: boolean;
+  requiere_subots_cerradas?: boolean;
 };
 
 export type EditWorkOrderPayloadV1 = {
@@ -131,7 +139,10 @@ export class WorkOrderCommandError extends Error {
   readonly expected: boolean;
 
   constructor(code: string, details?: string) {
-    super(COMMAND_ERROR_MESSAGES[code] ?? details ?? "No se pudo completar la acción sobre la OT.");
+    // Un código de comando es MAYÚSCULAS_CON_GUION; cualquier otro texto es el
+    // mensaje legible de un trigger (p. ej. "Faltan sub-OTs por cerrar: P1245-1").
+    const legible = /^[A-Z_]+$/.test(code) ? undefined : code;
+    super(COMMAND_ERROR_MESSAGES[code] ?? details ?? legible ?? "No se pudo completar la acción sobre la OT.");
     this.name = "WorkOrderCommandError";
     this.code = code;
     this.details = details;

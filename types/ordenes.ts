@@ -286,6 +286,22 @@ export interface ActividadOT {
 
 // ─── Main order type ──────────────────────────────────────────────────────────
 
+/** Progreso de las etapas de una principal (campo calculado subots_progreso). */
+export interface SubotsProgreso { total: number; cerradas: number }
+
+/** Encabezado de solo lectura de la principal, para quien ve la etapa (RPC sub_ot_contexto). */
+export interface SubOtContexto {
+  id: string;
+  codigo: string | null;
+  numero: number | null;
+  presupuesto: string | null;
+  n_serie: string | null;
+  titulo: string | null;
+  ubicacion: string | null;
+  lideres: { id: string; nombre: string }[];
+  puede_abrir: boolean;
+}
+
 export interface OrdenTrabajo {
   id: string;
   workspace_id: string | null;
@@ -334,6 +350,13 @@ export interface OrdenTrabajo {
   requiere_materiales: boolean;
   requiere_hoja: boolean;
   requiere_fotos: boolean;
+  // Sub-OTs. requiere_subots_cerradas solo trae algo en el select del detalle;
+  // los otros tres son campos calculados de PostgREST (sub_ot_codigo, subots_progreso, es_sub_suelta).
+  requiere_subots_cerradas?: boolean;
+  sub_indice?: number | null;
+  sub_ot_codigo?: string | null;
+  subots_progreso?: SubotsProgreso | null;
+  es_sub_suelta?: boolean;
   // When the OT was completed. Stamped by a trigger on every completion path
   // and cleared on reopen; drives the "Completadas recientemente" sort.
   completado_en?: string | null;
@@ -374,7 +397,7 @@ export type OrdenListItem = Pick<
   | "iniciado_at" | "en_ejecucion" | "tiempo_total_segundos" | "completado_en"
   | "categorias_ot" | "ubicaciones" | "activos" | "lugar"
   | "_pending"
-> & Partial<Pick<OrdenTrabajo, "proxima_ejecucion" | "recurrencia_origen_id" | "recurrencia_iteracion" | "categoria_ids">>;
+> & Partial<Pick<OrdenTrabajo, "proxima_ejecucion" | "recurrencia_origen_id" | "recurrencia_iteracion" | "categoria_ids" | "sub_ot_codigo" | "subots_progreso" | "es_sub_suelta">>;
 
 // ─── Bulk item (workspace-wide snapshot for counts + filtered lists) ──────────
 

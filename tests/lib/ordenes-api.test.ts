@@ -57,10 +57,12 @@ function chain(final: () => any) {
 }
 
 const mockFrom = vi.fn();
+const mockRpc = vi.fn();
 
 vi.mock("@/lib/supabase", () => ({
   createClient: () => ({
     from: mockFrom,
+    rpc: mockRpc,
     auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null }, error: null }) },
   }),
 }));
@@ -299,51 +301,24 @@ describe("createOrden characterization contract", () => {
   });
 });
 
-describe("createSubOrden characterization contract", () => {
-  it("characterizes the narrower web sub-OT inheritance", async () => {
-    const parent = {
-      id: "parent-1",
-      workspace_id: "ws-1",
-      creado_por: "user-1",
-      descripcion: "No se copia actualmente",
-      tipo_trabajo: "preventiva",
-      prioridad: "media",
-      asignados_ids: ["tech-1"],
-      ubicacion_id: "ubi-1",
-      lugar_id: "lugar-1",
-      sociedad_id: "soc-1",
-      fecha_inicio: "2026-07-25",
-      fecha_termino: "2026-07-26",
-      requiere_materiales: true,
-      requiere_hoja: true,
-      requiere_fotos: true,
-      categoria_id: "cat-1",
-      activo_id: "activo-1",
-      n_serie: "SERIE-1",
-    };
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "ordenes_trabajo") {
-        return chain(() => ({ data: { ...parent, id: "child-1", parent_id: "parent-1" }, error: null }));
-      }
-      if (table === "ot_procedimientos") return chain(() => ({ data: [], error: null }));
-      return chain(() => ({ error: null }));
-    });
+describe("createSubOrden", () => {
+  it("crea la etapa por create_sub_work_order_v1 y devuelve el id", async () => {
+    mockRpc.mockResolvedValue({ data: { data: { work_order: { id: "child-1" } } }, error: null });
+    const parent = { id: "parent-1", workspace_id: "ws-1" };
 
-    await createSubOrden("parent-1", "Hija", parent as any);
+    const id = await createSubOrden(parent as any, {
+      titulo: "  Hija ", asignados_ids: ["tech-1"], prioridad: "media",
+      fecha_inicio: null, fecha_termino: null, descripcion: "  ",
+    }, "user-1");
 
-    const childInsert = mockInsert.mock.calls[0][0];
-    expect(childInsert).toEqual(expect.objectContaining({
-      parent_id: "parent-1",
-      descripcion: "",
-      ubicacion_id: "ubi-1",
-      lugar_id: "lugar-1",
-      sociedad_id: "soc-1",
-      requiere_hoja: true,
+    expect(id).toBe("child-1");
+    const [name, args] = mockRpc.mock.calls[0];
+    expect(name).toBe("create_sub_work_order_v1");
+    expect(args.p_command.payload).toEqual(expect.objectContaining({
+      parent_id: "parent-1", titulo: "Hija", asignados_ids: ["tech-1"], inheritance_policy: "operational",
     }));
-    expect(childInsert).not.toHaveProperty("categoria_id");
-    expect(childInsert).not.toHaveProperty("activo_id");
-    expect(childInsert).not.toHaveProperty("n_serie");
-    expect(mockFrom).not.toHaveBeenCalledWith("hojas_inventario");
+    // descripción vacía: no se manda, hereda la de la principal
+    expect(args.p_command.payload).not.toHaveProperty("descripcion");
   });
 });
 

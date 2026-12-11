@@ -92,6 +92,22 @@ describe("work-order command v1 web adapter", () => {
     });
   });
 
+  it("shows a trigger's own message when it is not a command code", async () => {
+    rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "Faltan sub-OTs por cerrar: P1245-1, P1245-3" } });
+    const command = {
+      contract_version: 1 as const,
+      command_id: "0b8e5a4e-2f1c-4c11-9a51-1f9f7b1f3c11",
+      workspace_id: "f1b64714-6de2-4d49-b6e4-5959553e94d7",
+      actor_id: "17929bdc-a2c0-4139-8469-a239feaa0f44",
+      payload: { ot_id: "f2326b35-dae7-4c18-b10a-aa9202e33e66", expected_updated_at: "2026-12-11T18:00:00Z", action: "complete" as const },
+    };
+
+    await expect(transitionWorkOrderV1(command)).rejects.toMatchObject({
+      message: "Faltan sub-OTs por cerrar: P1245-1, P1245-3",
+      expected: true,
+    });
+  });
+
   it("separates unmet business rules from genuine faults", () => {
     // Drives the Sentry severity split: expected codes become warnings, the
     // rest keep paging. Guards against a new code silently defaulting to

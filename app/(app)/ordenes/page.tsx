@@ -3,7 +3,7 @@ import { createServerSupabase, getServerUser, shouldRedirectToLogin } from "@/li
 import SesionNoDisponible from "@/components/SesionNoDisponible";
 import OrdenesBandeja from "./OrdenesBandeja";
 import type { OrdenListItem, Usuario, Ubicacion, Activo, CategoriaOT, LugarEspecifico, Sociedad } from "@/types/ordenes";
-import { LIST_SELECT, ORDENES_PAGE_SIZE } from "@/lib/ordenes-api";
+import { LIST_SELECT, aplicarRaiz, ORDENES_PAGE_SIZE } from "@/lib/ordenes-api";
 import { chileDateKey } from "./date-utils";
 
 interface PageProps {
@@ -60,11 +60,12 @@ export default async function OrdenesPage({ searchParams }: PageProps) {
 
   const [ordenes, usuarios, ubicaciones, lugares, sociedades, activos, categorias] = await Promise.all([
     (() => {
-      const q = sb.from("ordenes_trabajo")
-        .select(LIST_SELECT)
-        .in("workspace_id", alcance)
-        .is("parent_id", null)
-        .is("deleted_at", null);
+      const q = aplicarRaiz(
+        sb.from("ordenes_trabajo")
+          .select(LIST_SELECT)
+          .in("workspace_id", alcance),
+        soloAsignadasId ?? null,
+      ).is("deleted_at", null);
       const scoped = soloAsignadasId ? q.contains("asignados_ids", [soloAsignadasId]) : q;
       // When an alert supplied ids, show exactly those and skip the page cap:
       // an aggregate never names more OTs than fit comfortably in one screen.

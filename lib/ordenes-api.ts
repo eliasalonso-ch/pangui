@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase";
 import { withSupabaseAuthRetry } from "@/lib/supabase-auth-retry";
 import { ensureOtCategoria } from "@/lib/cuotas-client";
 import type {
-  OrdenTrabajo, OrdenListItem, OrdenBulkItem, OrdenCalendarExtra, ActividadOT, ActividadTipo,
+  OrdenTrabajo, SubOtContexto, OrdenListItem, OrdenBulkItem, OrdenCalendarExtra, ActividadOT, ActividadTipo,
   Estado, Prioridad, TipoTrabajo, ClasificacionOT, Recurrencia, RecurrenciaConfig, OTLink,
 } from "@/types/ordenes";
 import {
@@ -12,6 +12,7 @@ import {
 import {
   WORK_ORDER_COMMANDS_V1_ENABLED,
   createWorkOrderV1,
+  createSubWorkOrderV1,
   editWorkOrderV1,
   transitionWorkOrderV1,
   type WorkOrderActionV1,
@@ -155,6 +156,7 @@ export const ORDEN_SELECT = `
   iniciado_at, pausado_at, en_ejecucion, tiempo_total_segundos, tiempo_estimado,
   recurrencia, recurrencia_config, proxima_ejecucion, recurrencia_origen_id, recurrencia_iteracion, parent_id,
   requiere_materiales, requiere_hoja, requiere_fotos,
+  requiere_subots_cerradas, sub_indice, sub_ot_codigo, subots_progreso,
   cierre_forzado, cierre_forzado_motivo, cierre_forzado_por, cierre_forzado_at,
   imagen_url, fotos_urls, links,
   activos (id, nombre, imagen_url, estado, numero_serie, criticidad, fecha_garantia,
@@ -172,7 +174,7 @@ export const LIST_SELECT = `
   recurrencia_origen_id, recurrencia_iteracion, created_at, updated_at,
   n_serie, solicitante, hito,
   categoria_id, categoria_ids, ubicacion_id, activo_id, creado_por, asignados_ids,
-  numero, parent_id,
+  numero, parent_id, sub_ot_codigo, subots_progreso, es_sub_suelta,
   iniciado_at, en_ejecucion, tiempo_total_segundos,
   completado_en,
   categorias_ot (nombre, icono, color),
@@ -206,6 +208,8 @@ export const LIST_SELECT = `
  *     extra viven SOLO en este array (categoria_id guarda una sola). Como este
  *     select es justamente el que se renderiza cuando hay un filtro activo,
  *     sacarlo haria que el filtro de categorías se coma OTs que si coinciden.
+ *   - sub_ot_codigo / subots_progreso → OTRow dibuja el N° de etapa y el chip
+ *     "1/3" también cuando la lista sale de este snapshot (filtro activo).
  *
  * Mirrors ORDEN_LIST_SELECT in mobile's features/work-orders/api.ts.
  */
@@ -214,7 +218,7 @@ export const ORDEN_BULK_SELECT = `
   fecha_inicio, fecha_termino, recurrencia, proxima_ejecucion,
   recurrencia_origen_id, created_at,
   categoria_id, categoria_ids, ubicacion_id, activo_id, creado_por, asignados_ids,
-  numero, parent_id,
+  numero, parent_id, sub_ot_codigo, subots_progreso,
   iniciado_at, en_ejecucion, tiempo_total_segundos,
   completado_en,
   ubicaciones (edificio, detalle)
@@ -349,6 +353,28 @@ function aplicarVisibilidad<T extends { contains: (col: string, val: unknown[]) 
   return userId ? query.contains("asignados_ids", [userId]) : query;
 }
 
+/**
+ * Qué filas encabezan la bandeja: las principales y, para un técnico restringido,
+ * también las sub-OTs que le asignaron sin ser líder de la principal ("sueltas").
+ * Al resto (admin/owner/member sin restricción) es_sub_suelta siempre le da
+ * false, así que sigue con `parent_id is null`, que usa idx_ot_workspace_parent_created.
+ */
+export function aplicarRaiz<T extends { is: (col: string, val: null) => T; or: (filtro: string) => T }>(
+  query: T,
+  soloAsignadas: string | null,
+): T {
+  return soloAsignadas ? query.or("parent_id.is.null,es_sub_suelta.is.true") : query.is("parent_id", null);
+}
+
+/**
+ * Visibilidad de UNA OT (detalle/realtime): un restringido ve las que tiene asignadas
+ * y además cualquier sub-OT que la RLS le deje leer, que son las etapas de las OTs donde es líder.
+ * Para las listas se sigue usando aplicarVisibilidad.
+ */
+function aplicarVisibilidadUna<T extends { or: (filtro: string) => T }>(query: T, userId: string | null): T {
+  return userId ? query.or(`asignados_ids.cs.{${userId}},parent_id.not.is.null`) : query;
+}
+
 export async function fetchOrdenesPage(wsId: string, beforeCreatedAt?: string | null): Promise<OrdenListItem[]> {
   const [soloAsignadas, alcance] = await Promise.all([getSoloAsignadasUserId(), workspacesDeBandeja(wsId)]);
   const runQuery = () => {
@@ -357,12 +383,11 @@ export async function fetchOrdenesPage(wsId: string, beforeCreatedAt?: string | 
       .from("ordenes_trabajo")
       .select(LIST_SELECT)
       .in("workspace_id", alcance)
-      .is("parent_id", null)
       .is("deleted_at", null)
       .order("created_at", { ascending: false })
       .limit(ORDENES_PAGE_SIZE);
 
-    query = aplicarVisibilidad(query, soloAsignadas);
+    query = aplicarRaiz(aplicarVisibilidad(query, soloAsignadas), soloAsignadas);
     if (beforeCreatedAt) query = query.lt("created_at", beforeCreatedAt);
     return query;
   };
@@ -467,9 +492,8 @@ export async function searchOrdenes(wsId: string, rawQuery: string): Promise<Ord
       .select(LIST_SELECT)
       .in("workspace_id", await workspacesDeBandeja(wsId))
       .eq("numero", numero)
-      .is("parent_id", null)
       .is("deleted_at", null);
-    const { data, error } = await aplicarVisibilidad(numQuery, soloAsignadas)
+    const { data, error } = await aplicarRaiz(aplicarVisibilidad(numQuery, soloAsignadas), soloAsignadas)
       .limit(ORDENES_SEARCH_LIMIT);
     if (error) throw error;
     const rows = (data ?? []) as unknown as OrdenListItem[];
@@ -585,12 +609,11 @@ async function fetchOrdenesBulkPage(
       .from("ordenes_trabajo")
       .select(ORDEN_BULK_SELECT)
       .in("workspace_id", alcance)
-      .is("parent_id", null)
       .is("deleted_at", null)
       .order("created_at", { ascending: false })
       .limit(ORDENES_BULK_PAGE_SIZE);
 
-    query = aplicarVisibilidad(query, soloAsignadas);
+    query = aplicarRaiz(aplicarVisibilidad(query, soloAsignadas), soloAsignadas);
     if (beforeCreatedAt) query = query.lt("created_at", beforeCreatedAt);
     return query;
   };
@@ -642,10 +665,10 @@ export async function fetchOrdenesCalendarExtras(
       .from("ordenes_trabajo")
       .select(ORDEN_CALENDAR_EXTRA_SELECT)
       .in("workspace_id", alcance)
-      .is("parent_id", null)
       .is("deleted_at", null)
       .or("recurrencia.neq.ninguna,activo_id.not.is.null");
-    return aplicarVisibilidad(query, soloAsignadas);
+    // .or() hace append de un param `or=` nuevo (postgrest-js), así que se combina en AND con el de arriba.
+    return aplicarRaiz(aplicarVisibilidad(query, soloAsignadas), soloAsignadas);
   };
 
   const { data, error } = await withSupabaseAuthRetry(runQuery);
@@ -670,22 +693,21 @@ export async function fetchOrdenListItem(id: string): Promise<OrdenListItem | nu
     .select(LIST_SELECT)
     .eq("id", id)
     .is("deleted_at", null);
-  const { data, error } = await aplicarVisibilidad(base, soloAsignadas).maybeSingle();
+  const { data, error } = await aplicarVisibilidadUna(base, soloAsignadas).maybeSingle();
   if (error) throw error;
   return (data ?? null) as unknown as OrdenListItem | null;
 }
 
 export async function fetchOrden(id: string): Promise<OrdenTrabajo | null> {
   const sb = createClient();
-  // Filtered like the list: otherwise a restricted member could open any OT in
-  // the workspace by pasting its id into the URL, since RLS only scopes by
-  // workspace. Returns null (→ "no encontrada") rather than the row.
+  // La RLS (ordenes_select) ya aplica solo_asignadas; este filtro del cliente
+  // queda como segunda barrera. Devuelve null (→ "no encontrada") en vez de la fila.
   const soloAsignadas = await getSoloAsignadasUserId();
   const base = sb
     .from("ordenes_trabajo")
     .select(ORDEN_SELECT)
     .eq("id", id);
-  const { data, error } = await aplicarVisibilidad(base, soloAsignadas).maybeSingle();
+  const { data, error } = await aplicarVisibilidadUna(base, soloAsignadas).maybeSingle();
   if (error) throw error;
   return data as unknown as OrdenTrabajo | null;
 }
@@ -697,9 +719,18 @@ export async function fetchSubOrdenes(parentId: string): Promise<OrdenTrabajo[]>
     .select(ORDEN_SELECT)
     .eq("parent_id", parentId)
     .is("deleted_at", null)
+    .order("sub_indice", { ascending: true, nullsFirst: false })
     .order("created_at", { ascending: true });
   if (error) throw error;
   return (data ?? []) as unknown as OrdenTrabajo[];
+}
+
+/** Encabezado de solo lectura de la principal de una sub-OT. null si quien llama no ve la etapa. */
+export async function fetchSubOtContexto(subId: string): Promise<SubOtContexto | null> {
+  const sb = createClient();
+  const { data, error } = await sb.rpc("sub_ot_contexto" as never, { p_sub_id: subId } as never);
+  if (error) throw error;
+  return (data ?? null) as unknown as SubOtContexto | null;
 }
 
 export async function fetchActividad(ordenId: string): Promise<ActividadOT[]> {
@@ -877,90 +908,40 @@ export async function createOrden(payload: {
   return orden;
 }
 
-export async function createSubOrden(
-  parentId: string,
-  titulo: string,
-  parent: OrdenTrabajo,
-): Promise<OrdenTrabajo> {
-  const sb = createClient();
-  const { data, error } = await sb
-    .from("ordenes_trabajo")
-    .insert({
-      workspace_id:  parent.workspace_id,
-      creado_por:    parent.creado_por,
-      titulo:        titulo.trim(),
-      descripcion:   "",
-      tipo:          "solicitud",
-      tipo_trabajo:  parent.tipo_trabajo ?? "reactiva",
-      estado:        "pendiente",
-      prioridad:     parent.prioridad,
-      recurrencia:   "ninguna",
-      recurrencia_config: null,
-      proxima_ejecucion: null,
-      estado_cobro:  "no_cobrable",
-      parent_id:     parentId,
-      asignados_ids: parent.asignados_ids ?? [],
-      ubicacion_id:  parent.ubicacion_id ?? null,
-      lugar_id:      parent.lugar_id ?? null,
-      sociedad_id:   parent.sociedad_id ?? null,
-      fecha_inicio:  parent.fecha_inicio ?? null,
-      fecha_termino: parent.fecha_termino ?? null,
-      // Sub-OTs inherit the parent's requisitos so they behave consistently
-      // (the close-gate, fotos warning, etc. all reuse these flags).
-      requiere_materiales: parent.requiere_materiales ?? false,
-      requiere_hoja:       parent.requiere_hoja ?? false,
-      requiere_fotos:      parent.requiere_fotos ?? false,
-    })
-    .select(ORDEN_SELECT)
-    .single();
-
-  if (error) throw error;
-  const sub = data as unknown as OrdenTrabajo;
-  await insertActividad(sub.id, parent.creado_por ?? "", "creado", titulo);
-  await inheritProcedimientosToSubOT(parentId, sub.id, parent.creado_por ?? null).catch(() => {
-    // Inheritance is best-effort — failure to copy attachments shouldn't
-    // block the sub-OT itself. Real failures surface on the procedimientos tab.
-  });
-  return sub;
+export interface NuevaSubOT {
+  titulo: string;
+  asignados_ids: string[];
+  prioridad: Prioridad;
+  fecha_inicio: string | null;
+  fecha_termino: string | null;
+  descripcion: string;
 }
 
-// Copy attached procedures from a parent OT to a freshly-created sub-OT, but
-// only those flagged `hereda_a_hijos = true` on the ot_procedimientos row.
-// Idempotent: skips rows that already exist on the child (rare unless this
-// runs after another inheritance pass).
-async function inheritProcedimientosToSubOT(
-  parentId: string,
-  childId: string,
-  userId: string | null,
-): Promise<void> {
-  const sb = createClient();
-  const { data: parents, error: parentErr } = await sb
-    .from("ot_procedimientos")
-    .select("procedimiento_id")
-    .eq("orden_id", parentId)
-    .eq("hereda_a_hijos", true);
-  if (parentErr) throw parentErr;
-  if (!parents || parents.length === 0) return;
-
-  const { data: existing, error: exErr } = await sb
-    .from("ot_procedimientos")
-    .select("procedimiento_id")
-    .eq("orden_id", childId);
-  if (exErr) throw exErr;
-  const have = new Set((existing ?? []).map(r => r.procedimiento_id));
-
-  const inserts = parents
-    .filter(p => !have.has(p.procedimiento_id))
-    .map(p => ({
-      orden_id: childId,
-      procedimiento_id: p.procedimiento_id,
-      adjuntado_por: userId,
-      hereda_a_hijos: true, // Propagate the flag so grandchildren keep inheriting.
-    }));
-  if (inserts.length === 0) return;
-
-  const { error: insErr } = await sb.from("ot_procedimientos").insert(inserts);
-  if (insErr) throw insErr;
+/**
+ * Crea una etapa con create_sub_work_order_v1: la DB revisa permisos (owner/admin
+ * o líder de la principal), numera (sub_indice), hereda procedimientos y deja la
+ * actividad y la notificación. Devuelve el id de la sub-OT.
+ */
+export async function createSubOrden(parent: OrdenTrabajo, input: NuevaSubOT, actorId: string): Promise<string> {
+  const descripcion = input.descripcion.trim();
+  const result = await createSubWorkOrderV1({
+    contract_version: 1,
+    command_id: crypto.randomUUID(),
+    workspace_id: parent.workspace_id ?? "",
+    actor_id: actorId,
+    payload: {
+      parent_id: parent.id,
+      titulo: input.titulo.trim(),
+      inheritance_policy: "operational",
+      asignados_ids: input.asignados_ids,
+      prioridad: input.prioridad,
+      fecha_inicio: input.fecha_inicio,
+      fecha_termino: input.fecha_termino,
+      // vacía = hereda la de la principal (trae N° OT, solicitante, etc.)
+      ...(descripcion ? { descripcion } : {}),
+    },
+  });
+  return String((result.data.work_order as { id: string }).id);
 }
 
 // ── Update ────────────────────────────────────────────────────────────────────

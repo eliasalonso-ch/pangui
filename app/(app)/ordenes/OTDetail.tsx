@@ -1176,10 +1176,10 @@ export default function OTDetail({
     if (!title || orden.parent_id) return;
     setCreatingSubOrden(true);
     try {
-      const sub = await createSubOrden(orden.id, title, orden);
-      setSubOrdenes(prev => [...prev, sub]);
+      const id = await createSubOrden(orden, { titulo: title, asignados_ids: orden.asignados_ids ?? [], prioridad: orden.prioridad, fecha_inicio: null, fecha_termino: null, descripcion: "" }, myId);
+      setSubOrdenes(await fetchSubOrdenes(orden.id));
       setNewSubOrdenTitle("");
-      openOrden(sub.id);
+      openOrden(id);
     } catch (e: any) {
       alert(e?.message ?? "No se pudo crear la sub-OT.");
     } finally {

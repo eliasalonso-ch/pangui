@@ -29,5 +29,6 @@ export const EXPECTED_COMMAND_CODES = new Set([
 ]);
 
 export function isExpectedCommandCode(code: unknown): boolean {
-  return typeof code === "string" && EXPECTED_COMMAND_CODES.has(code);
+  return typeof code === "string"
+    && (EXPECTED_COMMAND_CODES.has(code) || code.startsWith("Faltan sub-OTs por cerrar"));
 }

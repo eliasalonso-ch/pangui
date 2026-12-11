@@ -23,7 +23,7 @@ import type {
   Activo, CategoriaOT, LugarEspecifico, OrdenTrabajo, Sociedad, Ubicacion, Usuario,
 } from "@/types/ordenes";
 import type { Estado, Prioridad } from "@/types/ordenes";
-import { getSoloAsignadasUserId } from "@/lib/ordenes-api";
+import { aplicarRaiz, getSoloAsignadasUserId } from "@/lib/ordenes-api";
 import { esAdmin } from "@/lib/roles";
 import { backlogPorAntiguedad, buildFlowSeries, planificadoVsNo } from "@/lib/ot-flow";
 import { classifyWaitingReason, waitingReasonColor } from "@/lib/waiting-reason";
@@ -437,12 +437,11 @@ export default function InicioDashboard() {
           const filas: any[] = [];
           for (let desde = 0; desde < DASHBOARD_MAX_OTS; desde += OT_PAGE_SIZE) {
             const hasta = Math.min(desde + OT_PAGE_SIZE, DASHBOARD_MAX_OTS) - 1;
-            const { data, error } = await soloMias(sb.from("ordenes_trabajo")
+            const { data, error } = await soloMias(aplicarRaiz(sb.from("ordenes_trabajo")
               .select(`id, titulo, estado, prioridad, created_at, updated_at, completado_en, tipo_trabajo, fecha_termino, asignados_ids, numero, iniciado_at, pausado_at, tiempo_total_segundos, clasificacion, ubicacion_id, lugar`)
               .eq("workspace_id", workspaceId)
-              .is("parent_id", null)
               .is("deleted_at", null)
-              .neq("estado", "cancelado"))
+              .neq("estado", "cancelado"), soloAsignadas))
               .order("created_at", { ascending: false })
               .range(desde, hasta);
             if (error) throw error;
