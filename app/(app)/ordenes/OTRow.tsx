@@ -40,7 +40,7 @@ const ESTADO_ASIGNADA = {
 
 // La dirección de la flecha comunica la intensidad y el color la refuerza:
 // verde → azul → naranja → rojo.
-const PRIORIDAD: Record<Prioridad, { label: string; icon: LucideIcon; color: string }> = {
+export const PRIORIDAD: Record<Prioridad, { label: string; icon: LucideIcon; color: string }> = {
   ninguna: { label: "",        icon: Minus,     color: "transparent"      },
   baja:    { label: "Baja",    icon: ArrowDown, color: "var(--pr-low)"    },
   media:   { label: "Media",   icon: Minus,     color: "var(--pr-medium)" },

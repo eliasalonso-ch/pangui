@@ -10,7 +10,7 @@ import { createHoja, fetchHojasCalculadas, hojasParaInforme } from "@/lib/hojas-
 import { notifySolicitudMateriales } from "@/lib/notificar";
 import { tieneItos } from "@/lib/itos-gate";
 import {
-  X, Pencil, Trash2, Check, Copy, MapPin, Settings2, User, Flag, Calendar, Send, AlertTriangle, Loader2, CircleDot, PauseCircle, PlayCircle, CheckCircle2, XCircle, ChevronDown, ChevronLeft, ChevronRight, Plus, Image, Building2, Play, Pause, RotateCcw, FileText, Sheet, FileDown, MoreVertical, Upload, Download, Package, Search, ClipboardCheck, Info, Hash as HashIcon, Camera, PenLine, CheckSquare, Type, DollarSign, List, ListChecks, Mic, MicOff, GitBranch, Wrench, Link as LinkIcon, Paperclip, Phone, Mail, Circle, MessageSquare, Minus, ArrowUp, ArrowDown, RotateCw, UserRoundX, UserRoundCheck, Zap, Locate, Contact, Clock, SmilePlus, Share2, Power, CalendarClock,
+  X, Pencil, Trash2, Check, Copy, MapPin, Settings2, User, Flag, Calendar, Send, AlertTriangle, Loader2, CircleDot, PauseCircle, PlayCircle, CheckCircle2, XCircle, ChevronDown, ChevronLeft, ChevronRight, Plus, Image, Building2, Play, Pause, RotateCcw, FileText, Sheet, FileDown, MoreVertical, Upload, Download, Package, Search, ClipboardCheck, Info, Hash as HashIcon, Camera, PenLine, CheckSquare, Type, DollarSign, List, ListChecks, Mic, MicOff,  Link as LinkIcon, Paperclip, Phone, Mail, Circle, MessageSquare, Minus, ArrowUp, ArrowDown, RotateCw, UserRoundX, UserRoundCheck, Zap, Locate, Contact, Clock, SmilePlus, Share2, Power, CalendarClock,
 } from "lucide-react";
 import { Engine } from "@/components/icons/Engine";
 import { cn } from "@/lib/utils";
@@ -26,9 +26,11 @@ import {
   iniciarOrden, pausarOrden, reanudarOrden, completarOrden,
   fetchActividad, addComentario, editComentario, deleteComentario, setReaccion,
   uploadOrdenFoto, addOrdenFoto, removeOrdenFoto,
-  parseDescMeta, fetchOrden, fetchSubOrdenes, createSubOrden,
+  parseDescMeta, fetchSubOrdenes, createSubOrden, fetchSubOtContexto,
 } from "@/lib/ordenes-api";
-import type { ForceClose } from "@/lib/ordenes-api";
+import type { ForceClose, NuevaSubOT } from "@/lib/ordenes-api";
+import { SubOTsCard, NuevaSubOTModal, SubOTsBloqueoModal, SubOTEncabezado } from "./SubOTs";
+import { tiempoFamilia, subotsAbiertas } from "@/lib/sub-ots";
 import { useCategorias, useActividad, useWorkspaceConfig, usePartesCatalogo } from "@/lib/queries";
 import { iniciales, avatarStyle } from "@/lib/avatar";
 import { REACCIONES, TIPOS_REACCIONABLES, agruparReacciones, miReaccion, siguienteReaccion } from "@/lib/reacciones";
@@ -48,7 +50,7 @@ import {
 } from "@/lib/procedimientos-api";
 import type {
   OrdenTrabajo, ActividadOT, ActividadTipo, Usuario, Estado, Prioridad, CategoriaOT,
-  AssetStatus,
+  AssetStatus, SubOtContexto,
 } from "@/types/ordenes";
 import CambiarEstadoDialog from "@/components/activos/CambiarEstadoDialog";
 import { fetchMotivosInactividad } from "@/lib/activo-estado-api";
@@ -475,131 +477,6 @@ function NOTBadge({ nOT }: { nOT: string }) {
         : <Copy size={16} style={{ color: "var(--brand)" }} />
       }
     </button>
-  );
-}
-
-// ── Props ─────────────────────────────────────────────────────────────────────
-
-function SubOrdenesSection({
-  subOrdenes,
-  isLoading,
-  canCreate,
-  isCreating,
-  newTitle,
-  onTitleChange,
-  onCreate,
-  onOpen,
-}: {
-  subOrdenes: OrdenTrabajo[];
-  isLoading: boolean;
-  canCreate: boolean;
-  isCreating: boolean;
-  newTitle: string;
-  onTitleChange: (value: string) => void;
-  onCreate: () => void;
-  onOpen: (id: string) => void;
-}) {
-  const completed = subOrdenes.filter((sub) => sub.estado === "completado").length;
-  const total = subOrdenes.length;
-
-  return (
-    <div style={{ marginTop: 30, paddingTop: 24, borderTop: "1px solid var(--border)", maxWidth: 1100 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
-        <span style={{ width: 40, height: 40, borderRadius: 9, background: "var(--brand-tint)", color: "var(--brand-fg)", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <GitBranch size={17} />
-        </span>
-        <div style={{ flex: 1 }}>
-          <p style={{ margin: 0, fontSize: 14, fontWeight: 400, color: "var(--fg-1)" }}>Sub-OTs</p>
-          <p style={{ margin: "3px 0 0", fontSize: 14, color: "var(--fg-4)" }}>
-            {total > 0 ? `${completed}/${total} completadas` : "Crea una sub-OT por equipo, sala o tarea."}
-          </p>
-        </div>
-      </div>
-
-      {canCreate && (
-        <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-          <input
-            value={newTitle}
-            onChange={e => onTitleChange(e.target.value)}
-            placeholder="Nueva sub-OT..."
-            style={{
-              flex: 1, minWidth: 0, height: 40, padding: "0 12px",
-              border: "1px solid var(--border)", borderRadius: "var(--r-sm)",
-              background: "var(--surface-1)", color: "var(--fg-1)",
-              fontSize: 14, outline: "none", fontFamily: "inherit",
-            }}
-            onKeyDown={e => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                onCreate();
-              }
-            }}
-          />
-          <button
-            type="button"
-            onClick={onCreate}
-            disabled={!newTitle.trim() || isCreating}
-            style={{
-              height: 40, padding: "0 16px", border: "none",
-              borderRadius: "var(--r-sm)",
-              background: newTitle.trim() && !isCreating ? "var(--brand)" : "var(--border-strong)",
-              color: "var(--fg-on-brand)", fontSize: 14, fontWeight: 400,
-              cursor: newTitle.trim() && !isCreating ? "pointer" : "default",
-              display: "flex", alignItems: "center", gap: 6, fontFamily: "inherit",
-            }}
-          >
-            {isCreating ? <Loader2 size={12} className="animate-spin" /> : <Plus size={13} />}
-            Agregar
-          </button>
-        </div>
-      )}
-
-      {isLoading && total === 0 ? (
-        <div style={{ padding: 14, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--fg-4)", gap: 8, fontSize: 14 }}>
-          <Loader2 size={14} className="animate-spin" />
-          Cargando sub-OTs...
-        </div>
-      ) : total === 0 ? (
-        <div style={{ padding: 16, border: "1px solid var(--border)", borderRadius: "var(--r-md)", background: "var(--surface-0)", color: "var(--fg-2)", fontSize: 14, lineHeight: 1.65 }}>
-          Las sub-OTs funcionan como OTs completas, pero quedan agrupadas bajo esta orden principal.
-        </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {subOrdenes.map((sub) => {
-            const done = sub.estado === "completado";
-            return (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => onOpen(sub.id)}
-                style={{
-                  width: "100%", display: "flex", alignItems: "center", gap: 10,
-                  padding: "14px 16px", borderRadius: "var(--r-md)",
-                  border: `1px solid ${done ? "var(--success)" : "var(--border)"}`,
-                  background: done ? "var(--success-bg)" : "var(--surface-0)",
-                  cursor: "pointer", textAlign: "left", fontFamily: "inherit",
-                }}
-              >
-                <span style={{ width: 30, height: 30, borderRadius: 8, background: done ? "var(--success)" : "var(--brand-tint)", color: done ? "var(--fg-on-brand)" : "var(--brand-fg)", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                  {done ? <Check size={14} /> : <Wrench size={14} />}
-                </span>
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 14, fontWeight: 400, color: "var(--fg-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {sub.titulo ?? "Sub-OT sin título"}
-                  </span>
-                  <span style={{ display: "block", marginTop: 2, fontSize: 14, color: "var(--fg-4)" }}>
-                    {sub.estado === "pendiente" && (sub.asignados_ids ?? []).length > 0
-                      ? "Asignada"
-                      : ESTADOS.find(e => e.value === sub.estado)?.label ?? sub.estado}
-                  </span>
-                </span>
-                <ChevronDown size={14} style={{ color: "var(--fg-4)", transform: "rotate(-90deg)" }} />
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -1036,9 +913,14 @@ export default function OTDetail({
   const modoRegistro = wsConfig?.modo_registro ?? "ambos";
   const [subOrdenes, setSubOrdenes] = useState<OrdenTrabajo[]>([]);
   const [loadingSubOrdenes, setLoadingSubOrdenes] = useState(false);
-  const [creatingSubOrden, setCreatingSubOrden] = useState(false);
-  const [newSubOrdenTitle, setNewSubOrdenTitle] = useState("");
-  const [parentOrden, setParentOrden] = useState<OrdenTrabajo | null>(null);
+  const [subCtx, setSubCtx] = useState<SubOtContexto | null>(null);
+  const [nuevaSubOpen, setNuevaSubOpen] = useState(false);
+  const [bloqueoSubs, setBloqueoSubs] = useState<OrdenTrabajo[] | null>(null);
+  const [exigirSubs, setExigirSubs] = useState(orden.requiere_subots_cerradas ?? false);
+  const [cambiandoExigir, setCambiandoExigir] = useState(false);
+  // Crea etapas: owner/admin o un líder (asignado a la principal). La DB lo vuelve a revisar.
+  const puedeCrearSub = !orden.parent_id && orden.estado !== "completado"
+    && (esAdmin(myRol) || (orden.asignados_ids ?? []).includes(myId));
   async function handleToggleRequiereMateriales() {
     const next = !requiereMateriales;
     setRequiereMateriales(next);
@@ -1133,13 +1015,11 @@ export default function OTDetail({
     if (orden.parent_id) {
       setSubOrdenes([]);
       setLoadingSubOrdenes(false);
-      fetchOrden(orden.parent_id)
-        .then(setParentOrden)
-        .catch(() => setParentOrden(null));
+      fetchSubOtContexto(orden.id).then(setSubCtx).catch(() => setSubCtx(null));
       return;
     }
 
-    setParentOrden(null);
+    setSubCtx(null);
     let cancelled = false;
     setLoadingSubOrdenes(true);
     fetchSubOrdenes(orden.id)
@@ -1151,7 +1031,7 @@ export default function OTDetail({
     // tool, and polling a backgrounded tab spends egress for nothing. The next
     // tick after the user comes back catches up.
     //
-    // Sub-OTs are only created from this panel, by this user — `handleCreateSubOrden`
+    // Sub-OTs are only created from this panel, by this user — `handleCrearSub`
     // refetches on its own. The poll exists to catch a colleague adding one, so
     // 30s is far tighter than it needs to be; 2 minutes is still well inside
     // "I didn't notice a delay" for an event that is already rare.
@@ -1171,19 +1051,24 @@ export default function OTDetail({
     };
   }, [orden.id, orden.parent_id]);
 
-  async function handleCreateSubOrden() {
-    const title = newSubOrdenTitle.trim();
-    if (!title || orden.parent_id) return;
-    setCreatingSubOrden(true);
+  async function handleCrearSub(input: NuevaSubOT) {
+    const id = await createSubOrden(orden, input, myId); // el modal muestra el error si falla
+    setSubOrdenes(await fetchSubOrdenes(orden.id));
+    setNuevaSubOpen(false);
+    openOrden(id);
+  }
+
+  async function handleCambiarExigir(next: boolean) {
+    setExigirSubs(next);
+    setCambiandoExigir(true);
     try {
-      const id = await createSubOrden(orden, { titulo: title, asignados_ids: orden.asignados_ids ?? [], prioridad: orden.prioridad, fecha_inicio: null, fecha_termino: null, descripcion: "" }, myId);
-      setSubOrdenes(await fetchSubOrdenes(orden.id));
-      setNewSubOrdenTitle("");
-      openOrden(id);
-    } catch (e: any) {
-      alert(e?.message ?? "No se pudo crear la sub-OT.");
+      await updateOrden(orden.id, myId, { requiere_subots_cerradas: next });
+      onOrdenUpdated({ requiere_subots_cerradas: next });
+    } catch (err) {
+      setExigirSubs(!next);
+      alert(err instanceof Error ? err.message : "No se pudo guardar el cambio.");
     } finally {
-      setCreatingSubOrden(false);
+      setCambiandoExigir(false);
     }
   }
 
@@ -1833,6 +1718,11 @@ export default function OTDetail({
     // false = el cierre no completa la OT (enviar a revisión): no se pregunta por el activo.
     preguntarActivo = true,
   ) => {
+    // Exigir sub-OTs cerradas: se avisa antes de intentar (el trigger rechaza igual si cambia algo en medio).
+    if (preguntarActivo && !orden.parent_id && exigirSubs) {
+      const pendientes = subotsAbiertas(subOrdenes);
+      if (pendientes.length > 0) { setBloqueoSubs(pendientes); return; }
+    }
     const conActivo = async (forceClose?: ForceClose) => {
       const pendiente = preguntarActivo ? await pasoEstadoPendiente() : null;
       if (!pendiente) { await close(forceClose); return; }
@@ -3390,30 +3280,7 @@ export default function OTDetail({
               onOrdenUpdated={onOrdenUpdated}
             />
             </div>
-            {orden.parent_id && (
-              <button
-                type="button"
-                onClick={() => orden.parent_id && openOrden(orden.parent_id)}
-                style={{
-                  width: "100%", display: "flex", alignItems: "center", gap: 10,
-                  marginBottom: 14, padding: "10px 12px",
-                  border: "1px solid var(--brand-tint-2)", borderRadius: "var(--r-md)",
-                  background: "var(--brand-tint)", color: "var(--brand-fg)",
-                  cursor: "pointer", textAlign: "left", fontFamily: "inherit",
-                }}
-              >
-                <GitBranch size={15} style={{ flexShrink: 0 }} />
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 14, fontWeight: 400 }}>Sub-OT · Ver orden principal</span>
-                  {parentOrden?.titulo && (
-                    <span style={{ display: "block", marginTop: 2, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {parentOrden.titulo}
-                    </span>
-                  )}
-                </span>
-                <ChevronDown size={14} style={{ transform: "rotate(-90deg)" }} />
-              </button>
-            )}
+            {orden.parent_id && <SubOTEncabezado ctx={subCtx} codigo={orden.sub_ot_codigo ?? null} onOpen={openOrden} />}
 
             {/* N° OT badge */}
             {meta.nOT && (
@@ -3546,22 +3413,32 @@ export default function OTDetail({
               </div>
             )}
 
-            {/* Sub-OTs oculto: la función no está terminada. La sección y toda
-                su lógica (fetch, creación, estado) siguen en el archivo — solo
-                se deja de renderizar hasta que se complete.
-            {!orden.parent_id && (
-              <SubOrdenesSection
+            {!orden.parent_id && (subOrdenes.length > 0 || puedeCrearSub) && (
+              <SubOTsCard
                 subOrdenes={subOrdenes}
                 isLoading={loadingSubOrdenes}
-                canCreate={canManage || orden.creado_por === myId}
-                isCreating={creatingSubOrden}
-                newTitle={newSubOrdenTitle}
-                onTitleChange={setNewSubOrdenTitle}
-                onCreate={handleCreateSubOrden}
+                usuarios={usuarios}
+                myId={myId}
+                puedeCrear={puedeCrearSub}
+                onNueva={() => setNuevaSubOpen(true)}
                 onOpen={openOrden}
+                exigir={exigirSubs}
+                puedeCambiarExigir={esAdmin(myRol) || (orden.asignados_ids ?? []).includes(myId)}
+                cambiandoExigir={cambiandoExigir}
+                onCambiarExigir={handleCambiarExigir}
               />
             )}
-            */}
+            <NuevaSubOTModal
+              open={nuevaSubOpen}
+              usuarios={usuarios}
+              defaultAsignados={orden.asignados_ids ?? []}
+              defaultPrioridad={orden.prioridad}
+              onClose={() => setNuevaSubOpen(false)}
+              onCrear={handleCrearSub}
+            />
+            {bloqueoSubs && (
+              <SubOTsBloqueoModal pendientes={bloqueoSubs} onClose={() => setBloqueoSubs(null)} onOpen={(id) => { setBloqueoSubs(null); openOrden(id); }} />
+            )}
 
             {/* Adjuntos de creación, adjuntos de ejecución y links */}
             {(() => {
@@ -3675,7 +3552,18 @@ export default function OTDetail({
                 orden.lugar?.nombre && { label: "Lugar específico", value: orden.lugar.nombre, icon: <Locate size={16} /> },
                 orden.fecha_termino && { label: "Fecha de vencimiento", value: fmtFechaLocal(orden.fecha_termino), icon: <Calendar size={16} /> },
                 orden.fecha_inicio && { label: "Fecha de inicio", value: fmtFechaLocal(orden.fecha_inicio), icon: <Calendar size={16} /> },
-                (orden.tiempo_total_segundos != null && orden.tiempo_total_segundos > 0) && { label: "Tiempo total", value: fmtSecs(orden.tiempo_total_segundos), icon: <RotateCcw size={16} /> },
+                (() => {
+                  // Principal con etapas: propio + etapas, con desglose. Sin etapas: como antes.
+                  if (orden.parent_id || subOrdenes.length === 0) {
+                    return (orden.tiempo_total_segundos ?? 0) > 0 && { label: "Tiempo total", value: fmtSecs(orden.tiempo_total_segundos ?? 0), icon: <RotateCcw size={16} /> };
+                  }
+                  const fam = tiempoFamilia(orden, subOrdenes, Date.now());
+                  return fam.total > 0 && {
+                    label: "Tiempo total",
+                    value: `${fmtSecs(fam.total)} · ${fam.partes.filter(p => p.segundos > 0).map(p => `${p.etiqueta} ${fmtSecs(p.segundos)}`).join(" · ")}`,
+                    icon: <RotateCcw size={16} />,
+                  };
+                })(),
                 // tiempo_estimado viene en MINUTOS y fmtSecs espera segundos.
                 // Va junto a "Tiempo total" a propósito: lo estimado contra lo
                 // realmente trabajado es la comparación que interesa.

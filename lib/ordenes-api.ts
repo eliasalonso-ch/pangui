@@ -974,6 +974,7 @@ export async function updateOrden(
     activo_id?: string | null;
     asignados_ids?: string[] | null;
     links?: OTLink[];
+    requiere_subots_cerradas?: boolean;
   },
   prevAsignadosIds?: string[] | null,
 ): Promise<OrdenTrabajo> {
