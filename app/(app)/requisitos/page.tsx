@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase";
 import { esAdmin } from "@/lib/roles";
 import {
   Loader2, Camera, Zap, Box, FileSpreadsheet, Lock, HelpCircle,
-  ChevronLeft,
+  ChevronLeft, GitBranch,
 } from "lucide-react";
 
 type ModoRegistro = "ambos" | "materiales" | "hoja";
@@ -24,6 +24,7 @@ interface WorkspaceReqs {
   fotos_obligatorias_todas: boolean;
   crear_ot_solo_admins: boolean;
   pedir_clasificacion: boolean;
+  requiere_subots_cerradas_global: boolean;
 }
 
 const DEFAULTS: WorkspaceReqs = {
@@ -33,6 +34,7 @@ const DEFAULTS: WorkspaceReqs = {
   fotos_obligatorias_todas: false,
   crear_ot_solo_admins: false,
   pedir_clasificacion: false,
+  requiere_subots_cerradas_global: false,
 };
 
 function SectionHeader({ title, children }: { title: string; children?: React.ReactNode }) {
@@ -142,7 +144,7 @@ export default function RequisitosPage() {
 
       const { data: ws } = await sb
         .from("workspaces")
-        .select("requiere_materiales_global, requiere_hoja_global, requiere_fotos_global, fotos_obligatorias_todas, crear_ot_solo_admins, pedir_clasificacion, modo_registro")
+        .select("requiere_materiales_global, requiere_hoja_global, requiere_fotos_global, fotos_obligatorias_todas, crear_ot_solo_admins, pedir_clasificacion, requiere_subots_cerradas_global, modo_registro")
         .eq("id", perfil.workspace_id)
         .maybeSingle();
 
@@ -154,6 +156,7 @@ export default function RequisitosPage() {
           fotos_obligatorias_todas:   ws.fotos_obligatorias_todas ?? false,
           crear_ot_solo_admins:       ws.crear_ot_solo_admins ?? false,
           pedir_clasificacion:        ws.pedir_clasificacion ?? false,
+          requiere_subots_cerradas_global: ws.requiere_subots_cerradas_global ?? false,
         });
         const m = (ws as { modo_registro?: string }).modo_registro;
         if (m === "ambos" || m === "materiales" || m === "hoja") setModoRegistro(m);
@@ -261,6 +264,20 @@ export default function RequisitosPage() {
         <p style={HELP_TEXT}>
           “Por defecto” aplica solo a nuevas OTs. “Todas las OTs” es un requisito global que no puede desactivarse por OT individualmente.
         </p>
+
+        {/* Sub-OTs */}
+        <SectionHeader title="Sub-OTs" />
+        <div style={CARD}>
+          <RowSwitch
+            icon={<GitBranch size={16} />}
+            label="Exigir sub-OTs cerradas por defecto"
+            sub="Las nuevas OTs no se pueden completar mientras tengan sub-OTs abiertas (cancelada cuenta como cerrada)"
+            value={reqs.requiere_subots_cerradas_global}
+            onChange={v => update("requiere_subots_cerradas_global", v)}
+            disabled={savingKey === "requiere_subots_cerradas_global"}
+            last
+          />
+        </div>
 
         {/* Módulos de registro */}
         <SectionHeader title="Módulos de registro" />
