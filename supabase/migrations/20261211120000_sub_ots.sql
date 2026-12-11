@@ -25,7 +25,8 @@ where o.id = s.id and o.sub_indice is null;
 -- N° visible de una sub-OT: P1245-1 (N° de presupuesto sin "Rev.N"), si no SF…-1 (n_serie),
 -- si no #1870-1. Campo calculado de PostgREST (select=…,sub_ot_codigo). SECURITY DEFINER
 -- porque el técnico de la etapa no puede leer la principal; solo expone el identificador.
--- Sin sesión (RPCs con clave, p. ej. electrilam_cobros_traer) my_workspace_id() es null.
+-- Sin sesión (auth.uid() null) no se filtra por workspace: solo se llega anidado desde funciones
+-- SECURITY DEFINER (p. ej. electrilam_cobros_traer), porque anon no tiene EXECUTE.
 create or replace function public.sub_ot_codigo(o public.ordenes_trabajo)
 returns text
 language sql stable security definer set search_path = ''
@@ -36,7 +37,7 @@ as $$
   where o.parent_id is not null
     and o.sub_indice is not null
     and p.id = o.parent_id
-    and (public.my_workspace_id() is null or p.workspace_id = public.my_workspace_id())
+    and ((select auth.uid()) is null or p.workspace_id = (select public.my_workspace_id()))
 $$;
 revoke execute on function public.sub_ot_codigo(public.ordenes_trabajo) from public, anon;
 grant execute on function public.sub_ot_codigo(public.ordenes_trabajo) to authenticated, service_role;
@@ -168,13 +169,15 @@ alter policy ordenes_select on public.ordenes_trabajo using (
   )
 );
 
--- Sub-OT "suelta": me la asignaron y no soy líder de la principal → va en mi bandeja.
+-- Sub-OT "suelta": usuario restringido (solo_asignadas) a quien le asignaron la etapa sin ser
+-- líder de la principal → va en su bandeja. Líder/admin/owner: principal como hoy, etapas en el detalle.
 -- Campo calculado: .or("parent_id.is.null,es_sub_suelta.is.true").
 create or replace function public.es_sub_suelta(o public.ordenes_trabajo)
 returns boolean
 language sql stable set search_path = ''
 as $$
   select o.parent_id is not null
+     and public.solo_asignadas_para_mi()
      and (select auth.uid()) = any(coalesce(o.asignados_ids, '{}'::uuid[]))
      and not public.soy_lider_de(o.parent_id)
 $$;
@@ -192,7 +195,8 @@ as $$
   where o.parent_id is null
     and s.parent_id = o.id
     and s.deleted_at is null
-    and (public.my_workspace_id() is null or s.workspace_id = public.my_workspace_id())
+    -- sin sesión solo se llega anidado desde funciones SECURITY DEFINER (anon no tiene EXECUTE)
+    and ((select auth.uid()) is null or s.workspace_id = (select public.my_workspace_id()))
 $$;
 revoke execute on function public.subots_progreso(public.ordenes_trabajo) from public, anon;
 grant execute on function public.subots_progreso(public.ordenes_trabajo) to authenticated, service_role;
