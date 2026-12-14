@@ -52,7 +52,7 @@ export function SubOTsCard({
       </div>
 
       {total > 0 && (
-        <div style={{ height: 4, borderRadius: 2, background: "var(--border)", overflow: "hidden", marginBottom: 14 }}>
+        <div style={{ height: 2, borderRadius: 1, background: "var(--brand-tint)", overflow: "hidden", marginBottom: 14 }}>
           <div style={{ height: "100%", width: `${(cerradas / total) * 100}%`, background: "var(--success)" }} />
         </div>
       )}
