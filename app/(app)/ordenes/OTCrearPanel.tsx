@@ -21,6 +21,7 @@ import { attachProcedimiento } from "@/lib/procedimientos-api";
 import { procedimientoDeMedidor } from "@/lib/medidores-api";
 import SubOTsTabla from "./SubOTsTabla";
 import { useSubOTsBorrador } from "./useSubOTs";
+import { esAdmin } from "@/lib/roles";
 import ProcedimientosPicker,{ type ProcedimientoSeleccionado } from "./ProcedimientosPicker";
 import { buildRecurrenciaConfig, RecurrenceControls } from "./RecurrenceControls";
 import type {
@@ -740,6 +741,8 @@ export default function OTCrearPanel({
   // ponytail: las sub-OTs no se guardan en el borrador del formulario; si el
   // usuario lo pide, sumar subOTs.filas a la serialización del borrador.
   const subOTs = useSubOTsBorrador();
+  // Crear sub-OTs: owner/admin o un líder (asignado a la principal). La DB lo vuelve a revisar.
+  const puedeSubOTs = esAdmin(usuarios.find((u) => u.id === myId)?.rol) || form.asignados_ids.includes(myId);
 
   // ── Borrador (autosave) ───────────────────────────────────────────────────
   const {
@@ -1392,9 +1395,9 @@ export default function OTCrearPanel({
         } catch { /* don't block OT creation */ }
       }
 
-      // Sub-OTs, en orden. La principal ya existe: si alguna falla se avisa; la
-      // tabla queda con las fallidas y la OT se puede abrir para reintentarlas ahí.
-      if (subOTs.filas.length > 0) {
+      // Sub-OTs, en orden. La principal ya existe: si alguna falla se avisa
+      // con sus títulos (el panel se desmonta al terminar) y se reagregan desde el detalle.
+      if (puedeSubOTs && subOTs.filas.length > 0) {
         const fallidas = await subOTs.crearTodas(orden, myId);
         if (fallidas.length) {
           alert(`La OT se creó, pero no se pudieron crear estas sub-OTs: ${fallidas.join(", ")}. Puedes agregarlas desde el detalle de la OT.`);
@@ -1823,7 +1826,7 @@ export default function OTCrearPanel({
           </div>
 
           {/* Sub-OTs: se crean después de la principal (necesitan su id). */}
-          <div style={{ padding: "14px 0" }}>
+          {puedeSubOTs && <div style={{ padding: "14px 0" }}>
             <span style={{ display: "block", fontSize: 14, color: "var(--fg-1)", marginBottom: 8 }}>
               Sub-OTs ({subOTs.filas.length})
             </span>
@@ -1834,7 +1837,7 @@ export default function OTCrearPanel({
               workspaceId={wsId}
               editable={!saving}
             />
-          </div>
+          </div>}
 
           {/* Procedimientos */}
           <div style={{ padding: "14px 0" }}>

@@ -11,6 +11,7 @@ import {
 } from "@/lib/notificar";
 import {
   WORK_ORDER_COMMANDS_V1_ENABLED,
+  WorkOrderCommandError,
   createWorkOrderV1,
   createSubWorkOrderV1,
   editWorkOrderV1,
@@ -951,7 +952,7 @@ export async function setProcedimientosSubOts(subIds: string[], procedimientoIds
   const { data, error } = await sb.rpc("set_procedimientos_sub_ots" as never, {
     p_sub_ids: subIds, p_procedimiento_ids: procedimientoIds, p_reemplazar: reemplazar,
   } as never);
-  if (error) throw error;
+  if (error) throw new WorkOrderCommandError(error.message, error.details ?? undefined);
   return data as unknown as { agregados: number; quitados: number; saltados: { sub_id: string; procedimiento_id: string }[] };
 }
 

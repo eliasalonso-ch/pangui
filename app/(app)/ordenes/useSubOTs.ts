@@ -13,13 +13,13 @@ export function useSubOTsBorrador() {
   const [filas, d] = useReducer(filasReducer, [] as FilaSubOT[]);
 
   const acciones: AccionesSubOTs = {
-    agregar: async (titulo) => d({ tipo: "agregar", fila: filaNueva(titulo) }),
+    agregar: async (titulo) => { d({ tipo: "agregar", fila: filaNueva(titulo) }); return true; },
     cambiar: async (keys, cambios) => d({ tipo: "cambiar", keys, cambios }),
     procedimientos: async (keys, procedimientos, reemplazar) => d({ tipo: "procedimientos", keys, procedimientos, reemplazar }),
     eliminar: async (keys) => d({ tipo: "quitar", keys }),
   };
 
-  /** Crea en orden; deja en la tabla solo las que fallaron y devuelve sus títulos. */
+  /** Crea en orden y devuelve los títulos de las que fallaron (el panel se desmonta al terminar: se reportan y se reagregan desde el detalle). */
   const crearTodas = useCallback(async (parent: OrdenTrabajo, actorId: string) => {
     const fallidas: FilaSubOT[] = [];
     for (const f of filas) {
@@ -57,8 +57,8 @@ export function useSubOTsVivas({ parent, actorId, subs, recargar }: {
     agregar: async (titulo) => {
       const f = filaNueva(titulo);
       d({ tipo: "agregar", fila: f });
-      try { await createSubOrden(parent, inputDesdeFila(f), actorId); await recargar(); }
-      catch (e) { await fallo(e, "No se pudo crear la sub-OT"); }
+      try { await createSubOrden(parent, inputDesdeFila(f), actorId); await recargar(); return true; }
+      catch (e) { await fallo(e, "No se pudo crear la sub-OT"); return false; }
     },
     cambiar: async (keys, cambios) => {
       d({ tipo: "cambiar", keys, cambios });

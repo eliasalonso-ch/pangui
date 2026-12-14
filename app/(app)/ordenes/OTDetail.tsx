@@ -922,7 +922,8 @@ export default function OTDetail({
   const exigirSubs = exigirOptimista ?? orden.requiere_subots_cerradas ?? false;
   const [cambiandoExigir, setCambiandoExigir] = useState(false);
   // Crea etapas: owner/admin o un líder (asignado a la principal). La DB lo vuelve a revisar.
-  const puedeCrearSub = !orden.parent_id && orden.estado !== "completado"
+  // ("cancelado" no está en el tipo Estado hoy; la DB sí lo rechaza, por eso el cast.)
+  const puedeCrearSub = !orden.parent_id && orden.estado !== "completado" && (orden.estado as string) !== "cancelado"
     && (esAdmin(myRol) || (orden.asignados_ids ?? []).includes(myId));
   async function handleToggleRequiereMateriales() {
     const next = !requiereMateriales;

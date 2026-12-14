@@ -11,7 +11,8 @@ import { listActivosBasicos } from "@/lib/ordenes-api";
 import type { CambiosFila, FilaSubOT, ProcFila } from "@/lib/sub-ots";
 
 export type AccionesSubOTs = {
-  agregar: (titulo: string) => Promise<void>;
+  /** true si se creó (o quedó en el borrador); false si falló. */
+  agregar: (titulo: string) => Promise<boolean>;
   cambiar: (keys: string[], cambios: CambiosFila) => Promise<void>;
   procedimientos: (keys: string[], procs: ProcFila[], reemplazar: boolean) => Promise<void>;
   eliminar: (keys: string[]) => Promise<void>;
@@ -91,7 +92,8 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
     const t = nuevo.trim();
     if (!t) return;
     setNuevo("");
-    await acciones.agregar(t);
+    // Si falla y el usuario no escribió otra cosa, se devuelve el título.
+    if (!(await acciones.agregar(t))) setNuevo((cur) => cur || t);
   }
 
   if (filas.length === 0 && !abierto) {
@@ -117,7 +119,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
             <button type="button" aria-label="Renombrar" title="Renombrar" style={ICONO} onClick={() => setPanel({ tipo: "renombrar", key: sel[0] })}><Pencil size={16} /></button>
           )}
           <button type="button" aria-label="Activo de las seleccionadas" title="Activo" style={ICONO} data-pop-opener onClick={() => abrir({ tipo: "activo", keys: sel })}><Engine size={16} /></button>
-          <button type="button" aria-label="Asignados de las seleccionadas" title="Asignados" style={ICONO} data-pop-opener onClick={() => abrir({ tipo: "asignados", keys: sel })}><UserPlus size={16} /></button>
+          <button type="button" aria-label="Asignados de las seleccionadas" title="Reemplazar asignados" style={ICONO} data-pop-opener onClick={() => abrir({ tipo: "asignados", keys: sel })}><UserPlus size={16} /></button>
           <button type="button" aria-label="Procedimientos de las seleccionadas" title="Procedimiento" style={ICONO} data-pop-opener onClick={() => abrir({ tipo: "procs", keys: sel })}><ClipboardCheck size={16} /></button>
           <button type="button" aria-label="Eliminar seleccionadas" title="Eliminar" style={ICONO} onClick={() => acciones.eliminar(sel)}><Trash2 size={16} /></button>
           <span style={{ flex: 1 }} />
@@ -230,7 +232,8 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
               onPick={(id, nombre) => { setPanel(null); void acciones.cambiar(panel.keys, { activo_id: id, activo_nombre: nombre }); }} />
           )}
           {panel.tipo === "asignados" && (
-            <AsignadosPop usuarios={usuarios} inicial={[]} onClose={() => setPanel(null)}
+            <AsignadosPop usuarios={usuarios} masivo
+              inicial={asignadosComunes(panel.keys.map((k) => filas.find((f) => f.key === k)?.asignados_ids ?? []))} onClose={() => setPanel(null)}
               onAplicar={(ids) => { setPanel(null); void acciones.cambiar(panel.keys, { asignados_ids: ids }); }} />
           )}
           {panel.tipo === "procs" && (
@@ -264,8 +267,13 @@ function ActivoPop({ activos, onPick, onClose }: { activos: Activo[] | null; onP
   );
 }
 
-function AsignadosPop({ usuarios, inicial, onAplicar, onClose }: {
-  usuarios: { id: string; nombre: string }[]; inicial: string[]; onAplicar: (ids: string[]) => void; onClose: () => void;
+// Asignados que tienen todas las filas (la base de un reemplazo masivo).
+function asignadosComunes(listas: string[][]): string[] {
+  return listas.length ? listas[0].filter((id) => listas.every((l) => l.includes(id))) : [];
+}
+
+function AsignadosPop({ usuarios, inicial, masivo, onAplicar, onClose }: {
+  usuarios: { id: string; nombre: string }[]; inicial: string[]; masivo?: boolean; onAplicar: (ids: string[]) => void; onClose: () => void;
 }) {
   const [q, setQ] = useState("");
   const [ids, setIds] = useState(inicial);
@@ -280,7 +288,9 @@ function AsignadosPop({ usuarios, inicial, onAplicar, onClose }: {
           {u.nombre}
         </label>
       ))}
-      <button type="button" style={{ ...LINK, display: "block", margin: "8px auto 0" }} onClick={() => onAplicar(ids)}>Aplicar cambios</button>
+      {masivo && <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--fg-3)" }}>Reemplaza los asignados de todas las seleccionadas.</p>}
+      <button type="button" style={{ ...LINK, display: "block", margin: "8px auto 0", opacity: masivo && ids.length === 0 ? 0.4 : 1 }}
+        disabled={masivo && ids.length === 0} onClick={() => onAplicar(ids)}>Aplicar cambios</button>
     </div>
   );
 }

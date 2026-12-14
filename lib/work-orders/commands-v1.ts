@@ -129,6 +129,7 @@ const COMMAND_ERROR_MESSAGES: Record<string, string> = {
   CONFLICT: "La OT cambió desde que la abriste. Recárgala e intenta nuevamente.",
   INVALID_STATE_TRANSITION: "Este cambio de estado no es válido desde el estado actual de la OT.",
   FORBIDDEN: "No tienes permisos para realizar esta acción.",
+  INVALID_COMMAND: "Los datos enviados no son válidos. Revísalos e intenta nuevamente.",
   OT_NOT_FOUND: "La orden de trabajo ya no está disponible.",
   WORKSPACE_MISMATCH: "La información seleccionada no pertenece a este espacio de trabajo.",
   COMMAND_PAYLOAD_MISMATCH: "La solicitud ya fue utilizada con información diferente. Intenta nuevamente.",
