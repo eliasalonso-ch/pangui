@@ -26,10 +26,12 @@ import {
   iniciarOrden, pausarOrden, reanudarOrden, completarOrden,
   fetchActividad, addComentario, editComentario, deleteComentario, setReaccion,
   uploadOrdenFoto, addOrdenFoto, removeOrdenFoto,
-  parseDescMeta, fetchSubOrdenes, createSubOrden, fetchSubOtContexto,
+  parseDescMeta, fetchSubOrdenes, fetchSubOtContexto,
 } from "@/lib/ordenes-api";
-import type { ForceClose, NuevaSubOT } from "@/lib/ordenes-api";
-import { SubOTsCard, NuevaSubOTModal, SubOTsBloqueoModal, SubOTEncabezado } from "./SubOTs";
+import type { ForceClose, SubOTConProcs } from "@/lib/ordenes-api";
+import { SubOTsCard, SubOTsBloqueoModal, SubOTEncabezado } from "./SubOTs";
+import SubOTsTabla from "./SubOTsTabla";
+import { useSubOTsVivas } from "./useSubOTs";
 import { tiempoFamilia, subotsAbiertas } from "@/lib/sub-ots";
 import { useCategorias, useActividad, useWorkspaceConfig, usePartesCatalogo } from "@/lib/queries";
 import { iniciales, avatarStyle } from "@/lib/avatar";
@@ -911,10 +913,9 @@ export default function OTDetail({
   const { data: wsConfig } = useWorkspaceConfig(wsId);
   const fotosObligatoriasTodas = wsConfig?.fotos_obligatorias_todas ?? false;
   const modoRegistro = wsConfig?.modo_registro ?? "ambos";
-  const [subOrdenes, setSubOrdenes] = useState<OrdenTrabajo[]>([]);
+  const [subOrdenes, setSubOrdenes] = useState<SubOTConProcs[]>([]);
   const [loadingSubOrdenes, setLoadingSubOrdenes] = useState(false);
   const [subCtx, setSubCtx] = useState<SubOtContexto | null>(null);
-  const [nuevaSubOpen, setNuevaSubOpen] = useState(false);
   const [bloqueoSubs, setBloqueoSubs] = useState<OrdenTrabajo[] | null>(null);
   // Derivado de props (la fila de lista no trae el campo); override optimista mientras guarda.
   const [exigirOptimista, setExigirOptimista] = useState<boolean | null>(null);
@@ -1033,8 +1034,8 @@ export default function OTDetail({
     // tool, and polling a backgrounded tab spends egress for nothing. The next
     // tick after the user comes back catches up.
     //
-    // Sub-OTs are only created from this panel, by this user — `handleCrearSub`
-    // refetches on its own. The poll exists to catch a colleague adding one, so
+    // Sub-OTs are only created from this panel, by this user — la tabla
+    // refetchea por su cuenta (recargarSubs). The poll exists to catch a colleague adding one, so
     // 30s is far tighter than it needs to be; 2 minutes is still well inside
     // "I didn't notice a delay" for an event that is already rare.
     const pollId = setInterval(async () => {
@@ -1053,12 +1054,11 @@ export default function OTDetail({
     };
   }, [orden.id, orden.parent_id]);
 
-  async function handleCrearSub(input: NuevaSubOT) {
-    const id = await createSubOrden(orden, input, myId); // el modal muestra el error si falla
-    fetchSubOrdenes(orden.id).then(setSubOrdenes).catch(() => { /* el poll la trae */ });
-    setNuevaSubOpen(false);
-    openOrden(id);
-  }
+  // La tabla edita en vivo; si algo falla recarga desde el servidor.
+  const recargarSubs = useCallback(async () => {
+    try { setSubOrdenes(await fetchSubOrdenes(orden.id)); } catch { /* el poll la trae */ }
+  }, [orden.id]);
+  const subsVivas = useSubOTsVivas({ parent: orden, actorId: myId, subs: subOrdenes, recargar: recargarSubs });
 
   async function handleCambiarExigir(next: boolean) {
     setExigirOptimista(next);
@@ -3420,25 +3420,21 @@ export default function OTDetail({
               <SubOTsCard
                 subOrdenes={subOrdenes}
                 isLoading={loadingSubOrdenes}
-                usuarios={usuarios}
-                myId={myId}
-                puedeCrear={puedeCrearSub}
-                onNueva={() => setNuevaSubOpen(true)}
-                onOpen={openOrden}
                 exigir={exigirSubs}
                 puedeCambiarExigir={esAdmin(myRol) || (orden.asignados_ids ?? []).includes(myId)}
                 cambiandoExigir={cambiandoExigir}
                 onCambiarExigir={handleCambiarExigir}
-              />
+              >
+                <SubOTsTabla
+                  filas={subsVivas.filas}
+                  acciones={subsVivas.acciones}
+                  usuarios={usuarios.filter((u) => !u.deleted_at).map((u) => ({ id: u.id, nombre: u.nombre }))}
+                  workspaceId={wsId}
+                  editable={puedeCrearSub}
+                  onAbrir={openOrden}
+                />
+              </SubOTsCard>
             )}
-            <NuevaSubOTModal
-              open={nuevaSubOpen}
-              usuarios={usuarios}
-              defaultAsignados={orden.asignados_ids ?? []}
-              defaultPrioridad={orden.prioridad}
-              onClose={() => setNuevaSubOpen(false)}
-              onCrear={handleCrearSub}
-            />
             {bloqueoSubs && (
               <SubOTsBloqueoModal pendientes={bloqueoSubs} onClose={() => setBloqueoSubs(null)} onOpen={(id) => { setBloqueoSubs(null); openOrden(id); }} />
             )}
