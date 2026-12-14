@@ -2,8 +2,10 @@
 -- Correr en UNA llamada: este archivo solo (después de aplicar la migración) o migración + archivo.
 -- Termina en RAISE → rollback.
 -- Esperado:
---   RESULTADO 1) filas=zqxcod:3,5|:1/2 rollo || 2) cobrar=4 tecnicos=4,5 aviso=⚠ técnicos: 3,5 → 4,5
---   || 3) filas=1 tecnicos=2 aviso=⚠ técnicos: 4,5 → 2 || 4) traer=Maestra de materiales
+--   (1: la fila pp y la sin código "Horas | 3" no entran; "Abrazadera PP | 4" sí, como material)
+--   (3: quedan 2 filas, zqxcod y Abrazadera PP; la de Cinta se borra con la etapa 2)
+--   RESULTADO 1) filas=zqxcod:3,5|Abrazadera PP:4|Cinta zqx:1/2 rollo || 2) cobrar=4 tecnicos=4,5 aviso=⚠ técnicos: 3,5 → 4,5
+--   || 3) filas=2 tecnicos=2 aviso=⚠ técnicos: 4,5 → 2 || 4) traer=Maestra de materiales
 --   || 5) member hojas=0 filas=0
 do $prueba$
 declare
@@ -31,10 +33,13 @@ begin
     (v_h1, c_ws, 0, '{"m":"Tubo zqx","c":"zqxcod","q":"2","u":"un"}'),
     (v_h1, c_ws, 1, '{"c":"hh","q":"3"}'),
     (v_h1, c_ws, 2, '{"c":"sinmat"}'),
+    (v_h1, c_ws, 3, '{"c":"pp","q":"2"}'),
+    (v_h1, c_ws, 4, '{"m":"Abrazadera PP","q":"4"}'),
+    (v_h1, c_ws, 5, '{"m":"Horas","q":"3"}'),
     (v_h2, c_ws, 0, '{"m":"Tubo","c":"ZQXCOD","q":"1,5"}'),
     (v_h2, c_ws, 1, '{"m":"Cinta zqx","q":"1/2 rollo"}');
   select id into v_m from public.hojas_inventario where orden_id = v_p and tipo = 'maestra';
-  r1 := 'filas=' || coalesce((select string_agg(coalesce(celdas ->> 'codigo', '') || ':' || coalesce(celdas ->> 'tecnicos', ''), '|' order by orden)
+  r1 := 'filas=' || coalesce((select string_agg(coalesce(nullif(celdas ->> 'codigo', ''), celdas ->> 'material', '') || ':' || coalesce(celdas ->> 'tecnicos', ''), '|' order by orden)
                               from public.hojas_inventario_filas where hoja_id = v_m), 'sin maestra');
 
   -- 2) Lo que corrige el admin sobrevive al recálculo y deja aviso
@@ -47,7 +52,8 @@ begin
 
   -- 3) Etapa cancelada sale de la suma; la fila sin corrección del admin se borra
   update public.ordenes_trabajo set estado = 'cancelado' where id = v_s2;
-  select 'filas=' || count(*) || ' tecnicos=' || max(celdas ->> 'tecnicos') || ' aviso=' || max(celdas ->> 'aviso')
+  select 'filas=' || count(*) || ' tecnicos=' || max(celdas ->> 'tecnicos') filter (where celdas ->> 'codigo' = 'zqxcod')
+    || ' aviso=' || max(celdas ->> 'aviso')
   into r3 from public.hojas_inventario_filas where hoja_id = v_m;
 
   -- 4) Cobros la trae como una hoja más de la principal

@@ -51,9 +51,21 @@ language sql stable set search_path = public as $$
     from filas f
     where (f.cod is not null or f.mat is not null)
       and coalesce(lower(f.cod), '') not in ('hh', 'pp', 'sinmat')
-      -- mano de obra escrita a mano ("Horas de trabajo | 3"): Cobros la lee de las hojas de las etapas
-      and not (f.cod is null and (norm_etiqueta(f.uni) ~ '^(h|hh|h\.h\.?|hrs?|horas?|p|pp|personas?)$'
-                                  or norm_etiqueta(f.mat) ~ '(^|\s)(hh|h\.h\.?|horas?|personas?|pp)(\s|$)'))
+      -- Mano de obra escrita a mano: Cobros la lee de las hojas de las etapas. Es un SUBCONJUNTO de lo que
+      -- lineasDeOt (electrilam, cobros/excel.ts) trata como mano de obra: excluir de menos es seguro (la
+      -- mano de obra sale igual de la hoja de la etapa), excluir de más pierde materiales.
+      and not (f.cod is null and (
+        -- "Horas | 3", "PP | 2", "Alza-hombre | 4 | hh" (la unidad solo cuenta si es hh o pp)
+        (f.cant ~ '^-?[0-9]+([.,][0-9]+)?$' and (
+           norm_etiqueta(f.mat) ~ '^(h|hh|h\.h\.?|hrs?|horas?|p|pp|personas?)$'
+           or norm_etiqueta(f.uni) ~ '^(hh|h\.h\.?|p|pp|personas?)$'
+           -- "Horas de trabajo | 3 | 2 personas"
+           or norm_etiqueta(f.mat) ~ '(^|\s)(hh|h\.h\.?|horas?)(\s|$)'
+           or norm_etiqueta(f.uni) ~ '(^|\s)(hh|h\.h\.?|horas?)(\s|$)'))
+        -- "1 hh 2 personas" de corrido, sin cantidad
+        or (f.cant is null and (
+           norm_etiqueta(f.mat) ~ '[0-9]+([.,][0-9]+)?\s*(hh|h\.h\.?|horas?)\y'
+           or norm_etiqueta(f.mat) ~ '[0-9]+\s*(pp|personas?)\y'))))
   )
   select v.llave,
     coalesce(min(cm.codigo), (array_agg(v.cod order by v.n) filter (where v.cod is not null))[1]),
@@ -106,6 +118,8 @@ begin
     if v_hoja is null then -- la creó otra transacción recién
       select h.id into v_hoja from hojas_inventario h
       where h.orden_id = p_principal and h.tipo = 'maestra' for update;
+      -- lo que esa otra transacción ya confirmó ahora es visible: recalcular
+      select jsonb_object_agg(x.llave, to_jsonb(x)) into v_agg from maestra_agregado(p_principal) x;
     end if;
   end if;
 
@@ -169,6 +183,7 @@ begin
     select distinct coalesce(o.parent_id, o.id)
     from hojas_inventario h join ordenes_trabajo o on o.id = h.orden_id
     where h.id = any (v_ids) and h.tipo in ('materiales_usados', 'cobro')
+    order by 1 -- mismo orden de bloqueo entre sentencias concurrentes
   loop
     perform recalcular_hoja_maestra(v_p);
   end loop;
