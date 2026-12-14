@@ -103,7 +103,22 @@ Reglas:
   - de las demás hojas se leen solo hh/pp y las notas de mano de obra; sus filas de material se
     saltan;
   - el «sinUsados» (fallback a solicitudes) no aplica.
-- Sin maestra, el comportamiento es el de hoy.
+- Sin maestra, aplica 3b.
+
+## 3b. Juntar por código en Cobros (todas las OTs)
+
+Hoy el mismo código ya se repite dentro de una OT sin sub-OTs: los técnicos anotan por día en
+«Materiales usados». Por eso, al traer una OT **sin** maestra, `lineasDeOt` junta las líneas de
+material que tengan el mismo código (`norm(codigo)`) en una sola, en la posición de la primera
+aparición:
+- `cantidad` es la suma, y el texto queda como `<suma> <material>` de la primera.
+- Si alguna de las cantidades no es número, esa línea **no** se junta y queda aparte, para no perder
+  nada.
+- Las líneas sin código (texto libre que pasa por el diccionario) no se tocan.
+- Los títulos de sección «── hoja ──» se mantienen, salvo que una sección quede vacía después de
+  juntar; en ese caso se quita.
+
+`codigosRepetidos` se mantiene como red de seguridad para lo que Claudio agregue a mano.
 
 ## 4. Clientes
 
@@ -122,7 +137,8 @@ Reglas:
   5. un member no ve la maestra (`set_config` de claims con rol member);
   6. `electrilam_cobros_traer` incluye la maestra.
 - electrilam `packages/core/test/cobros`: `lineasDeOt` con maestra, donde no hay códigos repetidos,
-  `cobrar` gana, `cobrar = 0` se omite y las hh de las etapas se conservan.
+  `cobrar` gana, `cobrar = 0` se omite y las hh de las etapas se conservan. Para 3b: el mismo código en dos días se
+  junta, una cantidad no numérica queda aparte y una sección que queda vacía pierde su título.
 
 ## Deploy
 
@@ -133,6 +149,8 @@ Reglas:
 
 ## Fuera de alcance
 
+- Presupuestado vs. usado (una columna con lo del presupuesto P…): queda para cuando la maestra
+  ya esté funcionando.
 - Las solicitudes de materiales en la maestra.
 - El bloqueo duro de las columnas del trigger.
 - Una maestra para OTs sin sub-OTs.
