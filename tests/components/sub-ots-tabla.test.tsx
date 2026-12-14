@@ -1,0 +1,41 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import SubOTsTabla, { type AccionesSubOTs } from "@/app/(app)/ordenes/SubOTsTabla";
+import type { FilaSubOT } from "@/lib/sub-ots";
+
+vi.mock("@/lib/ordenes-api", () => ({ listActivosBasicos: vi.fn(async () => []) }));
+
+const acciones = (): AccionesSubOTs => ({
+  agregar: vi.fn(async () => {}), cambiar: vi.fn(async () => {}),
+  procedimientos: vi.fn(async () => {}), eliminar: vi.fn(async () => {}),
+});
+const fila = (key: string, titulo: string): FilaSubOT => ({
+  key, command_id: key, titulo, activo_id: null, procedimientos: [], asignados_ids: [],
+});
+
+describe("SubOTsTabla", () => {
+  it("Enter en la fila de alta agrega y limpia", async () => {
+    const a = acciones();
+    render(<SubOTsTabla filas={[]} acciones={a} usuarios={[]} workspaceId="ws" editable />);
+    const input = screen.getByPlaceholderText("Título de la sub-OT");
+    fireEvent.change(input, { target: { value: "Excavación" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(a.agregar).toHaveBeenCalledWith("Excavación");
+    expect((input as HTMLInputElement).value).toBe("");
+  });
+
+  it("seleccionar muestra la barra y Eliminar llama con las keys", () => {
+    const a = acciones();
+    render(<SubOTsTabla filas={[fila("a", "A"), fila("b", "B")]} acciones={a} usuarios={[]} workspaceId="ws" editable />);
+    fireEvent.click(screen.getByLabelText("Seleccionar B"));
+    expect(screen.getByText("1 seleccionada")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Eliminar seleccionadas"));
+    expect(a.eliminar).toHaveBeenCalledWith(["b"]);
+  });
+
+  it("sin permiso no hay fila de alta ni casillas", () => {
+    render(<SubOTsTabla filas={[fila("a", "A")]} acciones={acciones()} usuarios={[]} workspaceId="ws" editable={false} />);
+    expect(screen.queryByPlaceholderText("Título de la sub-OT")).toBeNull();
+    expect(screen.queryByLabelText("Seleccionar A")).toBeNull();
+  });
+});
