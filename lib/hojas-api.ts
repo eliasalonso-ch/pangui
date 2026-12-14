@@ -10,7 +10,7 @@ export interface HojaColumna {
   ancho?: number;
 }
 
-export type HojaTipo = "general" | "materiales_usados" | "materiales_solicitados" | "cobro";
+export type HojaTipo = "general" | "materiales_usados" | "materiales_solicitados" | "cobro" | "maestra";
 
 export const HOJA_TEMPLATES: Record<HojaTipo, { nombre: string; columnas: Omit<HojaColumna, "id">[] }> = {
   general: { nombre: "Hoja general", columnas: [
@@ -27,6 +27,9 @@ export const HOJA_TEMPLATES: Record<HojaTipo, { nombre: string; columnas: Omit<H
   cobro: { nombre: "Cobro", columnas: [
     { label: "Código", tipo: "texto" }, { label: "Cantidad", tipo: "numero" }, { label: "Observación", tipo: "texto" },
   ] },
+  // La crea y la llena la base (recalcular_hoja_maestra) en la OT principal con sub-OTs; solo
+  // owner/admin la ven. Nunca se ofrece al crear (SHEET_TYPES no la lista).
+  maestra: { nombre: "Maestra de materiales", columnas: [] },
 };
 
 /** Etiqueta exacta de la columna que lleva el código del catálogo. */
@@ -61,6 +64,11 @@ export interface HojaFila {
   updated_at: string;
 }
 
+/** La maestra de materiales va primera en la OT principal; el resto, en su orden. */
+export function maestraPrimero<T extends { tipo?: string | null }>(hojas: T[]): T[] {
+  return [...hojas].sort((a, b) => Number(b.tipo === "maestra") - Number(a.tipo === "maestra"));
+}
+
 export async function fetchHojas(workspaceId: string, ordenId: string): Promise<Hoja[]> {
   const sb = createClient();
   const { data, error } = await sb
@@ -70,7 +78,7 @@ export async function fetchHojas(workspaceId: string, ordenId: string): Promise<
     .eq("orden_id", ordenId)
     .order("created_at");
   if (error) throw error;
-  return (data ?? []) as Hoja[];
+  return maestraPrimero((data ?? []) as Hoja[]);
 }
 
 export interface HojaCalculada {
@@ -88,6 +96,7 @@ export async function fetchHojasCalculadas(ordenId: string): Promise<HojaCalcula
     .from("hojas_inventario")
     .select("id, nombre, tipo, columnas")
     .eq("orden_id", ordenId)
+    .neq("tipo", "maestra") // cobro interno: nunca en el PDF ni en el Excel de la OT
     .order("created_at");
   if (error) throw error;
   const hojaIds = (hojas ?? []).map((h) => h.id);
@@ -169,6 +178,7 @@ export async function copyHojaToOrden(
   workspaceId: string,
   userId: string,
 ): Promise<Hoja> {
+  if (source.tipo === "maestra") throw new Error("La hoja maestra no se copia: se arma sola en la OT principal.");
   const sb = createClient();
   const filas = await fetchFilas(source.id);
 

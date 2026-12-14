@@ -153,10 +153,12 @@ async function runSchedule(
   let materialesUsados: MaterialUsadoInput[] = [];
 
   if (schedule.columns_json.hoja_calculo && ordenIds.length > 0) {
+    // service role se salta la RLS: la maestra (cobro interno) se excluye a mano
     const { data: hojasData } = await supabase
       .from("hojas_inventario")
       .select("id, nombre, columnas, orden_id")
-      .in("orden_id", ordenIds);
+      .in("orden_id", ordenIds)
+      .neq("tipo", "maestra");
     hojas = (hojasData ?? []) as HojaInput[];
 
     const hojaIds = hojas.map(h => h.id);

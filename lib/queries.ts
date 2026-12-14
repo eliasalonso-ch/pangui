@@ -20,6 +20,7 @@
  */
 import { useQuery, queryOptions } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase";
+import { maestraPrimero } from "@/lib/hojas-api";
 import { fetchSubOrdenes, fetchActividad, fetchOrden } from "@/lib/ordenes-api";
 import { fetchFotoGrupos } from "@/lib/foto-grupos-api";
 import { getOTProcedimientos } from "@/lib/procedimientos-api";
@@ -286,7 +287,7 @@ export function useHojasInventario(
         .eq("orden_id", ordenId!)
         .order("created_at", { ascending: true });
       if (error) throw error;
-      return data ?? [];
+      return maestraPrimero(data ?? []);
     },
   });
 }

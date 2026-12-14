@@ -1601,6 +1601,7 @@ export default function OrdenesBandeja({
           .from("hojas_inventario")
           .select("id, nombre, columnas, orden_id")
           .in("orden_id", ordenIds)
+          .neq("tipo", "maestra")
           .order("created_at");
         hojas = (hojasData ?? []) as HojaInput[];
 
