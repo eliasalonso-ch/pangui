@@ -25,7 +25,6 @@ export type FilterKey =
   | "sociedadIds"
   | "banderaColores"
   | "origenes"
-  | "cobro"
   | "impresion";
 
 export interface FilterMeta {
@@ -113,11 +112,6 @@ export const FILTER_META: Record<FilterKey, FilterMeta> = {
     clear: () => ({ origenes: [] }),
     count: f => f.origenes?.length ?? 0,
   },
-  cobro: {
-    key: "cobro", label: "Cobro",
-    clear: () => ({ cobro: [] }),
-    count: f => f.cobro?.length ?? 0,
-  },
   impresion: {
     key: "impresion", label: "Impresión",
     clear: () => ({ impresion: [] }),
@@ -132,7 +126,7 @@ export const FILTER_META: Record<FilterKey, FilterMeta> = {
  */
 export const FILTER_ORDER: FilterKey[] = [
   "sinAsignar", "asignadoIds", "creadoPorIds", "bajaIds", "fechaVencimiento", "ubicacionIds",
-  "itos", "prioridades", "estados", "tipos", "categoriaIds", "sociedadIds", "banderaColores", "origenes", "cobro", "impresion",
+  "itos", "prioridades", "estados", "tipos", "categoriaIds", "sociedadIds", "banderaColores", "origenes", "impresion",
 ];
 
 /**

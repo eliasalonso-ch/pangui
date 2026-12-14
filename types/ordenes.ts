@@ -442,11 +442,6 @@ export interface FiltrosState {
    */
   origenes?: ("propia" | "recibida" | "enviada")[];
   /**
-   * Cobro (Electrilam, dueño/admin): "cobradas" = marcadas con el botón $ de la
-   * card; "sin_cobrar" = el resto. Opcional, igual que banderaColores.
-   */
-  cobro?: ("cobradas" | "sin_cobrar")[];
-  /**
    * Impresión del PDF MeConecta (ot_impresiones): "impresas" / "sin_imprimir".
    * Solo cuentan las OTs con PDF; las demás no se pueden imprimir y quedan fuera.
    */

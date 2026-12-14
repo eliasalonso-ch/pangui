@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { codigosDeTexto } from "@/lib/cobros-diccionario";
-import { norm } from "@/lib/cobros-excel";
+// La misma normalización que usaba lib/cobros-excel (ya no existe).
+const norm = (s: unknown) => String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
 
 // Un pedazo del catálogo de Patricio, con sus mayúsculas tal cual.
 const CODIGOS = ["cajpla", "cajchuzin", "enctri10", "encsim10", "encdob10", "enctri10mos", "intsim", "ITM1x16C", "ITM4x25C",

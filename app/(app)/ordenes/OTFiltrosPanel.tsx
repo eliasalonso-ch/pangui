@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, User, UserRoundX, PenLine, Clock, MapPin, Flag, Zap, Wrench, Building2, Tag, FlagTriangleRight, Share2, BadgeDollarSign, Printer, Pause, RotateCw, ArrowUp, ArrowDown, AlertTriangle, Minus, type LucideIcon } from "lucide-react";
+import { Check, User, UserRoundX, PenLine, Clock, MapPin, Flag, Zap, Wrench, Building2, Tag, FlagTriangleRight, Share2, Printer, Pause, RotateCw, ArrowUp, ArrowDown, AlertTriangle, Minus, type LucideIcon } from "lucide-react";
 
 import type { FiltrosState, Estado, Prioridad, TipoTrabajo, Usuario, Sociedad, CategoriaOT } from "@/types/ordenes";
 import { CategoriaIcon } from "@/components/ordenes/categoria-icon";
@@ -46,12 +46,6 @@ const ORIGENES: { value: NonNullable<FiltrosState["origenes"]>[number]; label: s
   { value: "enviada",  label: "Enviadas a proveedores" },
 ];
 
-// Filtro "Cobro" (Electrilam): el botón $ de la card.
-const COBRO: { value: NonNullable<FiltrosState["cobro"]>[number]; label: string }[] = [
-  { value: "sin_cobrar", label: "Sin cobrar" },
-  { value: "cobradas",   label: "Cobradas" },
-];
-
 // Filtro "Impresión": el botón impresora de las OTs MeConecta.
 const IMPRESION: { value: NonNullable<FiltrosState["impresion"]>[number]; label: string }[] = [
   { value: "sin_imprimir", label: "Sin imprimir" },
@@ -93,7 +87,6 @@ const FILTER_ICONS: Record<FilterKey, React.ReactNode> = {
   sociedadIds:      <Building2 size={16} />,
   banderaColores:   <FlagTriangleRight size={16} />,
   origenes:         <Share2 size={16} />,
-  cobro:            <BadgeDollarSign size={16} />,
   impresion:        <Printer size={16} />,
 };
 
@@ -115,8 +108,6 @@ interface FilterBarProps {
   coloresBandera?: string[];
   /** Hay OTs enviadas o recibidas: solo entonces se ofrece "Origen". */
   mostrarOrigen?: boolean;
-  /** Electrilam y dueño/admin: solo entonces se ofrece "Cobro". */
-  mostrarCobro?: boolean;
   /** Hay OTs con PDF MeConecta: solo entonces se ofrece "Impresión". */
   mostrarImpresion?: boolean;
   /** Para los catálogos paginados (Creada por, Dados de baja, Ubicación, Sociedad). */
@@ -125,7 +116,7 @@ interface FilterBarProps {
   inicio?: React.ReactNode;
 }
 
-export function FilterBar({ filtros, onChange, usuarios, sociedades, categorias, itos, visibleKeys, onVisibleKeysChange, coloresBandera = [], mostrarOrigen = false, mostrarCobro = false, mostrarImpresion = false, wsId, inicio }: FilterBarProps) {
+export function FilterBar({ filtros, onChange, usuarios, sociedades, categorias, itos, visibleKeys, onVisibleKeysChange, coloresBandera = [], mostrarOrigen = false, mostrarImpresion = false, wsId, inicio }: FilterBarProps) {
   const [userSearch, setUserSearch]  = useState("");
   const [itoSearch,  setItoSearch]   = useState("");
   const [catSearch,  setCatSearch]   = useState("");
@@ -152,10 +143,9 @@ export function FilterBar({ filtros, onChange, usuarios, sociedades, categorias,
   const hayBajas = usuarios.some(u => u.deleted_at);
   // Bandera solo se ofrece si hay OTs con bandera (y solo dueño/admin las ve).
   const available = FILTER_ORDER
-    .filter(k => !shown.has(k) && (k !== "banderaColores" || coloresBandera.length > 0) && (k !== "origenes" || mostrarOrigen) && (k !== "cobro" || mostrarCobro) && (k !== "impresion" || mostrarImpresion) && (k !== "bajaIds" || hayBajas))
+    .filter(k => !shown.has(k) && (k !== "banderaColores" || coloresBandera.length > 0) && (k !== "origenes" || mostrarOrigen) && (k !== "impresion" || mostrarImpresion) && (k !== "bajaIds" || hayBajas))
     .map(k => FILTER_META[k]);
   const banderaColores = filtros.banderaColores ?? [];
-  const cobro = filtros.cobro ?? [];
   const impresion = filtros.impresion ?? [];
   const origenes = filtros.origenes ?? [];
   const creadoPorIds = filtros.creadoPorIds ?? [];
@@ -508,26 +498,6 @@ export function FilterBar({ filtros, onChange, usuarios, sociedades, categorias,
           <div style={{ padding: "6px 0 8px" }}>
             {ORIGENES.map(o => (
               <OptionRow key={o.value} active={origenes.includes(o.value)} onClick={() => set({ origenes: toggle(origenes, o.value) })}>
-                <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: "var(--fg-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.label}</span>
-              </OptionRow>
-            ))}
-          </div>
-        </FilterDropdown>
-      )}
-
-      {/* ── Cobro (botón $ de la card, Electrilam) ── */}
-      {shown.has("cobro") && mostrarCobro && (
-        <FilterDropdown
-          label="Cobro"
-          icon={FILTER_ICONS.cobro}
-          active={cobro.length > 0}
-          count={cobro.length}
-          onClear={() => set({ cobro: [] })}
-          onRemove={() => removeFilter("cobro")}
-        >
-          <div style={{ padding: "6px 0 8px" }}>
-            {COBRO.map(o => (
-              <OptionRow key={o.value} active={cobro.includes(o.value)} onClick={() => set({ cobro: toggle(cobro, o.value) })}>
                 <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: "var(--fg-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.label}</span>
               </OptionRow>
             ))}

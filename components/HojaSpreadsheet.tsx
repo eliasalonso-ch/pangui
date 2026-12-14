@@ -20,7 +20,6 @@ import { tieneCobros } from "@/lib/catalogo-api";
 import type { MaterialCatalogo } from "@/lib/catalogo-api";
 import { buscarEnCatalogo, celdasDeMaterial, columnasMaterial } from "@/lib/materiales-busqueda";
 import { useMateriales } from "@/lib/use-materiales";
-import { construirCobro, descargarCobro } from "@/lib/cobro-export";
 import { COLORES_REF, calcularHoja, colLetter, esFormula, normalizar, referencias, type Resultado } from "@/lib/hoja-formulas";
 import { libroDeHoja, type XlsxHoja } from "@/lib/hoja-excel";
 import {
@@ -996,7 +995,6 @@ export default function HojaSpreadsheet({
 
   const [confirmar, setConfirmar] = useState<ConfirmDelete | null>(null);
   const [renamingSheetId, setRenamingSheetId] = useState<string | null>(null);
-  const [errorCobro, setErrorCobro] = useState<string | null>(null);
 
   function handleDeleteSheet(hoja: Hoja) {
     setConfirmar({
@@ -1127,26 +1125,6 @@ export default function HojaSpreadsheet({
           </button>
         )}
 
-        {/* Exportar cobro: el .json que abre la app local de cobros de Electrilam */}
-        {canExport && activeHoja?.tipo === "cobro" && tieneCobros(workspaceId) && (
-          <button
-            onClick={async () => {
-              setErrorCobro(null);
-              try {
-                descargarCobro(await construirCobro(activeHoja, ordenId));
-              } catch (e) {
-                setErrorCobro("No se pudo generar el cobro: " + (e as Error).message);
-              }
-            }}
-            style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 12px", background: "var(--brand)", border: "1px solid var(--brand)", borderRadius: 6, cursor: "pointer", fontSize: 14, color: "#fff", fontWeight: 500, fontFamily: "inherit", flexShrink: 0 }}
-            onMouseEnter={e => { e.currentTarget.style.opacity = "0.85"; }}
-            onMouseLeave={e => { e.currentTarget.style.opacity = "1"; }}
-            title="Descarga el archivo que abre la app de cobros con este trabajo ya cargado"
-          >
-            <Download size={13} /> Exportar cobro
-          </button>
-        )}
-
         {/* Export button */}
         {canExport && activeHoja && (
           <button
@@ -1173,13 +1151,6 @@ export default function HojaSpreadsheet({
           {expandido ? <X size={18} /> : <Expand size={15} />}
         </button>
       </div>
-
-      {errorCobro && (
-        <div role="alert" style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", background: "var(--danger-bg)", borderBottom: "1px solid var(--divider)", color: "var(--danger)", fontSize: 14 }}>
-          <span style={{ flex: 1 }}>{errorCobro}</span>
-          <button type="button" aria-label="Cerrar aviso" onClick={() => setErrorCobro(null)} style={{ display: "grid", placeItems: "center", padding: 0, background: "none", border: "none", color: "inherit", cursor: "pointer" }}><X size={14} /></button>
-        </div>
-      )}
 
       {/* Empty state — no sheets */}
       {hojas.length === 0 && (
