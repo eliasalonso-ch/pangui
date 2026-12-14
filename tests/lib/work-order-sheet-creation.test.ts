@@ -5,12 +5,14 @@ import { HOJA_TEMPLATES } from "@/lib/hojas-api";
 
 describe("work-order sheet creation policy", () => {
   // "cobro" existe para todos en la BD, pero el selector sólo lo ofrece a Electrilam (tieneCobros).
+  // "maestra" está en el catálogo, pero nunca se ofrece al crear (SHEET_TYPES no la lista).
   it("offers the explicit sheet templates", () => {
     expect(Object.keys(HOJA_TEMPLATES)).toEqual([
       "general",
       "materiales_usados",
       "materiales_solicitados",
       "cobro",
+      "maestra",
     ]);
     expect(HOJA_TEMPLATES.materiales_solicitados.nombre).toBe("Solicitud de materiales");
   });
