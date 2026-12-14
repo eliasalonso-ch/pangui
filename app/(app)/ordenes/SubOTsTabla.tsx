@@ -38,9 +38,9 @@ const INPUT: React.CSSProperties = {
   borderRadius: "var(--r-md)", background: "var(--surface-1)", color: "var(--fg-1)", fontSize: 14, outline: "none", fontFamily: "inherit",
 };
 
-// Cierra el popover con un clic fuera (igual que cancelar). Ignora el contenedor
-// del popover (la celda con su botón, así el botón no lo cierra y reabre) y todo lo
-// que cuelga de él: ProcedimientosPicker renderiza inline, sin portal, así que su
+// Cierra el popover con un clic fuera (igual que cancelar). Ignora los botones que
+// abren popovers (data-pop-opener, que además alternan: así no cierra y reabre) y todo
+// lo que cuelga del popover: ProcedimientosPicker renderiza inline, sin portal, así que su
 // modal queda dentro del nodo.
 function useCerrarFuera(onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null);
@@ -50,11 +50,11 @@ function useCerrarFuera(onClose: () => void) {
     const h = (e: Event) => {
       const el = ref.current;
       const t = e.target as Node;
-      if (!el || el.contains(t) || el.parentElement?.contains(t)) return;
+      if (!el || el.contains(t) || (t as Element).closest?.("[data-pop-opener]")) return;
       cb.current();
     };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
+    document.addEventListener("pointerdown", h);
+    return () => document.removeEventListener("pointerdown", h);
   }, []);
   return ref;
 }
@@ -81,6 +81,9 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
     if (panel?.tipo === "activo" && activos === null) listActivosBasicos(workspaceId).then(setActivos).catch(() => setActivos([]));
   }, [panel, activos, workspaceId]);
 
+  // Abrir alterna: el mismo opener con su panel abierto lo cierra.
+  const abrir = (p: NonNullable<Panel>) =>
+    setPanel((c) => (c && c.tipo === p.tipo && JSON.stringify(c) === JSON.stringify(p) ? null : p));
   const toggle = (k: string) => setSel((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
   const nombreActivo = (f: FilaSubOT) => (f.activo_id ? f.activo_nombre ?? activos?.find((a) => a.id === f.activo_id)?.nombre ?? "Activo" : null);
 
@@ -113,9 +116,9 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
           {sel.length === 1 && (
             <button type="button" aria-label="Renombrar" title="Renombrar" style={ICONO} onClick={() => setPanel({ tipo: "renombrar", key: sel[0] })}><Pencil size={16} /></button>
           )}
-          <button type="button" aria-label="Activo de las seleccionadas" title="Activo" style={ICONO} onClick={() => setPanel({ tipo: "activo", keys: sel })}><Engine size={16} /></button>
-          <button type="button" aria-label="Asignados de las seleccionadas" title="Asignados" style={ICONO} onClick={() => setPanel({ tipo: "asignados", keys: sel })}><UserPlus size={16} /></button>
-          <button type="button" aria-label="Procedimientos de las seleccionadas" title="Procedimiento" style={ICONO} onClick={() => setPanel({ tipo: "procs", keys: sel })}><ClipboardCheck size={16} /></button>
+          <button type="button" aria-label="Activo de las seleccionadas" title="Activo" style={ICONO} data-pop-opener onClick={() => abrir({ tipo: "activo", keys: sel })}><Engine size={16} /></button>
+          <button type="button" aria-label="Asignados de las seleccionadas" title="Asignados" style={ICONO} data-pop-opener onClick={() => abrir({ tipo: "asignados", keys: sel })}><UserPlus size={16} /></button>
+          <button type="button" aria-label="Procedimientos de las seleccionadas" title="Procedimiento" style={ICONO} data-pop-opener onClick={() => abrir({ tipo: "procs", keys: sel })}><ClipboardCheck size={16} /></button>
           <button type="button" aria-label="Eliminar seleccionadas" title="Eliminar" style={ICONO} onClick={() => acciones.eliminar(sel)}><Trash2 size={16} /></button>
           <span style={{ flex: 1 }} />
           <button type="button" style={LINK} onClick={() => setSel([])}>Cancelar</button>
@@ -169,7 +172,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
               </td>
               <td style={{ ...CELDA, position: "relative" }}>
                 <button type="button" style={editable ? LINK : { ...LINK, color: "var(--fg-1)", cursor: "default" }} disabled={!editable}
-                  onClick={() => setPanel({ tipo: "activo", keys: [f.key] })}>
+                  data-pop-opener onClick={() => abrir({ tipo: "activo", keys: [f.key] })}>
                   {nombreActivo(f) ?? (editable ? "Agregar activo" : "—")}
                 </button>
                 {panel?.tipo === "activo" && panel.keys.length === 1 && panel.keys[0] === f.key && (
@@ -179,7 +182,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
               </td>
               <td style={{ ...CELDA, position: "relative" }}>
                 <button type="button" style={editable ? LINK : { ...LINK, color: "var(--fg-1)", cursor: "default" }} disabled={!editable}
-                  onClick={() => setPanel({ tipo: "procs", keys: [f.key] })}>
+                  data-pop-opener onClick={() => abrir({ tipo: "procs", keys: [f.key] })}>
                   {f.procedimientos.length === 0 ? (editable ? "Agregar procedimiento" : "—")
                     : f.procedimientos[0].nombre + (f.procedimientos.length > 1 ? ` +${f.procedimientos.length - 1}` : "")}
                 </button>
@@ -192,7 +195,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
               <td style={{ ...CELDA, position: "relative", textAlign: "right" }}>
                 <button type="button" aria-label={`Asignados de ${f.titulo}`} style={ICONO} disabled={!editable}
                   title={f.asignados_ids.map((id) => usuarios.find((u) => u.id === id)?.nombre).filter(Boolean).join(", ") || "Asignados de la principal"}
-                  onClick={() => setPanel({ tipo: "asignados", keys: [f.key] })}>
+                  data-pop-opener onClick={() => abrir({ tipo: "asignados", keys: [f.key] })}>
                   <UserPlus size={16} />{f.asignados_ids.length > 0 && <span style={{ fontSize: 12, marginLeft: 2 }}>{f.asignados_ids.length}</span>}
                 </button>
                 {panel?.tipo === "asignados" && panel.keys.length === 1 && panel.keys[0] === f.key && (
