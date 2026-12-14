@@ -147,10 +147,7 @@ export function NuevaSubOTModal({
     setCreando(true);
     setError(null);
     try {
-      await onCrear({
-        titulo: titulo.trim(), asignados_ids: asignados, prioridad,
-        fecha_inicio: inicio || null, fecha_termino: termino || null, descripcion: descripcion.trim(),
-      });
+      await onCrear({ titulo: titulo.trim(), asignados_ids: asignados });
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo crear la sub-OT.");
       setCreando(false);

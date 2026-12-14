@@ -41,3 +41,72 @@ describe("sub-OTs helpers", () => {
     expect(subotsAbiertas(subs).map((s) => s.id)).toEqual(["c"]);
   });
 });
+
+import { filasReducer, filaNueva, filaDesdeSubOT, inputDesdeFila, textoSaltados, type FilaSubOT } from "@/lib/sub-ots";
+
+const fila = (key: string, extra: Partial<FilaSubOT> = {}): FilaSubOT => ({
+  key, command_id: `cmd-${key}`, titulo: key, activo_id: null, procedimientos: [], asignados_ids: [], ...extra,
+});
+
+describe("filas de sub-OTs", () => {
+  it("agregar suma al final", () => {
+    const r = filasReducer([fila("a")], { tipo: "agregar", fila: fila("b") });
+    expect(r.map((f) => f.key)).toEqual(["a", "b"]);
+  });
+
+  it("cambiar aplica solo a las keys pedidas", () => {
+    const r = filasReducer([fila("a"), fila("b")], { tipo: "cambiar", keys: ["b"], cambios: { activo_id: "act-1", asignados_ids: ["u1"] } });
+    expect(r[0].activo_id).toBeNull();
+    expect(r[1]).toMatchObject({ activo_id: "act-1", asignados_ids: ["u1"] });
+  });
+
+  it("procedimientos sin reemplazar une sin duplicar", () => {
+    const r = filasReducer([fila("a", { procedimientos: [{ id: "p1", nombre: "PTS" }] })], {
+      tipo: "procedimientos", keys: ["a"], reemplazar: false,
+      procedimientos: [{ id: "p1", nombre: "PTS" }, { id: "p2", nombre: "Firma" }],
+    });
+    expect(r[0].procedimientos.map((p) => p.id)).toEqual(["p1", "p2"]);
+  });
+
+  it("reemplazar conserva los heredados", () => {
+    const r = filasReducer([fila("a", { procedimientos: [{ id: "h", nombre: "Heredado", heredado: true }, { id: "p1", nombre: "PTS" }] })], {
+      tipo: "procedimientos", keys: ["a"], reemplazar: true, procedimientos: [{ id: "p2", nombre: "Firma" }],
+    });
+    expect(r[0].procedimientos.map((p) => p.id)).toEqual(["h", "p2"]);
+  });
+
+  it("quitar saca las keys", () => {
+    expect(filasReducer([fila("a"), fila("b")], { tipo: "quitar", keys: ["a"] }).map((f) => f.key)).toEqual(["b"]);
+  });
+
+  it("filaNueva recorta y trae ids estables", () => {
+    const f = filaNueva("  Excavación ");
+    expect(f.titulo).toBe("Excavación");
+    expect(f.key).toMatch(/[0-9a-f-]{36}/);
+    expect(f.command_id).toMatch(/[0-9a-f-]{36}/);
+  });
+
+  it("inputDesdeFila: sin asignados no manda la clave (hereda de la principal)", () => {
+    const f = fila("a", { titulo: "Canalización", activo_id: "act-1", procedimientos: [{ id: "p1", nombre: "PTS" }, { id: "h", nombre: "H", heredado: true }] });
+    expect(inputDesdeFila(f)).toEqual({ titulo: "Canalización", command_id: "cmd-a", activo_id: "act-1", procedimiento_ids: ["p1"] });
+    expect(inputDesdeFila({ ...f, asignados_ids: ["u1"] }).asignados_ids).toEqual(["u1"]);
+  });
+
+  it("filaDesdeSubOT marca heredados", () => {
+    const f = filaDesdeSubOT({
+      id: "s1", titulo: "Etapa", activo_id: null, asignados_ids: ["u1"], sub_ot_codigo: "P1-1", estado: "pendiente",
+      ot_procedimientos: [
+        { hereda_a_hijos: true, procedimientos: { id: "h", nombre: "H" } },
+        { hereda_a_hijos: false, procedimientos: { id: "p1", nombre: "PTS" } },
+      ],
+    } as never);
+    expect(f).toMatchObject({ key: "s1", codigo: "P1-1", estado: "pendiente", asignados_ids: ["u1"] });
+    expect(f.procedimientos).toEqual([{ id: "h", nombre: "H", heredado: true }, { id: "p1", nombre: "PTS", heredado: false }]);
+  });
+
+  it("textoSaltados", () => {
+    expect(textoSaltados(0)).toBeNull();
+    expect(textoSaltados(1)).toBe("1 procedimiento no se quitó porque ya tiene una ejecución.");
+    expect(textoSaltados(3)).toBe("3 procedimientos no se quitaron porque ya tienen una ejecución.");
+  });
+});

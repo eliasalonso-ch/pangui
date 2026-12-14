@@ -307,8 +307,7 @@ describe("createSubOrden", () => {
     const parent = { id: "parent-1", workspace_id: "ws-1" };
 
     const id = await createSubOrden(parent as any, {
-      titulo: "  Hija ", asignados_ids: ["tech-1"], prioridad: "media",
-      fecha_inicio: null, fecha_termino: null, descripcion: "  ",
+      titulo: "  Hija ", asignados_ids: ["tech-1"], procedimiento_ids: ["p1"],
     }, "user-1");
 
     expect(id).toBe("child-1");
@@ -317,7 +316,8 @@ describe("createSubOrden", () => {
     expect(args.p_command.payload).toEqual(expect.objectContaining({
       parent_id: "parent-1", titulo: "Hija", asignados_ids: ["tech-1"], inheritance_policy: "operational",
     }));
-    // descripción vacía: no se manda, hereda la de la principal
+    expect(args.p_command.payload.procedimiento_ids).toEqual(["p1"]);
+    // sin descripción ni prioridad: hereda de la principal
     expect(args.p_command.payload).not.toHaveProperty("descripcion");
   });
 });

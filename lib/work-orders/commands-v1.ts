@@ -69,6 +69,8 @@ export type CreateSubWorkOrderPayloadV1 = {
   fecha_inicio?: string | null;
   fecha_termino?: string | null;
   activo_id?: string | null;
+  /** Procedimientos propios de la etapa (además de los heredados). */
+  procedimiento_ids?: string[];
 };
 
 export type EditWorkOrderChangesV1 = Omit<Partial<CreateWorkOrderPayloadV1>, "tipo_trabajo"> & {

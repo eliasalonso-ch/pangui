@@ -712,17 +712,17 @@ export async function fetchOrden(id: string): Promise<OrdenTrabajo | null> {
   return data as unknown as OrdenTrabajo | null;
 }
 
-export async function fetchSubOrdenes(parentId: string): Promise<OrdenTrabajo[]> {
+export async function fetchSubOrdenes(parentId: string): Promise<SubOTConProcs[]> {
   const sb = createClient();
   const { data, error } = await sb
     .from("ordenes_trabajo")
-    .select(ORDEN_SELECT)
+    .select(`${ORDEN_SELECT}, ot_procedimientos(hereda_a_hijos, procedimientos(id, nombre))`)
     .eq("parent_id", parentId)
     .is("deleted_at", null)
     .order("sub_indice", { ascending: true, nullsFirst: false })
     .order("created_at", { ascending: true });
   if (error) throw error;
-  return (data ?? []) as unknown as OrdenTrabajo[];
+  return (data ?? []) as unknown as SubOTConProcs[];
 }
 
 /** Encabezado de solo lectura de la principal de una sub-OT. null si quien llama no ve la etapa. */
@@ -910,38 +910,72 @@ export async function createOrden(payload: {
 
 export interface NuevaSubOT {
   titulo: string;
-  asignados_ids: string[];
-  prioridad: Prioridad;
-  fecha_inicio: string | null;
-  fecha_termino: string | null;
-  descripcion: string;
+  /** Estable por fila: reintentar no duplica la etapa. Sin él, uno nuevo. */
+  command_id?: string;
+  /** Sin la clave: la DB pone los asignados de la principal. */
+  asignados_ids?: string[];
+  activo_id?: string | null;
+  procedimiento_ids?: string[];
 }
 
 /**
  * Crea una etapa con create_sub_work_order_v1: la DB revisa permisos (owner/admin
- * o líder de la principal), numera (sub_indice), hereda procedimientos y deja la
- * actividad y la notificación. Devuelve el id de la sub-OT.
+ * o líder de la principal), numera (sub_indice), hereda procedimientos, adjunta los
+ * propios y deja la actividad y la notificación. Devuelve el id de la sub-OT.
  */
 export async function createSubOrden(parent: OrdenTrabajo, input: NuevaSubOT, actorId: string): Promise<string> {
-  const descripcion = input.descripcion.trim();
   const result = await createSubWorkOrderV1({
     contract_version: 1,
-    command_id: crypto.randomUUID(),
+    command_id: input.command_id ?? crypto.randomUUID(),
     workspace_id: parent.workspace_id ?? "",
     actor_id: actorId,
     payload: {
       parent_id: parent.id,
       titulo: input.titulo.trim(),
       inheritance_policy: "operational",
-      asignados_ids: input.asignados_ids,
-      prioridad: input.prioridad,
-      fecha_inicio: input.fecha_inicio,
-      fecha_termino: input.fecha_termino,
-      // vacía = hereda la de la principal (trae N° OT, solicitante, etc.)
-      ...(descripcion ? { descripcion } : {}),
+      ...(input.asignados_ids ? { asignados_ids: input.asignados_ids } : {}),
+      ...(input.activo_id ? { activo_id: input.activo_id } : {}),
+      ...(input.procedimiento_ids?.length ? { procedimiento_ids: input.procedimiento_ids } : {}),
     },
   });
   return String((result.data.work_order as { id: string }).id);
+}
+
+export type SubOTConProcs = OrdenTrabajo & {
+  ot_procedimientos?: { hereda_a_hijos: boolean; procedimientos: { id: string; nombre: string } | null }[];
+};
+
+/** Agrega (y con reemplazar, quita los elegidos a mano) procedimientos en varias sub-OTs. */
+export async function setProcedimientosSubOts(subIds: string[], procedimientoIds: string[], reemplazar: boolean) {
+  const sb = createClient();
+  const { data, error } = await sb.rpc("set_procedimientos_sub_ots" as never, {
+    p_sub_ids: subIds, p_procedimiento_ids: procedimientoIds, p_reemplazar: reemplazar,
+  } as never);
+  if (error) throw error;
+  return data as unknown as { agregados: number; quitados: number; saltados: { sub_id: string; procedimiento_id: string }[] };
+}
+
+/** Activos vigentes del workspace para el selector de la tabla de sub-OTs. */
+export async function listActivosBasicos(wsId: string) {
+  const sb = createClient();
+  const { data, error } = await sb.from("activos").select("id,nombre,numero_serie")
+    .eq("workspace_id", wsId).eq("activo", true).order("nombre");
+  if (error) throw error;
+  return (data ?? []) as { id: string; nombre: string; numero_serie: string | null }[];
+}
+
+/** Cuántas hojas y fotos tiene cada sub-OT (para la confirmación de eliminar). */
+export async function resumenSubOTs(ids: string[]): Promise<Record<string, { hojas: number; fotos: number }>> {
+  const sb = createClient();
+  const [hojas, fotos] = await Promise.all([
+    sb.from("hojas_inventario").select("orden_id").in("orden_id", ids),
+    sb.from("foto_grupos").select("orden_id").in("orden_id", ids),
+  ]);
+  const out: Record<string, { hojas: number; fotos: number }> = {};
+  for (const id of ids) out[id] = { hojas: 0, fotos: 0 };
+  for (const r of (hojas.data ?? []) as { orden_id: string }[]) out[r.orden_id].hojas++;
+  for (const r of (fotos.data ?? []) as { orden_id: string }[]) out[r.orden_id].fotos++;
+  return out;
 }
 
 // ── Update ────────────────────────────────────────────────────────────────────

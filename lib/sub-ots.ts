@@ -32,3 +32,90 @@ export function tiempoFamilia(
 export function subotsAbiertas<T extends { estado: string }>(subs: T[]): T[] {
   return subs.filter((s) => s.estado !== "completado" && s.estado !== "cancelado");
 }
+
+import type { NuevaSubOT, SubOTConProcs } from "@/lib/ordenes-api";
+
+// ── Filas del editor de sub-OTs (web) ─────────────────────────────────────────
+// Una fila es una sub-OT ya creada (key = su id) o un borrador (key local).
+// command_id estable: reintentar la creación no duplica la etapa.
+
+export type ProcFila = { id: string; nombre: string; heredado?: boolean };
+export type FilaSubOT = {
+  key: string;
+  command_id: string;
+  titulo: string;
+  activo_id: string | null;
+  procedimientos: ProcFila[];
+  asignados_ids: string[]; // vacío = hereda los de la principal
+  codigo?: string | null; // solo sub-OTs creadas
+  estado?: string;
+};
+export type CambiosFila = Partial<Pick<FilaSubOT, "titulo" | "activo_id" | "asignados_ids">>;
+export type AccionFilas =
+  | { tipo: "agregar"; fila: FilaSubOT }
+  | { tipo: "cambiar"; keys: string[]; cambios: CambiosFila }
+  | { tipo: "procedimientos"; keys: string[]; procedimientos: ProcFila[]; reemplazar: boolean }
+  | { tipo: "quitar"; keys: string[] }
+  | { tipo: "todas"; filas: FilaSubOT[] };
+
+export function filasReducer(filas: FilaSubOT[], a: AccionFilas): FilaSubOT[] {
+  switch (a.tipo) {
+    case "agregar":
+      return [...filas, a.fila];
+    case "cambiar":
+      return filas.map((f) => (a.keys.includes(f.key) ? { ...f, ...a.cambios } : f));
+    case "procedimientos":
+      return filas.map((f) => {
+        if (!a.keys.includes(f.key)) return f;
+        // Reemplazar nunca saca los heredados (igual que set_procedimientos_sub_ots).
+        const base = a.reemplazar ? f.procedimientos.filter((p) => p.heredado) : f.procedimientos;
+        const ids = new Set(base.map((p) => p.id));
+        return { ...f, procedimientos: [...base, ...a.procedimientos.filter((p) => !ids.has(p.id))] };
+      });
+    case "quitar":
+      return filas.filter((f) => !a.keys.includes(f.key));
+    case "todas":
+      return a.filas;
+  }
+}
+
+export function filaNueva(titulo: string): FilaSubOT {
+  return {
+    key: crypto.randomUUID(), command_id: crypto.randomUUID(), titulo: titulo.trim(),
+    activo_id: null, procedimientos: [], asignados_ids: [],
+  };
+}
+
+export function filaDesdeSubOT(sub: SubOTConProcs): FilaSubOT {
+  return {
+    key: sub.id,
+    command_id: sub.id,
+    titulo: sub.titulo ?? "",
+    activo_id: sub.activo_id ?? null,
+    asignados_ids: sub.asignados_ids ?? [],
+    codigo: sub.sub_ot_codigo ?? null,
+    estado: sub.estado,
+    procedimientos: (sub.ot_procedimientos ?? [])
+      .filter((op) => op.procedimientos)
+      .map((op) => ({ id: op.procedimientos!.id, nombre: op.procedimientos!.nombre, heredado: op.hereda_a_hijos })),
+  };
+}
+
+/** Lo que se manda a createSubOrden. Sin asignados no se manda la clave: la DB pone los de la principal. */
+export function inputDesdeFila(f: FilaSubOT): NuevaSubOT {
+  const procs = f.procedimientos.filter((p) => !p.heredado).map((p) => p.id);
+  return {
+    titulo: f.titulo,
+    command_id: f.command_id,
+    ...(f.activo_id ? { activo_id: f.activo_id } : {}),
+    ...(procs.length ? { procedimiento_ids: procs } : {}),
+    ...(f.asignados_ids.length ? { asignados_ids: f.asignados_ids } : {}),
+  };
+}
+
+export function textoSaltados(n: number): string | null {
+  if (n <= 0) return null;
+  return n === 1
+    ? "1 procedimiento no se quitó porque ya tiene una ejecución."
+    : `${n} procedimientos no se quitaron porque ya tienen una ejecución.`;
+}
