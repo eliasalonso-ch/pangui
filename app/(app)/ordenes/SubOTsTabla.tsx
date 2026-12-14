@@ -3,8 +3,8 @@
 // asignados por fila, y barra de acciones al seleccionar. No guarda nada: avisa
 // por `acciones`; el modo (borrador en Crear, vivo en el detalle) lo decide quien la usa.
 
-import { useEffect, useState } from "react";
-import { Pencil, UserPlus, ClipboardCheck, Trash2, X, CornerDownLeft } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Pencil, UserPlus, ClipboardCheck, Trash2, X, CornerDownLeft, Plus } from "lucide-react";
 import { Engine } from "@/components/icons/Engine";
 import ProcedimientosPicker from "./ProcedimientosPicker";
 import { listActivosBasicos } from "@/lib/ordenes-api";
@@ -38,6 +38,27 @@ const INPUT: React.CSSProperties = {
   borderRadius: "var(--r-md)", background: "var(--surface-1)", color: "var(--fg-1)", fontSize: 14, outline: "none", fontFamily: "inherit",
 };
 
+// Cierra el popover con un clic fuera (igual que cancelar). Ignora el contenedor
+// del popover (la celda con su botón, así el botón no lo cierra y reabre) y todo lo
+// que cuelga de él: ProcedimientosPicker renderiza inline, sin portal, así que su
+// modal queda dentro del nodo.
+function useCerrarFuera(onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const cb = useRef(onClose);
+  useEffect(() => { cb.current = onClose; });
+  useEffect(() => {
+    const h = (e: Event) => {
+      const el = ref.current;
+      const t = e.target as Node;
+      if (!el || el.contains(t) || el.parentElement?.contains(t)) return;
+      cb.current();
+    };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, []);
+  return ref;
+}
+
 export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, editable, onAbrir }: {
   filas: FilaSubOT[];
   acciones: AccionesSubOTs;
@@ -50,6 +71,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
   const [selRaw, setSel] = useState<string[]>([]);
   const [panel, setPanel] = useState<Panel>(null);
   const [activos, setActivos] = useState<Activo[] | null>(null);
+  const [abierto, setAbierto] = useState(false); // estado vacío -> tabla con la fila de alta
 
   // Las filas que ya no existen salen de la selección (derivado, sin efecto).
   const sel = selRaw.filter((k) => filas.some((f) => f.key === k));
@@ -67,6 +89,20 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
     if (!t) return;
     setNuevo("");
     await acciones.agregar(t);
+  }
+
+  if (filas.length === 0 && !abierto) {
+    return (
+      <div style={{ background: "var(--surface-1)", borderRadius: "var(--r-md)", padding: 24, textAlign: "center" }}>
+        <p style={{ margin: 0, fontSize: 14, color: "var(--fg-2)" }}>Divide el trabajo en sub-OTs para hacer seguimiento por separado.</p>
+        {editable && (
+          <button type="button" onClick={() => setAbierto(true)}
+            style={{ marginTop: 16, display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 20px", background: "transparent", border: "1px solid var(--brand)", color: "var(--brand)", borderRadius: "var(--r-md)", fontWeight: 600, fontSize: 14, cursor: "pointer", fontFamily: "inherit" }}>
+            <Plus size={16} />Agregar sub-OTs
+          </button>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -171,7 +207,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
               <td style={CELDA} />
               <td colSpan={4} style={CELDA}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <input value={nuevo} onChange={(e) => setNuevo(e.target.value)} placeholder="Título de la sub-OT" style={INPUT}
+                  <input autoFocus={abierto} value={nuevo} onChange={(e) => setNuevo(e.target.value)} placeholder="Título de la sub-OT" style={INPUT}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void agregar(); } if (e.key === "Escape") setNuevo(""); }} />
                   {nuevo && <button type="button" aria-label="Limpiar" style={{ ...ICONO, color: "var(--fg-3)" }} onClick={() => setNuevo("")}><X size={16} /></button>}
                   <button type="button" aria-label="Agregar sub-OT" style={{ ...ICONO, color: "var(--fg-3)" }} onClick={() => void agregar()}><CornerDownLeft size={16} /></button>
@@ -206,9 +242,10 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
 
 function ActivoPop({ activos, onPick, onClose }: { activos: Activo[] | null; onPick: (id: string | null, nombre: string | null) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
+  const ref = useCerrarFuera(onClose);
   const lista = (activos ?? []).filter((a) => (a.nombre + " " + (a.numero_serie ?? "")).toLowerCase().includes(q.toLowerCase())).slice(0, 50);
   return (
-    <div style={POP} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <div ref={ref} style={POP} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar activo…" style={{ ...INPUT, marginBottom: 8 }} />
       {activos === null ? <p style={{ fontSize: 14, color: "var(--fg-3)" }}>Cargando…</p> : (
         <>
@@ -229,8 +266,9 @@ function AsignadosPop({ usuarios, inicial, onAplicar, onClose }: {
 }) {
   const [q, setQ] = useState("");
   const [ids, setIds] = useState(inicial);
+  const ref = useCerrarFuera(onClose);
   return (
-    <div style={POP} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <div ref={ref} style={POP} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <p style={{ margin: "0 0 8px", fontSize: 14, color: "var(--fg-1)" }}>Asignados</p>
       <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar" style={{ ...INPUT, marginBottom: 8 }} />
       {usuarios.filter((u) => u.nombre.toLowerCase().includes(q.toLowerCase())).map((u) => (
@@ -250,8 +288,9 @@ function ProcsPop({ workspaceId, inicial, conReemplazar, onAplicar, onClose }: {
 }) {
   const [procs, setProcs] = useState<ProcFila[]>(inicial);
   const [reemplazar, setReemplazar] = useState(false);
+  const ref = useCerrarFuera(onClose);
   return (
-    <div style={{ ...POP, width: 380 }} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <div ref={ref} style={{ ...POP, width: 380 }} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <ProcedimientosPicker workspaceId={workspaceId} value={procs} onChange={(v) => setProcs(v.map((p) => ({ id: p.id, nombre: p.nombre })))} sinIcono />
       {conReemplazar && (
         <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 13, color: "var(--fg-1)" }}>
