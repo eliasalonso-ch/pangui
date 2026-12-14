@@ -3,7 +3,7 @@
 // asignados por fila, y barra de acciones al seleccionar. No guarda nada: avisa
 // por `acciones`; el modo (borrador en Crear, vivo en el detalle) lo decide quien la usa.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Pencil, UserPlus, ClipboardCheck, Trash2, X, CornerDownLeft } from "lucide-react";
 import { Engine } from "@/components/icons/Engine";
 import ProcedimientosPicker from "./ProcedimientosPicker";
@@ -60,7 +60,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
   }, [panel, activos, workspaceId]);
 
   const toggle = (k: string) => setSel((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
-  const nombreActivo = (id: string | null) => (id ? activos?.find((a) => a.id === id)?.nombre ?? "Activo" : null);
+  const nombreActivo = (f: FilaSubOT) => (f.activo_id ? f.activo_nombre ?? activos?.find((a) => a.id === f.activo_id)?.nombre ?? "Activo" : null);
 
   async function agregar() {
     const t = nuevo.trim();
@@ -134,11 +134,11 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
               <td style={{ ...CELDA, position: "relative" }}>
                 <button type="button" style={editable ? LINK : { ...LINK, color: "var(--fg-1)", cursor: "default" }} disabled={!editable}
                   onClick={() => setPanel({ tipo: "activo", keys: [f.key] })}>
-                  {nombreActivo(f.activo_id) ?? (editable ? "Agregar activo" : "—")}
+                  {nombreActivo(f) ?? (editable ? "Agregar activo" : "—")}
                 </button>
                 {panel?.tipo === "activo" && panel.keys.length === 1 && panel.keys[0] === f.key && (
                   <ActivoPop activos={activos} onClose={() => setPanel(null)}
-                    onPick={(id) => { setPanel(null); void acciones.cambiar([f.key], { activo_id: id }); }} />
+                    onPick={(id, nombre) => { setPanel(null); void acciones.cambiar([f.key], { activo_id: id, activo_nombre: nombre }); }} />
                 )}
               </td>
               <td style={{ ...CELDA, position: "relative" }}>
@@ -188,7 +188,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
         <div style={{ position: "relative" }}>
           {panel.tipo === "activo" && (
             <ActivoPop activos={activos} onClose={() => setPanel(null)}
-              onPick={(id) => { setPanel(null); void acciones.cambiar(panel.keys, { activo_id: id }); }} />
+              onPick={(id, nombre) => { setPanel(null); void acciones.cambiar(panel.keys, { activo_id: id, activo_nombre: nombre }); }} />
           )}
           {panel.tipo === "asignados" && (
             <AsignadosPop usuarios={usuarios} inicial={[]} onClose={() => setPanel(null)}
@@ -204,7 +204,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
   );
 }
 
-function ActivoPop({ activos, onPick, onClose }: { activos: Activo[] | null; onPick: (id: string | null) => void; onClose: () => void }) {
+function ActivoPop({ activos, onPick, onClose }: { activos: Activo[] | null; onPick: (id: string | null, nombre: string | null) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
   const lista = (activos ?? []).filter((a) => (a.nombre + " " + (a.numero_serie ?? "")).toLowerCase().includes(q.toLowerCase())).slice(0, 50);
   return (
@@ -212,9 +212,9 @@ function ActivoPop({ activos, onPick, onClose }: { activos: Activo[] | null; onP
       <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar activo…" style={{ ...INPUT, marginBottom: 8 }} />
       {activos === null ? <p style={{ fontSize: 14, color: "var(--fg-3)" }}>Cargando…</p> : (
         <>
-          <button type="button" style={{ ...LINK, display: "block", padding: "6px 0", color: "var(--fg-3)" }} onClick={() => onPick(null)}>Sin activo</button>
+          <button type="button" style={{ ...LINK, display: "block", padding: "6px 0", color: "var(--fg-3)" }} onClick={() => onPick(null, null)}>Sin activo</button>
           {lista.map((a) => (
-            <button key={a.id} type="button" style={{ ...LINK, display: "block", padding: "6px 0", color: "var(--fg-1)", textAlign: "left" }} onClick={() => onPick(a.id)}>
+            <button key={a.id} type="button" style={{ ...LINK, display: "block", padding: "6px 0", color: "var(--fg-1)", textAlign: "left" }} onClick={() => onPick(a.id, a.nombre)}>
               {a.nombre}{a.numero_serie ? ` (${a.numero_serie})` : ""}
             </button>
           ))}
@@ -250,9 +250,8 @@ function ProcsPop({ workspaceId, inicial, conReemplazar, onAplicar, onClose }: {
 }) {
   const [procs, setProcs] = useState<ProcFila[]>(inicial);
   const [reemplazar, setReemplazar] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
   return (
-    <div ref={ref} style={{ ...POP, width: 380 }} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <div style={{ ...POP, width: 380 }} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <ProcedimientosPicker workspaceId={workspaceId} value={procs} onChange={(v) => setProcs(v.map((p) => ({ id: p.id, nombre: p.nombre })))} sinIcono />
       {conReemplazar && (
         <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 13, color: "var(--fg-1)" }}>

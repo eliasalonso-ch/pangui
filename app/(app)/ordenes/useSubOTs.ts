@@ -62,10 +62,12 @@ export function useSubOTsVivas({ parent, actorId, subs, recargar }: {
     },
     cambiar: async (keys, cambios) => {
       d({ tipo: "cambiar", keys, cambios });
+      // activo_nombre es solo para mostrar: no va a la DB.
+      const { activo_nombre: _nombre, ...payload } = cambios;
       try {
         for (const id of keys) {
           const prev = subs.find((s) => s.id === id)?.asignados_ids ?? null;
-          await updateOrden(id, actorId, cambios, prev);
+          await updateOrden(id, actorId, payload, prev);
         }
         await recargar();
       } catch (e) { await fallo(e, "No se pudo guardar el cambio"); }

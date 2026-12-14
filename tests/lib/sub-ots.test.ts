@@ -94,13 +94,13 @@ describe("filas de sub-OTs", () => {
 
   it("filaDesdeSubOT marca heredados", () => {
     const f = filaDesdeSubOT({
-      id: "s1", titulo: "Etapa", activo_id: null, asignados_ids: ["u1"], sub_ot_codigo: "P1-1", estado: "pendiente",
+      id: "s1", titulo: "Etapa", activo_id: "a1", activos: { id: "a1", nombre: "Bomba 3" }, asignados_ids: ["u1"], sub_ot_codigo: "P1-1", estado: "pendiente",
       ot_procedimientos: [
         { hereda_a_hijos: true, procedimientos: { id: "h", nombre: "H" } },
         { hereda_a_hijos: false, procedimientos: { id: "p1", nombre: "PTS" } },
       ],
     } as never);
-    expect(f).toMatchObject({ key: "s1", codigo: "P1-1", estado: "pendiente", asignados_ids: ["u1"] });
+    expect(f).toMatchObject({ key: "s1", activo_id: "a1", activo_nombre: "Bomba 3", codigo: "P1-1", estado: "pendiente", asignados_ids: ["u1"] });
     expect(f.procedimientos).toEqual([{ id: "h", nombre: "H", heredado: true }, { id: "p1", nombre: "PTS", heredado: false }]);
   });
 

@@ -45,12 +45,13 @@ export type FilaSubOT = {
   command_id: string;
   titulo: string;
   activo_id: string | null;
+  activo_nombre?: string | null; // solo para mostrar; no se guarda
   procedimientos: ProcFila[];
   asignados_ids: string[]; // vacío = hereda los de la principal
   codigo?: string | null; // solo sub-OTs creadas
   estado?: string;
 };
-export type CambiosFila = Partial<Pick<FilaSubOT, "titulo" | "activo_id" | "asignados_ids">>;
+export type CambiosFila = Partial<Pick<FilaSubOT, "titulo" | "activo_id" | "activo_nombre" | "asignados_ids">>;
 export type AccionFilas =
   | { tipo: "agregar"; fila: FilaSubOT }
   | { tipo: "cambiar"; keys: string[]; cambios: CambiosFila }
@@ -92,6 +93,7 @@ export function filaDesdeSubOT(sub: SubOTConProcs): FilaSubOT {
     command_id: sub.id,
     titulo: sub.titulo ?? "",
     activo_id: sub.activo_id ?? null,
+    activo_nombre: sub.activos?.nombre ?? null,
     asignados_ids: sub.asignados_ids ?? [],
     codigo: sub.sub_ot_codigo ?? null,
     estado: sub.estado,
