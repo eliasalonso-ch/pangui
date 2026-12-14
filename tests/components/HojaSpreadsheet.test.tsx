@@ -27,7 +27,6 @@ vi.mock("@/lib/hojas-api", async (importOriginal) => ({
   updateFila: (id: string, celdas: Record<string, string>) => updateFila(id, celdas),
 }));
 vi.mock("@/lib/catalogo-api", () => ({ buscarMateriales: vi.fn(async () => []), tieneCobros: () => false }));
-vi.mock("@/lib/cobro-export", () => ({ construirCobro: vi.fn(), descargarCobro: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import HojaSpreadsheet from "@/components/HojaSpreadsheet";

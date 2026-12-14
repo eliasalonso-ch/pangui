@@ -47,8 +47,6 @@ export interface FilterDeps {
   todayKey: string;
   /** orden_id → color de su bandera (solo dueño/admin), para banderaColores. */
   banderaColorPorOrden?: Map<string, string>;
-  /** OTs marcadas como cobradas (ot_cobros, solo dueño/admin), para el filtro "Cobro". */
-  cobradaIds?: Set<string>;
   /** orden_id → ya impresa, solo OTs con PDF MeConecta (ot_impresiones), para el filtro "Impresión". */
   impresaPorOrden?: Map<string, boolean>;
   /** Origen de cada OT (origenDeOT de lib/envios-api), para el filtro "Origen". */
@@ -111,14 +109,7 @@ export function applyFiltros<T extends FilterableOrden>(
   if (origenes.length && deps.origenDe) {
     list = list.filter(o => (origenes as string[]).includes(deps.origenDe!(o.id)));
   }
-  // Cobro: "sin cobrar" es todo lo no marcado, abierta o no: así, junto con la
-  // bandera, se ve de un vistazo cuál falta marcar (las abiertas no tienen botón $).
-  const cobro = filtros.cobro ?? [];
-  if (cobro.length && deps.cobradaIds) {
-    const cobradas = deps.cobradaIds;
-    list = list.filter(o => cobro.includes(cobradas.has(o.id) ? "cobradas" : "sin_cobrar"));
-  }
-  // Impresión: a diferencia de Cobro, las OTs sin PDF quedan fuera: "sin imprimir"
+  // Impresión: las OTs sin PDF quedan fuera: "sin imprimir"
   // es la lista de lo que falta imprimir, no todo lo que no tiene botón.
   const impresion = filtros.impresion ?? [];
   if (impresion.length && deps.impresaPorOrden) {
