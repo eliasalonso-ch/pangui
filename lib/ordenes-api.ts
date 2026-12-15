@@ -441,6 +441,7 @@ export function matchesSearch(
     lugar?: { nombre?: string | null } | null;
     activos?: { nombre?: string | null } | null;
     categorias_ot?: { nombre?: string | null } | null;
+    sub_ot_codigo?: string | null;
   },
   rawQuery: string,
 ): boolean {
@@ -458,6 +459,8 @@ export function matchesSearch(
   const hit = (v: string | null | undefined) => (v ?? "").toLowerCase().includes(q);
 
   if (hit(o.titulo)) return true;
+  // N° de etapa (P1245-1): igual que search_ordenes_v1.
+  if (hit(o.sub_ot_codigo)) return true;
   // Related records — must mirror the field list in search_ordenes_v1() or the
   // pre-server-response filtering will disagree with the server's results.
   if (

@@ -67,4 +67,11 @@ describe("matchesSearch depende de descripcion", () => {
   it("deja de encontrarla si descripcion no viene: la regresión que esto previene", () => {
     expect(matchesSearch({ ...ot, descripcion: null }, "SF-4471")).toBe(false);
   });
+
+  it("encuentra una sub-OT por su N° de etapa", () => {
+    const etapa = { titulo: "Etapa 1", numero: 99, descripcion: null, sub_ot_codigo: "P1245-1" };
+    expect(matchesSearch(etapa, "p1245-1")).toBe(true);
+    expect(matchesSearch(etapa, "P1245")).toBe(true);
+    expect(matchesSearch(etapa, "P1245-2")).toBe(false);
+  });
 });
