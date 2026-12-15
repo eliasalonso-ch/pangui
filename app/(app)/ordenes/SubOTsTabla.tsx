@@ -4,16 +4,18 @@
 // por `acciones`; el modo (borrador en Crear, vivo en el detalle) lo decide quien la usa.
 
 import { useEffect, useRef, useState } from "react";
-import { Pencil, UserPlus, ClipboardCheck, Trash2, X, CornerDownLeft, Plus, ChevronDown, LockOpen, Inbox } from "lucide-react";
+import { Pencil, UserPlus, ClipboardCheck, Trash2, X, CornerDownLeft, Plus, ChevronDown, Inbox } from "lucide-react";
 import { Engine } from "@/components/icons/Engine";
 import ProcedimientosPicker from "./ProcedimientosPicker";
 import { listActivosBasicos } from "@/lib/ordenes-api";
 import type { CambiosFila, FilaSubOT, ProcFila } from "@/lib/sub-ots";
 import type { Estado } from "@/types/ordenes";
-import { ESTADO } from "./OTRow";
+import { ESTADO, ESTADO_ASIGNADA } from "./OTRow";
 import { chileDateKey, dateKey } from "./date-utils";
 import { iniciales } from "@/lib/avatar";
 import { FotoOIniciales } from "@/components/FotoPerfil";
+import { DatePicker, fechaDeYmd, ymdDeFecha } from "@/components/ui/date-time-picker";
+import { Casilla } from "./SubOTs";
 
 export type AccionesSubOTs = {
   /** true si se creó (o quedó en el borrador); false si falló. */
@@ -26,9 +28,9 @@ export type AccionesSubOTs = {
 };
 
 // Las mismas opciones que el selector del detalle (a revisión se llega desde el envío).
-// "pendiente" se llama Abierta: una sub-OT sin asignados hereda los de la principal.
+// "pendiente" se ve como Asignada / Sin asignar según tenga asignados, igual que la principal.
 const ESTADOS_SUB: Estado[] = ["pendiente", "en_espera", "en_curso", "completado"];
-const estadoMeta = (e: string) => (e === "pendiente" ? { ...ESTADO.pendiente, label: "Abierta", icon: LockOpen } : ESTADO[e as Estado] ?? ESTADO.pendiente);
+const estadoMeta = (e: string, asignada: boolean) => (e === "pendiente" && asignada ? ESTADO_ASIGNADA : ESTADO[e as Estado] ?? ESTADO.pendiente);
 
 type Activo = { id: string; nombre: string; numero_serie: string | null };
 type Panel =
@@ -74,13 +76,15 @@ function useCerrarFuera(onClose: () => void) {
   return ref;
 }
 
-export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, editable, onAbrir }: {
+export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, editable, onAbrir, sinAlta }: {
   filas: FilaSubOT[];
   acciones: AccionesSubOTs;
   usuarios: { id: string; nombre: string }[];
   workspaceId: string;
   editable: boolean;
   onAbrir?: (key: string) => void;
+  /** Sin la fila para crear: en el detalle las sub-OTs se agregan desde Editar. */
+  sinAlta?: boolean;
 }) {
   const [nuevo, setNuevo] = useState("");
   const [selRaw, setSel] = useState<string[]>([]);
@@ -114,7 +118,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
     return (
       <div style={{ background: "var(--surface-1)", borderRadius: "var(--r-md)", padding: 24, textAlign: "center" }}>
         <p style={{ margin: 0, fontSize: 14, color: "var(--fg-2)" }}>Divide el trabajo en sub-OTs para hacer seguimiento por separado.</p>
-        {editable && (
+        {editable && !sinAlta && (
           <button type="button" onClick={() => setAbierto(true)}
             style={{ marginTop: 16, display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 20px", background: "transparent", border: "1px solid var(--brand)", color: "var(--brand)", borderRadius: "var(--r-md)", fontWeight: 600, fontSize: 14, cursor: "pointer", fontFamily: "inherit" }}>
             <Plus size={16} />Agregar sub-OTs
@@ -146,8 +150,10 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
           <tr style={{ borderBottom: "1px solid var(--border)", textAlign: "left" }}>
             {editable && (
               <th style={{ ...CELDA, width: 32 }}>
-                <input type="checkbox" aria-label="Seleccionar todas" checked={filas.length > 0 && sel.length === filas.length}
-                  onChange={(e) => setSel(e.target.checked ? filas.map((f) => f.key) : [])} />
+                <label style={{ display: "flex", cursor: "pointer" }}>
+                  <Casilla ariaLabel="Seleccionar todas" checked={filas.length > 0 && sel.length === filas.length}
+                    onChange={(v) => setSel(v ? filas.map((f) => f.key) : [])} />
+                </label>
               </th>
             )}
             <th style={{ ...CELDA, color: "var(--fg-3)", fontWeight: 400 }}>Sub-OT</th>
@@ -160,7 +166,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
           {filas.map((f) => (
             <tr key={f.key} style={{ borderBottom: "1px solid var(--border)" }}>
               {editable && (
-                <td style={CELDA}><input type="checkbox" aria-label={`Seleccionar ${f.titulo}`} checked={sel.includes(f.key)} onChange={() => toggle(f.key)} /></td>
+                <td style={CELDA}><label style={{ display: "flex", cursor: "pointer" }}><Casilla ariaLabel={`Seleccionar ${f.titulo}`} checked={sel.includes(f.key)} onChange={() => toggle(f.key)} /></label></td>
               )}
               {/* maxWidth 0 + width 100%: la columna toma el espacio libre y el título se corta con «…». */}
               <td style={{ ...CELDA, maxWidth: 0, width: "100%" }}>
@@ -191,9 +197,9 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
               </td>
               {conEstado && (
                 <td style={{ ...CELDA, position: "relative" }}>
-                  <EstadoPill estado={f.estado ?? "pendiente"} data-pop-opener onClick={() => abrir({ tipo: "estado", key: f.key })} />
+                  <EstadoPill estado={f.estado ?? "pendiente"} asignada={f.asignados_ids.length > 0} data-pop-opener onClick={() => abrir({ tipo: "estado", key: f.key })} />
                   {panel?.tipo === "estado" && panel.key === f.key && (
-                    <EstadoPop actual={f.estado ?? "pendiente"} onClose={() => setPanel(null)}
+                    <EstadoPop actual={f.estado ?? "pendiente"} asignada={f.asignados_ids.length > 0} onClose={() => setPanel(null)}
                       onPick={(e) => {
                         setPanel(null);
                         if (e === f.estado) return;
@@ -225,7 +231,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
               )}
             </tr>
           ))}
-          {editable && (
+          {editable && !sinAlta && (
             <tr>
               <td style={CELDA} />
               <td colSpan={conEstado ? 5 : 3} style={CELDA}>
@@ -291,28 +297,23 @@ function Avatares({ ids, usuarios }: { ids: string[]; usuarios: { id: string; no
   );
 }
 
-// Vencimiento: el texto abre el calendario nativo del input oculto.
+// Vencimiento: el texto de la celda abre el calendario de la app (DatePicker).
 function FechaCelda({ valor, vencida, editable, onCambiar }: { valor: string | null; vencida: boolean; editable: boolean; onCambiar: (v: string | null) => void }) {
-  const ref = useRef<HTMLInputElement>(null);
   const key = dateKey(valor);
+  const fecha = fechaDeYmd(key);
   const atrasada = vencida && !!key && key < chileDateKey(new Date());
-  const texto = key
-    ? new Date(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10)).toLocaleDateString("es-CL", { day: "numeric", month: "short", year: "numeric" })
-    : "—";
   return (
-    <span style={{ position: "relative", display: "inline-flex" }}>
-      <button type="button" disabled={!editable} onClick={() => ref.current?.showPicker?.()}
-        style={{ ...LINK, color: atrasada ? "var(--danger)" : key ? "var(--fg-1)" : "var(--fg-3)", cursor: editable ? "pointer" : "default", whiteSpace: "nowrap" }}>
-        {texto}
+    <DatePicker value={fecha} disabled={!editable} onChange={(d) => onCambiar(ymdDeFecha(d) || null)}>
+      <button type="button"
+        style={{ ...LINK, color: atrasada ? "var(--danger)" : fecha ? "var(--fg-1)" : "var(--fg-3)", cursor: editable ? "pointer" : "default", whiteSpace: "nowrap" }}>
+        {fecha ? fecha.toLocaleDateString("es-CL", { day: "numeric", month: "short", year: "numeric" }) : "—"}
       </button>
-      <input ref={ref} type="date" tabIndex={-1} aria-hidden value={key ?? ""} onChange={(e) => onCambiar(e.target.value || null)}
-        style={{ position: "absolute", inset: 0, opacity: 0, pointerEvents: "none" }} />
-    </span>
+    </DatePicker>
   );
 }
 
-function EstadoPill({ estado, ...props }: { estado: string } & React.ButtonHTMLAttributes<HTMLButtonElement> & { "data-pop-opener"?: boolean }) {
-  const m = estadoMeta(estado);
+function EstadoPill({ estado, asignada, ...props }: { estado: string; asignada: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement> & { "data-pop-opener"?: boolean }) {
+  const m = estadoMeta(estado, asignada);
   const Icon = m.icon;
   return (
     <button type="button" {...props}
@@ -324,12 +325,12 @@ function EstadoPill({ estado, ...props }: { estado: string } & React.ButtonHTMLA
   );
 }
 
-function EstadoPop({ actual, onPick, onClose }: { actual: string; onPick: (e: Estado) => void; onClose: () => void }) {
+function EstadoPop({ actual, asignada, onPick, onClose }: { actual: string; asignada: boolean; onPick: (e: Estado) => void; onClose: () => void }) {
   const ref = useCerrarFuera(onClose);
   return (
     <div ref={ref} style={{ ...POP, left: 0, right: "auto", width: 200, padding: 6 }} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       {ESTADOS_SUB.map((e) => {
-        const m = estadoMeta(e);
+        const m = estadoMeta(e, asignada);
         const Icon = m.icon;
         return (
           <button key={e} type="button" onClick={() => onPick(e)}
@@ -380,7 +381,7 @@ function AsignadosPop({ usuarios, inicial, masivo, onAplicar, onClose }: {
       <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar" style={{ ...INPUT, marginBottom: 8 }} />
       {usuarios.filter((u) => u.nombre.toLowerCase().includes(q.toLowerCase())).map((u) => (
         <label key={u.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", fontSize: 14, color: "var(--fg-1)" }}>
-          <input type="checkbox" checked={ids.includes(u.id)} onChange={() => setIds((s) => (s.includes(u.id) ? s.filter((x) => x !== u.id) : [...s, u.id]))} />
+          <Casilla checked={ids.includes(u.id)} onChange={() => setIds((s) => (s.includes(u.id) ? s.filter((x) => x !== u.id) : [...s, u.id]))} />
           {u.nombre}
         </label>
       ))}
@@ -403,7 +404,7 @@ function ProcsPop({ workspaceId, inicial, conReemplazar, onAplicar, onClose }: {
       <ProcedimientosPicker workspaceId={workspaceId} value={procs} onChange={(v) => setProcs(v.map((p) => ({ id: p.id, nombre: p.nombre })))} sinIcono />
       {conReemplazar && (
         <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 13, color: "var(--fg-1)" }}>
-          <input type="checkbox" checked={reemplazar} onChange={(e) => setReemplazar(e.target.checked)} />
+          <Casilla checked={reemplazar} onChange={setReemplazar} />
           Reemplazar en todas las seleccionadas
         </label>
       )}

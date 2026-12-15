@@ -3400,7 +3400,8 @@ export default function OTDetail({
               </div>
             )}
 
-            {!orden.parent_id && (subOrdenes.length > 0 || puedeCrearSub) && (
+            {/* Se agregan desde Editar: aquí solo aparece si ya hay sub-OTs. */}
+            {!orden.parent_id && subOrdenes.length > 0 && (
               <SubOTsCard
                 subOrdenes={subOrdenes}
                 isLoading={loadingSubOrdenes}
@@ -3412,6 +3413,7 @@ export default function OTDetail({
                   workspaceId={wsId}
                   editable={puedeCrearSub}
                   onAbrir={openOrden}
+                  sinAlta
                 />
               </SubOTsCard>
             )}

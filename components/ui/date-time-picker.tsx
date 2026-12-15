@@ -254,7 +254,7 @@ function Columna({ valores, actual, onPick, etiqueta }: {
 const divisor: React.CSSProperties = { width: 1, alignSelf: "stretch", background: "var(--border)" }
 
 /** Fecha sola. `min`/`max` limitan los días elegibles (opcionales). */
-export function DatePicker({ value, onChange, placeholder = "Seleccionar fecha", disabled, min, max, alto }: {
+export function DatePicker({ value, onChange, placeholder = "Seleccionar fecha", disabled, min, max, alto, children }: {
   value: Date | undefined
   onChange: (d: Date | undefined) => void
   placeholder?: string
@@ -263,12 +263,14 @@ export function DatePicker({ value, onChange, placeholder = "Seleccionar fecha",
   max?: Date
   /** 34 para ir en una barra de filtros, junto a los chips. */
   alto?: number
+  /** Disparador propio (un <button>), p. ej. texto en una celda de tabla. */
+  children?: React.ReactElement
 }) {
   const [open, setOpen] = React.useState(false)
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
-      <PopoverPrimitive.Trigger asChild>
-        <Disparador icon={<CalendarIcon size={16} />} texto={value ? format(value, "dd/MM/yyyy") : null} placeholder={placeholder} abierto={open} disabled={disabled} alto={alto} />
+      <PopoverPrimitive.Trigger asChild disabled={disabled}>
+        {children ?? <Disparador icon={<CalendarIcon size={16} />} texto={value ? format(value, "dd/MM/yyyy") : null} placeholder={placeholder} abierto={open} disabled={disabled} alto={alto} />}
       </PopoverPrimitive.Trigger>
       <Panel>
         <Calendario value={value} min={min} max={max} onSelect={d => { onChange(d); setOpen(false) }} />

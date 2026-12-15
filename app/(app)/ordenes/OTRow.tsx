@@ -31,7 +31,7 @@ export const ESTADO: Record<Estado, { label: string; icon: LucideIcon; color: st
   completado:  { label: "Completada",  icon: Check,       color: "var(--st-done-dot)"     },
 };
 
-const ESTADO_ASIGNADA = {
+export const ESTADO_ASIGNADA = {
   label: "Asignada",
   icon:  UserRoundCheck,
   color: "var(--st-progress-dot)",

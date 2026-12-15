@@ -13,6 +13,9 @@ import CuadrillaQuickAdd from "@/components/ordenes/CuadrillaQuickAdd";
 import { getOTProcedimientos, attachProcedimiento, detachProcedimiento } from "@/lib/procedimientos-api";
 import ProcedimientosPicker, { type ProcedimientoSeleccionado } from "./ProcedimientosPicker";
 import { ExigirSubOTsCheck } from "./SubOTs";
+import SubOTsTabla from "./SubOTsTabla";
+import { useSubOTsBorrador } from "./useSubOTs";
+import { esAdmin } from "@/lib/roles";
 import { buildRecurrenciaConfig, RecurrenceControls } from "./RecurrenceControls";
 import type {
   OrdenTrabajo, Usuario, Ubicacion, LugarEspecifico, Sociedad, Activo, CategoriaOT,
@@ -546,6 +549,10 @@ export default function OTEditPanel({
   // Solo principales. Se manda únicamente si cambió (igual que el móvil).
   const exigirInicial = orden.requiere_subots_cerradas ?? false;
   const [exigirSubs, setExigirSubs] = useState(exigirInicial);
+  // Sub-OTs nuevas: borrador igual que en Crear; se crean al guardar.
+  const subOTs = useSubOTsBorrador();
+  // Crear sub-OTs: owner/admin o un líder (asignado a la principal). La DB lo vuelve a revisar.
+  const puedeSubOTs = esAdmin(usuarios.find((u) => u.id === myId)?.rol) || form.asignados_ids.includes(myId);
 
   interface DraftAdjunto { file: File; nombre: string }
   const [adjuntos, setAdjuntos] = useState<DraftAdjunto[]>([]);
@@ -686,6 +693,15 @@ export default function OTEditPanel({
         orden.asignados_ids,
       );
 
+      // Sub-OTs nuevas, en orden. La edición ya se guardó: si alguna falla se avisa
+      // con sus títulos y se reagregan desde aquí.
+      if (!orden.parent_id && puedeSubOTs && subOTs.filas.length > 0) {
+        const fallidas = await subOTs.crearTodas(updated, myId);
+        if (fallidas.length) {
+          alert(`Los cambios se guardaron, pero no se pudieron crear estas sub-OTs: ${fallidas.join(", ")}. Vuelve a agregarlas desde Editar.`);
+        }
+      }
+
       // Reconcile the procedure selection against what is currently attached.
       // Best-effort like the attachments above: the OT edit itself already
       // succeeded, so a failure here must not present as a failed save.
@@ -806,6 +822,17 @@ export default function OTEditPanel({
           {!orden.parent_id && !cerrada && (
             <div style={{ padding: "14px 0" }}>
               <span style={{ display: "block", fontSize: 14, color: "var(--fg-1)", marginBottom: 10 }}>Sub-OTs</span>
+              {puedeSubOTs && (
+                <div style={{ marginBottom: 14 }}>
+                  <SubOTsTabla
+                    filas={subOTs.filas}
+                    acciones={subOTs.acciones}
+                    usuarios={usuarios.filter((u) => !u.deleted_at).map((u) => ({ id: u.id, nombre: u.nombre }))}
+                    workspaceId={wsId}
+                    editable={!saving}
+                  />
+                </div>
+              )}
               <ExigirSubOTsCheck value={exigirSubs} onChange={setExigirSubs} disabled={saving} />
             </div>
           )}

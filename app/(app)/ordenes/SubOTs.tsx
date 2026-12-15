@@ -3,7 +3,7 @@
 // aviso de cierre bloqueado y encabezado de la principal cuando se mira una etapa.
 
 import { useEffect } from "react";
-import { Loader2, ChevronDown } from "lucide-react";
+import { Loader2, ChevronDown, Check } from "lucide-react";
 import { etapaBase, subotsAbiertas } from "@/lib/sub-ots";
 import type { OrdenTrabajo, SubOtContexto } from "@/types/ordenes";
 
@@ -64,18 +64,31 @@ export function SubOTsCard({
   );
 }
 
+// ── Casilla ───────────────────────────────────────────────────────────────────
+
+/** El mismo cuadrado del checklist de procedimientos (paso lista_verificacion),
+ *  sobre un checkbox nativo oculto: teclado y lectores de pantalla siguen funcionando. */
+export function Casilla({ checked, onChange, disabled, ariaLabel }: {
+  checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; ariaLabel?: string;
+}) {
+  return (
+    <span style={{ position: "relative", display: "inline-flex", flexShrink: 0 }}>
+      <input type="checkbox" className="peer sr-only" checked={checked} disabled={disabled} aria-label={ariaLabel}
+        onChange={(e) => onChange(e.target.checked)} />
+      <span aria-hidden className="peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--brand)] peer-focus-visible:ring-offset-1"
+        style={{ width: 17, height: 17, borderRadius: 3, border: `1.5px solid ${checked ? "var(--brand)" : "var(--border-strong)"}`, background: checked ? "var(--brand)" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", opacity: disabled ? 0.5 : 1 }}>
+        {checked && <Check size={12} strokeWidth={3} style={{ color: "var(--fg-on-brand)" }} />}
+      </span>
+    </span>
+  );
+}
+
 // ── Exigir sub-OTs cerradas (Crear y Editar) ─────────────────────────────────
 
 export function ExigirSubOTsCheck({ value, onChange, disabled }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: disabled ? "default" : "pointer" }}>
-      <input
-        type="checkbox"
-        checked={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        style={{ width: 18, height: 18, accentColor: "var(--brand)" }}
-      />
+      <Casilla checked={value} onChange={onChange} disabled={disabled} />
       <span>
         <span style={{ display: "block", fontSize: 14, color: "var(--fg-1)" }}>Exigir sub-OTs cerradas para completar esta OT</span>
         <span style={{ display: "block", fontSize: 13, color: "var(--fg-3)" }}>Cancelada cuenta como cerrada</span>
