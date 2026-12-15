@@ -5,7 +5,7 @@ import {
   X, ArrowLeft, Loader2, User, MapPin, CalendarDays, Tag, Check, ChevronDown, Building2, Hash, Plus, DollarSign, Paperclip, FileText, File, Zap, Locate, Contact,
 } from "lucide-react";
 import { Engine } from "@/components/icons/Engine";
-import { updateOrden, parseDescMeta, buildDescripcion, conNumeroOT, ELECTRILAM_WORKSPACE_ID } from "@/lib/ordenes-api";
+import { updateOrden, fetchSubOrdenes, type SubOTConProcs, parseDescMeta, buildDescripcion, conNumeroOT, ELECTRILAM_WORKSPACE_ID } from "@/lib/ordenes-api";
 import { fetchSolicitantes as fetchSolicitantesCatalog, upsertSolicitante, type Solicitante } from "@/lib/solicitantes-api";
 import { uploadToR2 } from "@/lib/r2";
 import { createClient } from "@/lib/supabase";
@@ -14,7 +14,7 @@ import { getOTProcedimientos, attachProcedimiento, detachProcedimiento } from "@
 import ProcedimientosPicker, { type ProcedimientoSeleccionado } from "./ProcedimientosPicker";
 import { ExigirSubOTsCheck } from "./SubOTs";
 import SubOTsTabla from "./SubOTsTabla";
-import { useSubOTsBorrador } from "./useSubOTs";
+import { useSubOTsVivas } from "./useSubOTs";
 import { esAdmin } from "@/lib/roles";
 import { buildRecurrenciaConfig, RecurrenceControls } from "./RecurrenceControls";
 import type {
@@ -549,10 +549,22 @@ export default function OTEditPanel({
   // Solo principales. Se manda únicamente si cambió (igual que el móvil).
   const exigirInicial = orden.requiere_subots_cerradas ?? false;
   const [exigirSubs, setExigirSubs] = useState(exigirInicial);
-  // Sub-OTs nuevas: borrador igual que en Crear; se crean al guardar.
-  const subOTs = useSubOTsBorrador();
-  // Crear sub-OTs: owner/admin o un líder (asignado a la principal). La DB lo vuelve a revisar.
-  const puedeSubOTs = esAdmin(usuarios.find((u) => u.id === myId)?.rol) || form.asignados_ids.includes(myId);
+  // Sub-OTs: las mismas de la tabla del detalle, en vivo (cada cambio se guarda al tiro,
+  // no con Guardar). Agregar crea la sub-OT de inmediato.
+  const [subs, setSubs] = useState<SubOTConProcs[]>([]);
+  const recargarSubs = useCallback(async () => {
+    if (orden.parent_id) return;
+    try { setSubs(await fetchSubOrdenes(orden.id)); } catch { /* queda la lista anterior */ }
+  }, [orden.id, orden.parent_id]);
+  useEffect(() => {
+    if (orden.parent_id) return;
+    let vivo = true;
+    fetchSubOrdenes(orden.id).then((r) => { if (vivo) setSubs(r); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [orden.id, orden.parent_id]);
+  const subOTs = useSubOTsVivas({ parent: orden, actorId: myId, subs, recargar: recargarSubs });
+  // Editar sub-OTs: owner/admin o un líder (asignado a la principal). La DB lo vuelve a revisar.
+  const puedeSubOTs = esAdmin(usuarios.find((u) => u.id === myId)?.rol) || (orden.asignados_ids ?? []).includes(myId);
 
   interface DraftAdjunto { file: File; nombre: string }
   const [adjuntos, setAdjuntos] = useState<DraftAdjunto[]>([]);
@@ -693,15 +705,6 @@ export default function OTEditPanel({
         orden.asignados_ids,
       );
 
-      // Sub-OTs nuevas, en orden. La edición ya se guardó: si alguna falla se avisa
-      // con sus títulos y se reagregan desde aquí.
-      if (!orden.parent_id && puedeSubOTs && subOTs.filas.length > 0) {
-        const fallidas = await subOTs.crearTodas(updated, myId);
-        if (fallidas.length) {
-          alert(`Los cambios se guardaron, pero no se pudieron crear estas sub-OTs: ${fallidas.join(", ")}. Vuelve a agregarlas desde Editar.`);
-        }
-      }
-
       // Reconcile the procedure selection against what is currently attached.
       // Best-effort like the attachments above: the OT edit itself already
       // succeeded, so a failure here must not present as a failed save.
@@ -822,17 +825,15 @@ export default function OTEditPanel({
           {!orden.parent_id && !cerrada && (
             <div style={{ padding: "14px 0" }}>
               <span style={{ display: "block", fontSize: 14, color: "var(--fg-1)", marginBottom: 10 }}>Sub-OTs</span>
-              {puedeSubOTs && (
-                <div style={{ marginBottom: 14 }}>
-                  <SubOTsTabla
-                    filas={subOTs.filas}
-                    acciones={subOTs.acciones}
-                    usuarios={usuarios.filter((u) => !u.deleted_at).map((u) => ({ id: u.id, nombre: u.nombre }))}
-                    workspaceId={wsId}
-                    editable={!saving}
-                  />
-                </div>
-              )}
+              <div style={{ marginBottom: 14 }}>
+                <SubOTsTabla
+                  filas={subOTs.filas}
+                  acciones={subOTs.acciones}
+                  usuarios={usuarios.filter((u) => !u.deleted_at).map((u) => ({ id: u.id, nombre: u.nombre }))}
+                  workspaceId={wsId}
+                  editable={puedeSubOTs && !saving}
+                />
+              </div>
               <ExigirSubOTsCheck value={exigirSubs} onChange={setExigirSubs} disabled={saving} />
             </div>
           )}

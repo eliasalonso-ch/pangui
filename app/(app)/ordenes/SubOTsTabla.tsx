@@ -205,7 +205,11 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
                         if (e === f.estado) return;
                         // Completar (requisitos, fotos, firma) y salir de una sub-OT con el reloj
                         // corriendo (pide motivo de pausa) tienen su flujo en el detalle: se abre ahí.
-                        if ((e === "completado" || f.en_ejecucion) && onAbrir) return onAbrir(f.key);
+                        if (e === "completado" || f.en_ejecucion) {
+                          if (onAbrir) onAbrir(f.key);
+                          else alert("Este cambio se hace desde el detalle de la sub-OT.");
+                          return;
+                        }
                         void acciones.estado!(f.key, e);
                       }} />
                   )}
