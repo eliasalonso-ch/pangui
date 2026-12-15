@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search, X, ChevronDown, Loader2, ClipboardCheck, ArrowUp, ArrowUpDown, Download, AlertTriangle, Calendar, Check, Copy, DatabaseArrowDown, Eye, EyeOff, ShoppingCart } from "lucide-react";
 import { createClient, logRealtimeChannel } from "@/lib/supabase";
 import { esAdmin, esElevado } from "@/lib/roles";
-import { fetchOrdenesPage, fetchAllOrdenesForExport, fetchAllOrdenesBulk, fetchOrdenesCalendarExtras, fetchOrdenListItem, searchOrdenes, searchPapelera, restoreOrden, ORDENES_SEARCH_LIMIT, deleteOrden, ORDENES_PAGE_SIZE, parseDescMeta, fetchMarcadasIds, toggleMarcada, matchesSearch, ELECTRILAM_WORKSPACE_ID } from "@/lib/ordenes-api";
+import { fetchOrdenesPage, fetchAllOrdenesForExport, fetchAllOrdenesBulk, fetchSubOrdenesBulk, fetchOrdenesCalendarExtras, fetchOrdenListItem, searchOrdenes, searchPapelera, restoreOrden, ORDENES_SEARCH_LIMIT, deleteOrden, ORDENES_PAGE_SIZE, parseDescMeta, fetchMarcadasIds, toggleMarcada, matchesSearch, ELECTRILAM_WORKSPACE_ID } from "@/lib/ordenes-api";
 import { ordenQueryOptions } from "@/lib/queries";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { needsBulkSnapshot, overlaySnapshot, BULK_MIN_INTERVAL_MS } from "./bulk-refresh";
@@ -398,10 +398,23 @@ export default function OrdenesBandeja({
   const [rightPanel, setRightPanel] = useState<"none" | "create" | "edit">(initialPanel === "create" ? "create" : "none");
 
   // Keep left-panel visible when right panel is open (desktop only hides list on mobile)
-  const countOrdenes = useMemo(
-    () => overlaySnapshot(allOrdenesForCounts, ordenes),
-    [allOrdenesForCounts, ordenes],
-  );
+  // Filtro "Principal / Sub-OT": las sub-OTs no vienen en la bandeja; se traen
+  // aparte solo cuando se pide "Sub-OT" y se suman al set de lista y contadores.
+  const conSubOrdenes = filtros.estructura?.includes("sub") ?? false;
+  const { data: subOrdenesWs } = useQuery({
+    queryKey: ["ordenes-subots", wsId],
+    enabled: conSubOrdenes,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    queryFn: () => fetchSubOrdenesBulk(wsId),
+  });
+  const countOrdenes = useMemo(() => {
+    const base = overlaySnapshot(allOrdenesForCounts, ordenes);
+    if (!conSubOrdenes || !subOrdenesWs?.length) return base;
+    // Las sueltas de un técnico restringido ya están en la bandeja.
+    const ya = new Set(base.map(o => o.id));
+    return [...base, ...subOrdenesWs.filter(o => !ya.has(o.id))];
+  }, [allOrdenesForCounts, ordenes, conSubOrdenes, subOrdenesWs]);
 
   const waitingOrderIds = useMemo(
     () => countOrdenes.filter(o => o.estado === "en_espera").map(o => o.id).sort().join(","),
@@ -996,6 +1009,8 @@ export default function OrdenesBandeja({
               // cualquier OT; si no, solo cambia el chip "1/3" de su principal.
               if (row.parent_id && !row.es_sub_suelta) {
                 const parentId = row.parent_id;
+                // Filtro "Sub-OT" activo: la fila de la etapa también se ve.
+                queryClient.setQueryData<OrdenBulkItem[]>(["ordenes-subots", wsId], prev => prev?.map(o => o.id === row.id ? row : o));
                 fetchOrdenListItem(parentId)
                   .then(p => {
                     if (!p) return;

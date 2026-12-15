@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, User, UserRoundX, PenLine, Clock, MapPin, Flag, Zap, Wrench, Building2, Tag, FlagTriangleRight, Share2, Printer, Pause, RotateCw, ArrowUp, ArrowDown, AlertTriangle, Minus, type LucideIcon } from "lucide-react";
+import { Check, User, UserRoundX, PenLine, Clock, MapPin, Flag, Zap, Wrench, Building2, Tag, FlagTriangleRight, Share2, Printer, ListTree, Pause, RotateCw, ArrowUp, ArrowDown, AlertTriangle, Minus, type LucideIcon } from "lucide-react";
 
 import type { FiltrosState, Estado, Prioridad, TipoTrabajo, Usuario, Sociedad, CategoriaOT } from "@/types/ordenes";
 import { CategoriaIcon } from "@/components/ordenes/categoria-icon";
@@ -52,6 +52,13 @@ const IMPRESION: { value: NonNullable<FiltrosState["impresion"]>[number]; label:
   { value: "impresas",     label: "Impresas" },
 ];
 
+// Filtro "Principal / Sub-OT".
+const ESTRUCTURA: { value: NonNullable<FiltrosState["estructura"]>[number]; label: string }[] = [
+  { value: "principal", label: "OT principal (con sub-OTs)" },
+  { value: "sub",       label: "Sub-OT" },
+  { value: "ninguna",   label: "Ni principal ni sub-OT" },
+];
+
 const TIPOS: { value: TipoTrabajo; label: string }[] = [
   { value: "reactiva",   label: "Reactiva" },
   { value: "preventiva", label: "Preventiva" },
@@ -88,6 +95,7 @@ const FILTER_ICONS: Record<FilterKey, React.ReactNode> = {
   banderaColores:   <FlagTriangleRight size={16} />,
   origenes:         <Share2 size={16} />,
   impresion:        <Printer size={16} />,
+  estructura:       <ListTree size={16} />,
 };
 
 // ── FilterBar (inline toolbar) ────────────────────────────────────────────────
@@ -147,6 +155,7 @@ export function FilterBar({ filtros, onChange, usuarios, sociedades, categorias,
     .map(k => FILTER_META[k]);
   const banderaColores = filtros.banderaColores ?? [];
   const impresion = filtros.impresion ?? [];
+  const estructura = filtros.estructura ?? [];
   const origenes = filtros.origenes ?? [];
   const creadoPorIds = filtros.creadoPorIds ?? [];
   const bajaIds = filtros.bajaIds ?? [];
@@ -518,6 +527,26 @@ export function FilterBar({ filtros, onChange, usuarios, sociedades, categorias,
           <div style={{ padding: "6px 0 8px" }}>
             {IMPRESION.map(o => (
               <OptionRow key={o.value} active={impresion.includes(o.value)} onClick={() => set({ impresion: toggle(impresion, o.value) })}>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: "var(--fg-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.label}</span>
+              </OptionRow>
+            ))}
+          </div>
+        </FilterDropdown>
+      )}
+
+      {/* ── Principal / Sub-OT ── */}
+      {shown.has("estructura") && (
+        <FilterDropdown
+          label="Principal / Sub-OT"
+          icon={FILTER_ICONS.estructura}
+          active={estructura.length > 0}
+          count={estructura.length}
+          onClear={() => set({ estructura: [] })}
+          onRemove={() => removeFilter("estructura")}
+        >
+          <div style={{ padding: "6px 0 8px" }}>
+            {ESTRUCTURA.map(o => (
+              <OptionRow key={o.value} active={estructura.includes(o.value)} onClick={() => set({ estructura: toggle(estructura, o.value) })}>
                 <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: "var(--fg-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.label}</span>
               </OptionRow>
             ))}

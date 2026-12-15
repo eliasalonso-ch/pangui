@@ -41,6 +41,21 @@ const run = (list: FilterableOrden[], over: Partial<FiltrosState> = {}, d: Filte
   applyFiltros(list, { ...SIN_FILTROS, ...over }, d);
 
 describe("applyFiltros", () => {
+  it("principal / sub-OT / ninguna, combinado con prioridad", () => {
+    const list = [
+      ot({ id: "p", subots_progreso: { total: 2 } }),
+      ot({ id: "s", parent_id: "p", prioridad: "alta" }),
+      ot({ id: "n", subots_progreso: null }),
+      ot({ id: "n0", subots_progreso: { total: 0 } }),
+    ];
+    expect(run(list, { estructura: ["principal"] }).map(o => o.id)).toEqual(["p"]);
+    expect(run(list, { estructura: ["sub"] }).map(o => o.id)).toEqual(["s"]);
+    expect(run(list, { estructura: ["ninguna"] }).map(o => o.id)).toEqual(["n", "n0"]);
+    expect(run(list, { estructura: ["principal", "sub"] }).map(o => o.id)).toEqual(["p", "s"]);
+    expect(run(list, { estructura: ["sub"], prioridades: ["media"] })).toHaveLength(0);
+    expect(run(list, {})).toHaveLength(4);
+  });
+
   it("filtra por color de bandera (las OTs sin bandera quedan fuera)", () => {
     const list = [ot({ id: "a" }), ot({ id: "b" }), ot({ id: "c" })];
     const banderaColorPorOrden = new Map([["a", "#EF4444"], ["b", "#3B82F6"]]);

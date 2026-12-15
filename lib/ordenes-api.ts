@@ -602,6 +602,7 @@ export async function pageThroughAll<T extends { id: string; created_at: string 
 async function fetchOrdenesBulkPage(
   wsId: string,
   beforeCreatedAt?: string | null,
+  soloSubs = false,
 ): Promise<OrdenBulkItem[]> {
   const [soloAsignadas, alcance] = await Promise.all([getSoloAsignadasUserId(), workspacesDeBandeja(wsId)]);
   const runQuery = () => {
@@ -614,7 +615,8 @@ async function fetchOrdenesBulkPage(
       .order("created_at", { ascending: false })
       .limit(ORDENES_BULK_PAGE_SIZE);
 
-    query = aplicarRaiz(aplicarVisibilidad(query, soloAsignadas), soloAsignadas);
+    query = aplicarVisibilidad(query, soloAsignadas);
+    query = soloSubs ? query.not("parent_id", "is", null) : aplicarRaiz(query, soloAsignadas);
     if (beforeCreatedAt) query = query.lt("created_at", beforeCreatedAt);
     return query;
   };
@@ -644,6 +646,15 @@ export async function fetchAllOrdenesBulk(
 ): Promise<OrdenBulkItem[]> {
   return pageThroughAll<OrdenBulkItem>(
     (before) => fetchOrdenesBulkPage(wsId, before),
+    undefined,
+    ORDENES_BULK_PAGE_SIZE,
+  );
+}
+
+/** Todas las sub-OTs del workspace (forma bulk). Solo para el filtro "Principal / Sub-OT". */
+export async function fetchSubOrdenesBulk(wsId: string): Promise<OrdenBulkItem[]> {
+  return pageThroughAll<OrdenBulkItem>(
+    (before) => fetchOrdenesBulkPage(wsId, before, true),
     undefined,
     ORDENES_BULK_PAGE_SIZE,
   );

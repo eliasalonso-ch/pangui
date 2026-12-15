@@ -38,6 +38,14 @@ export interface FilterableOrden {
   descripcion: string | null;
   categoria_id?: string | null;
   categoria_ids?: string[] | null;
+  parent_id?: string | null;
+  subots_progreso?: { total: number } | null;
+}
+
+/** Principal = tiene sub-OTs; sub = es etapa de otra; ninguna = OT sola. */
+export function estructuraDe(o: Pick<FilterableOrden, "parent_id" | "subots_progreso">): "principal" | "sub" | "ninguna" {
+  if (o.parent_id) return "sub";
+  return (o.subots_progreso?.total ?? 0) > 0 ? "principal" : "ninguna";
 }
 
 export interface FilterDeps {
@@ -118,6 +126,10 @@ export function applyFiltros<T extends FilterableOrden>(
       const impresa = impresas.get(o.id);
       return impresa !== undefined && impresion.includes(impresa ? "impresas" : "sin_imprimir");
     });
+  }
+  const estructura = filtros.estructura ?? [];
+  if (estructura.length) {
+    list = list.filter(o => estructura.includes(estructuraDe(o)));
   }
   if (filtros.sociedadIds.length) {
     // Match via ubicacion.sociedad_id (joined in list select)

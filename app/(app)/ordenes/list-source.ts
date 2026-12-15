@@ -54,6 +54,7 @@ export function needsFullWorkspaceSet(args: {
     (filtros.origenes?.length ?? 0) > 0 ||
     (filtros.creadoPorIds?.length ?? 0) > 0 ||
     (filtros.bajaIds?.length ?? 0) > 0 ||
+    (filtros.estructura?.length ?? 0) > 0 ||
     filtros.fechaVencimiento != null ||
     filtros.sinAsignar ||
     filtros.soloAsignados

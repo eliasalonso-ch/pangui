@@ -469,6 +469,11 @@ export interface FiltrosState {
    * Solo cuentan las OTs con PDF; las demás no se pueden imprimir y quedan fuera.
    */
   impresion?: ("impresas" | "sin_imprimir")[];
+  /**
+   * Principal (tiene sub-OTs) / Sub-OT / Ninguna. Opcional, igual que banderaColores.
+   * "sub" hace que la bandeja traiga las sub-OTs, que normalmente no están en la lista.
+   */
+  estructura?: ("principal" | "sub" | "ninguna")[];
   /** Quién creó la OT (ordenes_trabajo.creado_por). Opcional, igual que banderaColores. */
   creadoPorIds?: string[];
   /** OTs asignadas a estos usuarios dados de baja. Opcional, igual que banderaColores. */
