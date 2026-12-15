@@ -5,9 +5,9 @@
 
 import { useCallback, useEffect, useReducer } from "react";
 import type { AccionesSubOTs } from "./SubOTsTabla";
-import { createSubOrden, deleteOrden, resumenSubOTs, setProcedimientosSubOts, updateOrden, type SubOTConProcs } from "@/lib/ordenes-api";
+import { createSubOrden, deleteOrden, iniciarOrden, reanudarOrden, resumenSubOTs, setProcedimientosSubOts, updateOrden, updateOrdenEstado, type SubOTConProcs } from "@/lib/ordenes-api";
 import { filaDesdeSubOT, filaNueva, filasReducer, inputDesdeFila, textoSaltados, type FilaSubOT } from "@/lib/sub-ots";
-import type { OrdenTrabajo } from "@/types/ordenes";
+import type { Estado, OrdenTrabajo } from "@/types/ordenes";
 
 export function useSubOTsBorrador() {
   const [filas, d] = useReducer(filasReducer, [] as FilaSubOT[]);
@@ -89,6 +89,18 @@ export function useSubOTsVivas({ parent, actorId, subs, recargar }: {
       d({ tipo: "quitar", keys });
       try { for (const id of keys) await deleteOrden(id); await recargar(); }
       catch (e) { await fallo(e, "No se pudo eliminar"); }
+    },
+    // Completar y pausar con reloj corriendo no llegan acá: la tabla abre la sub-OT.
+    estado: async (key, estado: Estado) => {
+      const sub = subs.find((s) => s.id === key);
+      d({ tipo: "estado", key, estado });
+      try {
+        if (estado === "en_curso") await (sub?.pausado_at ? reanudarOrden : iniciarOrden)(key, actorId);
+        else await updateOrdenEstado(key, estado, actorId, sub?.titulo && sub.workspace_id ? {
+          titulo: sub.titulo, workspaceId: sub.workspace_id, asignadosIds: sub.asignados_ids ?? [],
+        } : undefined);
+        await recargar();
+      } catch (e) { await fallo(e, "No se pudo cambiar el estado"); }
     },
   };
 

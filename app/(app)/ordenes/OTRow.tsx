@@ -23,7 +23,7 @@ import { FotoOIniciales } from "@/components/FotoPerfil";
 
 // Estado y prioridad se muestran como etiquetas sin relleno: borde de 1px,
 // texto casi negro en peso normal y el ícono como único portador del color.
-const ESTADO: Record<Estado, { label: string; icon: LucideIcon; color: string }> = {
+export const ESTADO: Record<Estado, { label: string; icon: LucideIcon; color: string }> = {
   pendiente:   { label: "Sin asignar", icon: UserRoundX,  color: "var(--st-open-dot)"     },
   en_espera:   { label: "En espera",   icon: Pause,       color: "var(--st-wait-dot)"     },
   en_curso:    { label: "En curso",    icon: RotateCw,    color: "var(--st-progress-dot)" },

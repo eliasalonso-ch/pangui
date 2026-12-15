@@ -3,7 +3,7 @@
 // aviso de cierre bloqueado y encabezado de la principal cuando se mira una etapa.
 
 import { useEffect } from "react";
-import { GitBranch, Loader2, ChevronDown } from "lucide-react";
+import { Loader2, ChevronDown } from "lucide-react";
 import { etapaBase, subotsAbiertas } from "@/lib/sub-ots";
 import type { OrdenTrabajo, SubOtContexto } from "@/types/ordenes";
 
@@ -42,9 +42,6 @@ export function SubOTsCard({
   return (
     <div style={{ marginTop: 30, paddingTop: 24, borderTop: "1px solid var(--border)", maxWidth: 1100 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}>
-        <span style={{ width: 40, height: 40, borderRadius: 9, background: "var(--brand-tint)", color: "var(--brand-fg)", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <GitBranch size={17} />
-        </span>
         <div style={{ flex: 1 }}>
           <p style={{ margin: 0, fontSize: 14, color: "var(--fg-1)" }}>Sub-OTs</p>
           <p style={{ margin: "3px 0 0", fontSize: 14, color: "var(--fg-3)" }}>{cerradas} de {total} cerradas</p>

@@ -50,6 +50,7 @@ export type FilaSubOT = {
   asignados_ids: string[]; // vacío = hereda los de la principal
   codigo?: string | null; // solo sub-OTs creadas
   estado?: string;
+  en_ejecucion?: boolean;
 };
 export type CambiosFila = Partial<Pick<FilaSubOT, "titulo" | "activo_id" | "activo_nombre" | "asignados_ids">>;
 export type AccionFilas =
@@ -57,6 +58,7 @@ export type AccionFilas =
   | { tipo: "cambiar"; keys: string[]; cambios: CambiosFila }
   | { tipo: "procedimientos"; keys: string[]; procedimientos: ProcFila[]; reemplazar: boolean }
   | { tipo: "quitar"; keys: string[] }
+  | { tipo: "estado"; key: string; estado: string }
   | { tipo: "todas"; filas: FilaSubOT[] };
 
 export function filasReducer(filas: FilaSubOT[], a: AccionFilas): FilaSubOT[] {
@@ -73,6 +75,8 @@ export function filasReducer(filas: FilaSubOT[], a: AccionFilas): FilaSubOT[] {
         const ids = new Set(base.map((p) => p.id));
         return { ...f, procedimientos: [...base, ...a.procedimientos.filter((p) => !ids.has(p.id))] };
       });
+    case "estado":
+      return filas.map((f) => (f.key === a.key ? { ...f, estado: a.estado } : f));
     case "quitar":
       return filas.filter((f) => !a.keys.includes(f.key));
     case "todas":
@@ -97,6 +101,7 @@ export function filaDesdeSubOT(sub: SubOTConProcs): FilaSubOT {
     asignados_ids: sub.asignados_ids ?? [],
     codigo: sub.sub_ot_codigo ?? null,
     estado: sub.estado,
+    en_ejecucion: sub.en_ejecucion,
     procedimientos: (sub.ot_procedimientos ?? [])
       .filter((op) => op.procedimientos)
       .map((op) => ({ id: op.procedimientos!.id, nombre: op.procedimientos!.nombre, heredado: op.hereda_a_hijos })),

@@ -4,11 +4,13 @@
 // por `acciones`; el modo (borrador en Crear, vivo en el detalle) lo decide quien la usa.
 
 import { useEffect, useRef, useState } from "react";
-import { Pencil, UserPlus, ClipboardCheck, Trash2, X, CornerDownLeft, Plus } from "lucide-react";
+import { Pencil, UserPlus, ClipboardCheck, Trash2, X, CornerDownLeft, Plus, ChevronDown, LockOpen } from "lucide-react";
 import { Engine } from "@/components/icons/Engine";
 import ProcedimientosPicker from "./ProcedimientosPicker";
 import { listActivosBasicos } from "@/lib/ordenes-api";
 import type { CambiosFila, FilaSubOT, ProcFila } from "@/lib/sub-ots";
+import type { Estado } from "@/types/ordenes";
+import { ESTADO } from "./OTRow";
 
 export type AccionesSubOTs = {
   /** true si se creó (o quedó en el borrador); false si falló. */
@@ -16,7 +18,14 @@ export type AccionesSubOTs = {
   cambiar: (keys: string[], cambios: CambiosFila) => Promise<void>;
   procedimientos: (keys: string[], procs: ProcFila[], reemplazar: boolean) => Promise<void>;
   eliminar: (keys: string[]) => Promise<void>;
+  /** Solo en el detalle (vivas): el borrador no tiene estado. */
+  estado?: (key: string, estado: Estado) => Promise<void>;
 };
+
+// Las mismas opciones que el selector del detalle (a revisión se llega desde el envío).
+// "pendiente" se llama Abierta: una sub-OT sin asignados hereda los de la principal.
+const ESTADOS_SUB: Estado[] = ["pendiente", "en_espera", "en_curso", "completado"];
+const estadoMeta = (e: string) => (e === "pendiente" ? { ...ESTADO.pendiente, label: "Abierta", icon: LockOpen } : ESTADO[e as Estado] ?? ESTADO.pendiente);
 
 type Activo = { id: string; nombre: string; numero_serie: string | null };
 type Panel =
@@ -24,6 +33,7 @@ type Panel =
   | { tipo: "asignados"; keys: string[] }
   | { tipo: "procs"; keys: string[] }
   | { tipo: "renombrar"; key: string }
+  | { tipo: "estado"; key: string }
   | null;
 
 const CELDA: React.CSSProperties = { padding: "10px 8px", fontSize: 14, color: "var(--fg-1)", verticalAlign: "middle" };
@@ -86,6 +96,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
   const abrir = (p: NonNullable<Panel>) =>
     setPanel((c) => (c && c.tipo === p.tipo && JSON.stringify(c) === JSON.stringify(p) ? null : p));
   const toggle = (k: string) => setSel((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
+  const conEstado = !!acciones.estado;
   const nombreActivo = (f: FilaSubOT) => (f.activo_id ? f.activo_nombre ?? activos?.find((a) => a.id === f.activo_id)?.nombre ?? "Activo" : null);
 
   async function agregar() {
@@ -137,6 +148,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
               </th>
             )}
             <th style={{ ...CELDA, color: "var(--fg-3)", fontWeight: 400 }}>Título</th>
+            {conEstado && <th style={{ ...CELDA, color: "var(--fg-3)", fontWeight: 400 }}>Estado</th>}
             <th style={{ ...CELDA, color: "var(--fg-3)", fontWeight: 400 }}>Activo</th>
             <th style={{ ...CELDA, color: "var(--fg-3)", fontWeight: 400 }}>Procedimientos</th>
             <th style={{ ...CELDA, width: 48 }} />
@@ -161,17 +173,31 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
                     }} />
                 ) : (
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                    {f.codigo && <span style={{ color: "var(--fg-3)" }}>{f.codigo}</span>}
                     {onAbrir ? (
                       <button type="button" style={{ ...LINK, color: "var(--fg-1)" }} onClick={() => onAbrir(f.key)}
                         onDoubleClick={() => editable && setPanel({ tipo: "renombrar", key: f.key })}>{f.titulo}</button>
                     ) : (
                       <span onDoubleClick={() => editable && setPanel({ tipo: "renombrar", key: f.key })}>{f.titulo}</span>
                     )}
-                    {f.estado && f.estado !== "pendiente" && <span style={{ fontSize: 12, color: "var(--fg-3)" }}>· {f.estado.replace("_", " ")}</span>}
                   </span>
                 )}
               </td>
+              {conEstado && (
+                <td style={{ ...CELDA, position: "relative" }}>
+                  <EstadoPill estado={f.estado ?? "pendiente"} data-pop-opener onClick={() => abrir({ tipo: "estado", key: f.key })} />
+                  {panel?.tipo === "estado" && panel.key === f.key && (
+                    <EstadoPop actual={f.estado ?? "pendiente"} onClose={() => setPanel(null)}
+                      onPick={(e) => {
+                        setPanel(null);
+                        if (e === f.estado) return;
+                        // Completar (requisitos, fotos, firma) y salir de una sub-OT con el reloj
+                        // corriendo (pide motivo de pausa) tienen su flujo en el detalle: se abre ahí.
+                        if ((e === "completado" || f.en_ejecucion) && onAbrir) return onAbrir(f.key);
+                        void acciones.estado!(f.key, e);
+                      }} />
+                  )}
+                </td>
+              )}
               <td style={{ ...CELDA, position: "relative" }}>
                 <button type="button" style={editable ? LINK : { ...LINK, color: "var(--fg-1)", cursor: "default" }} disabled={!editable}
                   data-pop-opener onClick={() => abrir({ tipo: "activo", keys: [f.key] })}>
@@ -210,7 +236,7 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
           {editable && (
             <tr>
               <td style={CELDA} />
-              <td colSpan={4} style={CELDA}>
+              <td colSpan={conEstado ? 5 : 4} style={CELDA}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <input autoFocus={abierto} value={nuevo} onChange={(e) => setNuevo(e.target.value)} placeholder="Título de la sub-OT" style={INPUT}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void agregar(); } if (e.key === "Escape") setNuevo(""); }} />
@@ -242,6 +268,37 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function EstadoPill({ estado, ...props }: { estado: string } & React.ButtonHTMLAttributes<HTMLButtonElement> & { "data-pop-opener"?: boolean }) {
+  const m = estadoMeta(estado);
+  const Icon = m.icon;
+  return (
+    <button type="button" {...props}
+      style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 30, padding: "0 8px", border: "1px solid var(--border)", borderRadius: "var(--r-md)", background: "var(--surface-1)", color: "var(--fg-1)", fontSize: 14, fontFamily: "inherit", cursor: "pointer", whiteSpace: "nowrap" }}>
+      <Icon size={14} color={m.color} strokeWidth={2.25} style={{ flexShrink: 0 }} />
+      {m.label}
+      <ChevronDown size={14} style={{ color: "var(--fg-3)", flexShrink: 0 }} />
+    </button>
+  );
+}
+
+function EstadoPop({ actual, onPick, onClose }: { actual: string; onPick: (e: Estado) => void; onClose: () => void }) {
+  const ref = useCerrarFuera(onClose);
+  return (
+    <div ref={ref} style={{ ...POP, left: 0, right: "auto", width: 200, padding: 6 }} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      {ESTADOS_SUB.map((e) => {
+        const m = estadoMeta(e);
+        const Icon = m.icon;
+        return (
+          <button key={e} type="button" onClick={() => onPick(e)}
+            style={{ ...LINK, width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", borderRadius: "var(--r-md)", color: "var(--fg-1)", background: e === actual ? "var(--brand-tint)" : "none" }}>
+            <Icon size={14} color={m.color} strokeWidth={2.25} />{m.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
