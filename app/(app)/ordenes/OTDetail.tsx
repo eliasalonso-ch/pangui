@@ -917,10 +917,8 @@ export default function OTDetail({
   const [loadingSubOrdenes, setLoadingSubOrdenes] = useState(false);
   const [subCtx, setSubCtx] = useState<SubOtContexto | null>(null);
   const [bloqueoSubs, setBloqueoSubs] = useState<OrdenTrabajo[] | null>(null);
-  // Derivado de props (la fila de lista no trae el campo); override optimista mientras guarda.
-  const [exigirOptimista, setExigirOptimista] = useState<boolean | null>(null);
-  const exigirSubs = exigirOptimista ?? orden.requiere_subots_cerradas ?? false;
-  const [cambiandoExigir, setCambiandoExigir] = useState(false);
+  // Derivado de props (la fila de lista no trae el campo).
+  const exigirSubs = orden.requiere_subots_cerradas ?? false;
   // Crea etapas: owner/admin o un líder (asignado a la principal). La DB lo vuelve a revisar.
   // ("cancelado" no está en el tipo Estado hoy; la DB sí lo rechaza, por eso el cast.)
   const puedeCrearSub = !orden.parent_id && orden.estado !== "completado" && (orden.estado as string) !== "cancelado"
@@ -1060,21 +1058,6 @@ export default function OTDetail({
     try { setSubOrdenes(await fetchSubOrdenes(orden.id)); } catch { /* el poll la trae */ }
   }, [orden.id]);
   const subsVivas = useSubOTsVivas({ parent: orden, actorId: myId, subs: subOrdenes, recargar: recargarSubs });
-
-  async function handleCambiarExigir(next: boolean) {
-    setExigirOptimista(next);
-    setCambiandoExigir(true);
-    try {
-      await updateOrden(orden.id, myId, { requiere_subots_cerradas: next });
-      onOrdenUpdated({ requiere_subots_cerradas: next });
-      setExigirOptimista(null);
-    } catch (err) {
-      setExigirOptimista(null);
-      alert(err instanceof Error ? err.message : "No se pudo guardar el cambio.");
-    } finally {
-      setCambiandoExigir(false);
-    }
-  }
 
   // Fetch the most recent pausado row whenever the OT is in espera. Cheap
   // single-row query, runs once per estado change. We don't poll — the next
@@ -3421,10 +3404,6 @@ export default function OTDetail({
               <SubOTsCard
                 subOrdenes={subOrdenes}
                 isLoading={loadingSubOrdenes}
-                exigir={exigirSubs}
-                puedeCambiarExigir={esAdmin(myRol) || (orden.asignados_ids ?? []).includes(myId)}
-                cambiandoExigir={cambiandoExigir}
-                onCambiarExigir={handleCambiarExigir}
               >
                 <SubOTsTabla
                   filas={subsVivas.filas}

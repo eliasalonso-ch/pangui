@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase";
 import CuadrillaQuickAdd from "@/components/ordenes/CuadrillaQuickAdd";
 import { getOTProcedimientos, attachProcedimiento, detachProcedimiento } from "@/lib/procedimientos-api";
 import ProcedimientosPicker, { type ProcedimientoSeleccionado } from "./ProcedimientosPicker";
+import { ExigirSubOTsCheck } from "./SubOTs";
 import { buildRecurrenciaConfig, RecurrenceControls } from "./RecurrenceControls";
 import type {
   OrdenTrabajo, Usuario, Ubicacion, LugarEspecifico, Sociedad, Activo, CategoriaOT,
@@ -542,6 +543,9 @@ export default function OTEditPanel({
   });
   const [saving, setSaving] = useState(false);
   const [error, setError]   = useState<string | null>(null);
+  // Solo principales. Se manda únicamente si cambió (igual que el móvil).
+  const exigirInicial = orden.requiere_subots_cerradas ?? false;
+  const [exigirSubs, setExigirSubs] = useState(exigirInicial);
 
   interface DraftAdjunto { file: File; nombre: string }
   const [adjuntos, setAdjuntos] = useState<DraftAdjunto[]>([]);
@@ -677,6 +681,7 @@ export default function OTEditPanel({
           // forma de decir "sin asignados".
           asignados_ids: form.asignados_ids,
           links:         allLinks,
+          ...(!orden.parent_id && exigirSubs !== exigirInicial ? { requiere_subots_cerradas: exigirSubs } : {}),
         },
         orden.asignados_ids,
       );
@@ -796,6 +801,14 @@ export default function OTEditPanel({
               sinIcono
             />
           </div>
+
+          {/* Sub-OTs: regla de cierre de la principal. */}
+          {!orden.parent_id && !cerrada && (
+            <div style={{ padding: "14px 0" }}>
+              <span style={{ display: "block", fontSize: 14, color: "var(--fg-1)", marginBottom: 10 }}>Sub-OTs</span>
+              <ExigirSubOTsCheck value={exigirSubs} onChange={setExigirSubs} disabled={saving} />
+            </div>
+          )}
 
           {/* Adjuntos */}
           <div style={{ padding: "14px 0" }}>

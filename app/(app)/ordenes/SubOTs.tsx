@@ -30,10 +30,9 @@ function btn(primario: boolean, deshabilitado = false): React.CSSProperties {
 // ── Tarjeta de etapas ─────────────────────────────────────────────────────────
 
 export function SubOTsCard({
-  subOrdenes, isLoading, exigir, puedeCambiarExigir, cambiandoExigir, onCambiarExigir, children,
+  subOrdenes, isLoading, children,
 }: {
   subOrdenes: OrdenTrabajo[]; isLoading: boolean;
-  exigir: boolean; puedeCambiarExigir: boolean; cambiandoExigir: boolean; onCambiarExigir: (v: boolean) => void;
   children: React.ReactNode;
 }) {
   const total = subOrdenes.length;
@@ -60,20 +59,28 @@ export function SubOTsCard({
         </div>
       ) : children}
 
-      <label style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, cursor: puedeCambiarExigir ? "pointer" : "default" }}>
-        <input
-          type="checkbox"
-          checked={exigir}
-          disabled={!puedeCambiarExigir || cambiandoExigir}
-          onChange={(e) => onCambiarExigir(e.target.checked)}
-          style={{ width: 18, height: 18, accentColor: "var(--brand)" }}
-        />
-        <span>
-          <span style={{ display: "block", fontSize: 14, color: "var(--fg-1)" }}>Exigir sub-OTs cerradas para completar esta OT</span>
-          <span style={{ display: "block", fontSize: 13, color: "var(--fg-3)" }}>Cancelada cuenta como cerrada</span>
-        </span>
-      </label>
+      <div style={{ height: 1, background: "var(--border)", marginTop: 14 }} />
     </div>
+  );
+}
+
+// ── Exigir sub-OTs cerradas (Crear y Editar) ─────────────────────────────────
+
+export function ExigirSubOTsCheck({ value, onChange, disabled }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: disabled ? "default" : "pointer" }}>
+      <input
+        type="checkbox"
+        checked={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        style={{ width: 18, height: 18, accentColor: "var(--brand)" }}
+      />
+      <span>
+        <span style={{ display: "block", fontSize: 14, color: "var(--fg-1)" }}>Exigir sub-OTs cerradas para completar esta OT</span>
+        <span style={{ display: "block", fontSize: 13, color: "var(--fg-3)" }}>Cancelada cuenta como cerrada</span>
+      </span>
+    </label>
   );
 }
 

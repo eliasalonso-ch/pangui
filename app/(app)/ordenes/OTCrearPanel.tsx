@@ -12,7 +12,7 @@ import { ASIGNAR_BTN_WIDTH } from "@/components/ot/OTFormFields";
 import { useOTBorrador } from "@/hooks/useOTBorrador";
 import BorradorEstado from "./BorradorEstado";
 import { callEdge } from "@/lib/edge";
-import { createOrden, buildDescripcion, ELECTRILAM_WORKSPACE_ID } from "@/lib/ordenes-api";
+import { createOrden, buildDescripcion, updateOrden, ELECTRILAM_WORKSPACE_ID } from "@/lib/ordenes-api";
 import { fetchSolicitantes as fetchSolicitantesCatalog, upsertSolicitante, type Solicitante } from "@/lib/solicitantes-api";
 import { analytics } from "@/lib/analytics";
 import { uploadAndAddFotoToGrupo, createFotoGrupo } from "@/lib/foto-grupos-api";
@@ -21,6 +21,7 @@ import { attachProcedimiento } from "@/lib/procedimientos-api";
 import { procedimientoDeMedidor } from "@/lib/medidores-api";
 import SubOTsTabla from "./SubOTsTabla";
 import { useSubOTsBorrador } from "./useSubOTs";
+import { ExigirSubOTsCheck } from "./SubOTs";
 import { esAdmin } from "@/lib/roles";
 import ProcedimientosPicker,{ type ProcedimientoSeleccionado } from "./ProcedimientosPicker";
 import { buildRecurrenciaConfig, RecurrenceControls } from "./RecurrenceControls";
@@ -743,6 +744,18 @@ export default function OTCrearPanel({
   const subOTs = useSubOTsBorrador();
   // Crear sub-OTs: owner/admin o un líder (asignado a la principal). La DB lo vuelve a revisar.
   const puedeSubOTs = esAdmin(usuarios.find((u) => u.id === myId)?.rol) || form.asignados_ids.includes(myId);
+  // Exigir sub-OTs cerradas: arranca con el default del workspace (/requisitos).
+  // El trigger de insert lo pisa con ese default, así que si difiere se guarda después.
+  const [exigirDefault, setExigirDefault] = useState<boolean | null>(null);
+  const [exigirSubs, setExigirSubs] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!wsId) return;
+    let vivo = true;
+    createClient().from("workspaces").select("requiere_subots_cerradas_global").eq("id", wsId).maybeSingle()
+      .then(({ data }) => { if (vivo) setExigirDefault(data?.requiere_subots_cerradas_global ?? false); });
+    return () => { vivo = false; };
+  }, [wsId]);
+  const exigirValor = exigirSubs ?? exigirDefault ?? false;
 
   // ── Borrador (autosave) ───────────────────────────────────────────────────
   const {
@@ -1402,6 +1415,10 @@ export default function OTCrearPanel({
         if (fallidas.length) {
           alert(`La OT se creó, pero no se pudieron crear estas sub-OTs: ${fallidas.join(", ")}. Puedes agregarlas desde el detalle de la OT.`);
         }
+        if (exigirValor !== exigirDefault) {
+          try { await updateOrden(orden.id, myId, { requiere_subots_cerradas: exigirValor }); }
+          catch { alert("La OT se creó, pero no se pudo guardar «Exigir sub-OTs cerradas». Cámbialo en Editar."); }
+        }
       }
 
       // Enviar a los proveedores elegidos. La OT ya existe: si un envío falla se
@@ -1837,6 +1854,11 @@ export default function OTCrearPanel({
               workspaceId={wsId}
               editable={!saving}
             />
+            {subOTs.filas.length > 0 && (
+              <div style={{ marginTop: 14 }}>
+                <ExigirSubOTsCheck value={exigirValor} onChange={setExigirSubs} disabled={saving} />
+              </div>
+            )}
           </div>}
 
           {/* Procedimientos */}

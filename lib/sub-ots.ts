@@ -51,8 +51,9 @@ export type FilaSubOT = {
   codigo?: string | null; // solo sub-OTs creadas
   estado?: string;
   en_ejecucion?: boolean;
+  fecha_termino?: string | null; // vencimiento; solo sub-OTs creadas
 };
-export type CambiosFila = Partial<Pick<FilaSubOT, "titulo" | "activo_id" | "activo_nombre" | "asignados_ids">>;
+export type CambiosFila = Partial<Pick<FilaSubOT, "titulo" | "activo_id" | "activo_nombre" | "asignados_ids" | "fecha_termino">>;
 export type AccionFilas =
   | { tipo: "agregar"; fila: FilaSubOT }
   | { tipo: "cambiar"; keys: string[]; cambios: CambiosFila }
@@ -102,6 +103,7 @@ export function filaDesdeSubOT(sub: SubOTConProcs): FilaSubOT {
     codigo: sub.sub_ot_codigo ?? null,
     estado: sub.estado,
     en_ejecucion: sub.en_ejecucion,
+    fecha_termino: sub.fecha_termino,
     procedimientos: (sub.ot_procedimientos ?? [])
       .filter((op) => op.procedimientos)
       .map((op) => ({ id: op.procedimientos!.id, nombre: op.procedimientos!.nombre, heredado: op.hereda_a_hijos })),

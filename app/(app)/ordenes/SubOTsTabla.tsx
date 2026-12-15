@@ -4,13 +4,16 @@
 // por `acciones`; el modo (borrador en Crear, vivo en el detalle) lo decide quien la usa.
 
 import { useEffect, useRef, useState } from "react";
-import { Pencil, UserPlus, ClipboardCheck, Trash2, X, CornerDownLeft, Plus, ChevronDown, LockOpen } from "lucide-react";
+import { Pencil, UserPlus, ClipboardCheck, Trash2, X, CornerDownLeft, Plus, ChevronDown, LockOpen, Inbox } from "lucide-react";
 import { Engine } from "@/components/icons/Engine";
 import ProcedimientosPicker from "./ProcedimientosPicker";
 import { listActivosBasicos } from "@/lib/ordenes-api";
 import type { CambiosFila, FilaSubOT, ProcFila } from "@/lib/sub-ots";
 import type { Estado } from "@/types/ordenes";
 import { ESTADO } from "./OTRow";
+import { chileDateKey, dateKey } from "./date-utils";
+import { iniciales } from "@/lib/avatar";
+import { FotoOIniciales } from "@/components/FotoPerfil";
 
 export type AccionesSubOTs = {
   /** true si se creó (o quedó en el borrador); false si falló. */
@@ -39,6 +42,7 @@ type Panel =
 const CELDA: React.CSSProperties = { padding: "10px 8px", fontSize: 14, color: "var(--fg-1)", verticalAlign: "middle" };
 const LINK: React.CSSProperties = { background: "none", border: "none", padding: 0, color: "var(--brand)", fontSize: 14, cursor: "pointer", fontFamily: "inherit" };
 const ICONO: React.CSSProperties = { background: "none", border: "none", padding: 6, color: "var(--brand)", cursor: "pointer", display: "inline-flex", borderRadius: "var(--r-md)" };
+const ELIPSIS: React.CSSProperties = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 const POP: React.CSSProperties = {
   position: "absolute", zIndex: 50, top: "100%", right: 0, marginTop: 6, width: 320, maxHeight: 360, overflowY: "auto",
   background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: "var(--r-md)",
@@ -97,7 +101,6 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
     setPanel((c) => (c && c.tipo === p.tipo && JSON.stringify(c) === JSON.stringify(p) ? null : p));
   const toggle = (k: string) => setSel((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
   const conEstado = !!acciones.estado;
-  const nombreActivo = (f: FilaSubOT) => (f.activo_id ? f.activo_nombre ?? activos?.find((a) => a.id === f.activo_id)?.nombre ?? "Activo" : null);
 
   async function agregar() {
     const t = nuevo.trim();
@@ -147,11 +150,10 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
                   onChange={(e) => setSel(e.target.checked ? filas.map((f) => f.key) : [])} />
               </th>
             )}
-            <th style={{ ...CELDA, color: "var(--fg-3)", fontWeight: 400 }}>Título</th>
+            <th style={{ ...CELDA, color: "var(--fg-3)", fontWeight: 400 }}>Sub-OT</th>
             {conEstado && <th style={{ ...CELDA, color: "var(--fg-3)", fontWeight: 400 }}>Estado</th>}
-            <th style={{ ...CELDA, color: "var(--fg-3)", fontWeight: 400 }}>Activo</th>
-            <th style={{ ...CELDA, color: "var(--fg-3)", fontWeight: 400 }}>Procedimientos</th>
-            <th style={{ ...CELDA, width: 48 }} />
+            <th style={{ ...CELDA, color: "var(--fg-3)", fontWeight: 400 }}>Asignados</th>
+            {conEstado && <th style={{ ...CELDA, color: "var(--fg-3)", fontWeight: 400 }}>Vencimiento</th>}
           </tr>
         </thead>
         <tbody>
@@ -160,7 +162,8 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
               {editable && (
                 <td style={CELDA}><input type="checkbox" aria-label={`Seleccionar ${f.titulo}`} checked={sel.includes(f.key)} onChange={() => toggle(f.key)} /></td>
               )}
-              <td style={CELDA}>
+              {/* maxWidth 0 + width 100%: la columna toma el espacio libre y el título se corta con «…». */}
+              <td style={{ ...CELDA, maxWidth: 0, width: "100%" }}>
                 {panel?.tipo === "renombrar" && panel.key === f.key ? (
                   <input autoFocus defaultValue={f.titulo} style={INPUT} aria-label="Nuevo título"
                     onKeyDown={(e) => {
@@ -172,12 +175,16 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
                       }
                     }} />
                 ) : (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                    <span style={{ width: 28, height: 28, borderRadius: 7, background: "var(--brand-tint)", border: "1px solid var(--brand-tint-2)", color: "var(--brand)", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                      <Inbox size={15} />
+                    </span>
                     {onAbrir ? (
-                      <button type="button" style={{ ...LINK, color: "var(--fg-1)" }} onClick={() => onAbrir(f.key)}
+                      // Azul al pasar el mouse: avisa que el título abre la sub-OT.
+                      <button type="button" title={f.titulo} style={{ ...LINK, ...ELIPSIS, color: undefined, textAlign: "left" }} className="text-[var(--fg-1)] transition-colors hover:text-[var(--brand)]" onClick={() => onAbrir(f.key)}
                         onDoubleClick={() => editable && setPanel({ tipo: "renombrar", key: f.key })}>{f.titulo}</button>
                     ) : (
-                      <span onDoubleClick={() => editable && setPanel({ tipo: "renombrar", key: f.key })}>{f.titulo}</span>
+                      <span title={f.titulo} style={ELIPSIS} onDoubleClick={() => editable && setPanel({ tipo: "renombrar", key: f.key })}>{f.titulo}</span>
                     )}
                   </span>
                 )}
@@ -199,44 +206,29 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
                 </td>
               )}
               <td style={{ ...CELDA, position: "relative" }}>
-                <button type="button" style={editable ? LINK : { ...LINK, color: "var(--fg-1)", cursor: "default" }} disabled={!editable}
-                  data-pop-opener onClick={() => abrir({ tipo: "activo", keys: [f.key] })}>
-                  {nombreActivo(f) ?? (editable ? "Agregar activo" : "—")}
-                </button>
-                {panel?.tipo === "activo" && panel.keys.length === 1 && panel.keys[0] === f.key && (
-                  <ActivoPop activos={activos} onClose={() => setPanel(null)}
-                    onPick={(id, nombre) => { setPanel(null); void acciones.cambiar([f.key], { activo_id: id, activo_nombre: nombre }); }} />
-                )}
-              </td>
-              <td style={{ ...CELDA, position: "relative" }}>
-                <button type="button" style={editable ? LINK : { ...LINK, color: "var(--fg-1)", cursor: "default" }} disabled={!editable}
-                  data-pop-opener onClick={() => abrir({ tipo: "procs", keys: [f.key] })}>
-                  {f.procedimientos.length === 0 ? (editable ? "Agregar procedimiento" : "—")
-                    : f.procedimientos[0].nombre + (f.procedimientos.length > 1 ? ` +${f.procedimientos.length - 1}` : "")}
-                </button>
-                {panel?.tipo === "procs" && panel.keys.length === 1 && panel.keys[0] === f.key && (
-                  <ProcsPop workspaceId={workspaceId} inicial={f.procedimientos.filter((p) => !p.heredado)} conReemplazar={false}
-                    onClose={() => setPanel(null)}
-                    onAplicar={(procs) => { setPanel(null); void acciones.procedimientos([f.key], procs, true); }} />
-                )}
-              </td>
-              <td style={{ ...CELDA, position: "relative", textAlign: "right" }}>
-                <button type="button" aria-label={`Asignados de ${f.titulo}`} style={ICONO} disabled={!editable}
-                  title={f.asignados_ids.map((id) => usuarios.find((u) => u.id === id)?.nombre).filter(Boolean).join(", ") || "Asignados de la principal"}
+                <button type="button" aria-label={`Asignados de ${f.titulo}`} disabled={!editable}
+                  title={f.asignados_ids.map((id) => usuarios.find((u) => u.id === id)?.nombre).filter(Boolean).join(", ") || "Asignar"}
+                  style={{ background: "none", border: "none", padding: 0, display: "flex", alignItems: "center", cursor: editable ? "pointer" : "default" }}
                   data-pop-opener onClick={() => abrir({ tipo: "asignados", keys: [f.key] })}>
-                  <UserPlus size={16} />{f.asignados_ids.length > 0 && <span style={{ fontSize: 12, marginLeft: 2 }}>{f.asignados_ids.length}</span>}
+                  <Avatares ids={f.asignados_ids} usuarios={usuarios} />
                 </button>
                 {panel?.tipo === "asignados" && panel.keys.length === 1 && panel.keys[0] === f.key && (
                   <AsignadosPop usuarios={usuarios} inicial={f.asignados_ids} onClose={() => setPanel(null)}
                     onAplicar={(ids) => { setPanel(null); void acciones.cambiar([f.key], { asignados_ids: ids }); }} />
                 )}
               </td>
+              {conEstado && (
+                <td style={CELDA}>
+                  <FechaCelda valor={f.fecha_termino ?? null} vencida={f.estado !== "completado"} editable={editable}
+                    onCambiar={(v) => void acciones.cambiar([f.key], { fecha_termino: v })} />
+                </td>
+              )}
             </tr>
           ))}
           {editable && (
             <tr>
               <td style={CELDA} />
-              <td colSpan={conEstado ? 5 : 4} style={CELDA}>
+              <td colSpan={conEstado ? 5 : 3} style={CELDA}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <input autoFocus={abierto} value={nuevo} onChange={(e) => setNuevo(e.target.value)} placeholder="Título de la sub-OT" style={INPUT}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void agregar(); } if (e.key === "Escape") setNuevo(""); }} />
@@ -251,24 +243,71 @@ export default function SubOTsTabla({ filas, acciones, usuarios, workspaceId, ed
       </table>
 
       {/* Acciones masivas: el mismo selector, como panel bajo la barra. */}
-      {panel && "keys" in panel && panel.keys.length > 1 && (
+      {panel && "keys" in panel && (panel.keys.length > 1 || panel.tipo !== "asignados") && (
         <div style={{ position: "relative" }}>
           {panel.tipo === "activo" && (
             <ActivoPop activos={activos} onClose={() => setPanel(null)}
               onPick={(id, nombre) => { setPanel(null); void acciones.cambiar(panel.keys, { activo_id: id, activo_nombre: nombre }); }} />
           )}
-          {panel.tipo === "asignados" && (
+          {panel.tipo === "asignados" && panel.keys.length > 1 && (
             <AsignadosPop usuarios={usuarios} masivo
               inicial={asignadosComunes(panel.keys.map((k) => filas.find((f) => f.key === k)?.asignados_ids ?? []))} onClose={() => setPanel(null)}
               onAplicar={(ids) => { setPanel(null); void acciones.cambiar(panel.keys, { asignados_ids: ids }); }} />
           )}
-          {panel.tipo === "procs" && (
+          {panel.tipo === "procs" && (panel.keys.length > 1 ? (
             <ProcsPop workspaceId={workspaceId} inicial={[]} conReemplazar onClose={() => setPanel(null)}
               onAplicar={(procs, reemplazar) => { setPanel(null); void acciones.procedimientos(panel.keys, procs, reemplazar); }} />
-          )}
+          ) : (
+            // Una sola fila: lo elegido ES su lista (reemplaza los propios, nunca los heredados).
+            <ProcsPop workspaceId={workspaceId} conReemplazar={false} onClose={() => setPanel(null)}
+              inicial={filas.find((f) => f.key === panel.keys[0])?.procedimientos.filter((p) => !p.heredado) ?? []}
+              onAplicar={(procs) => { setPanel(null); void acciones.procedimientos(panel.keys, procs, true); }} />
+          ))}
         </div>
       )}
     </div>
+  );
+}
+
+function Avatares({ ids, usuarios }: { ids: string[]; usuarios: { id: string; nombre: string }[] }) {
+  const lista = ids.map((id) => usuarios.find((u) => u.id === id)).filter((u): u is { id: string; nombre: string } => !!u);
+  if (lista.length === 0) {
+    return (
+      <span style={{ width: 27, height: 27, borderRadius: "50%", border: "1.5px dashed var(--border-strong)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--fg-4)" }}>
+        <UserPlus size={15} />
+      </span>
+    );
+  }
+  const circulo: React.CSSProperties = { width: 28, height: 28, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, flexShrink: 0, overflow: "hidden" };
+  return (
+    <span style={{ display: "flex" }}>
+      {lista.slice(0, 3).map((u, i) => (
+        <span key={u.id} title={u.nombre} style={{ ...circulo, marginLeft: i > 0 ? -7 : 0, background: "linear-gradient(135deg, var(--brand-active), var(--brand))", color: "var(--fg-on-brand)", boxShadow: "0 0 0 2px var(--surface-1)" }}>
+          <FotoOIniciales id={u.id}>{iniciales(u.nombre)}</FotoOIniciales>
+        </span>
+      ))}
+      {lista.length > 3 && <span style={{ ...circulo, marginLeft: -7, background: "var(--surface-hover)", color: "var(--fg-2)" }}>+{lista.length - 3}</span>}
+    </span>
+  );
+}
+
+// Vencimiento: el texto abre el calendario nativo del input oculto.
+function FechaCelda({ valor, vencida, editable, onCambiar }: { valor: string | null; vencida: boolean; editable: boolean; onCambiar: (v: string | null) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const key = dateKey(valor);
+  const atrasada = vencida && !!key && key < chileDateKey(new Date());
+  const texto = key
+    ? new Date(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10)).toLocaleDateString("es-CL", { day: "numeric", month: "short", year: "numeric" })
+    : "—";
+  return (
+    <span style={{ position: "relative", display: "inline-flex" }}>
+      <button type="button" disabled={!editable} onClick={() => ref.current?.showPicker?.()}
+        style={{ ...LINK, color: atrasada ? "var(--danger)" : key ? "var(--fg-1)" : "var(--fg-3)", cursor: editable ? "pointer" : "default", whiteSpace: "nowrap" }}>
+        {texto}
+      </button>
+      <input ref={ref} type="date" tabIndex={-1} aria-hidden value={key ?? ""} onChange={(e) => onCambiar(e.target.value || null)}
+        style={{ position: "absolute", inset: 0, opacity: 0, pointerEvents: "none" }} />
+    </span>
   );
 }
 
