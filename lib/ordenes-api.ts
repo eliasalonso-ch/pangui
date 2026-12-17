@@ -1,3 +1,4 @@
+import { cambiosDeOT } from "@/lib/ot-cambios";
 import { createClient } from "@/lib/supabase";
 import { withSupabaseAuthRetry } from "@/lib/supabase-auth-retry";
 import { ensureOtCategoria } from "@/lib/cuotas-client";
@@ -1062,6 +1063,14 @@ export async function updateOrden(
     }
   }
 
+  // El historial anota solo lo que cambió: hay que ver la fila antes de pisarla.
+  const { data: antes, error: antesError } = await sb
+    .from("ordenes_trabajo")
+    .select(Object.keys(patch).join(","))
+    .eq("id", id)
+    .single();
+  if (antesError) throw antesError;
+
   const { data, error } = await sb
     .from("ordenes_trabajo")
     .update(patch)
@@ -1071,24 +1080,23 @@ export async function updateOrden(
 
   if (error) throw error;
 
-  if (payload.prioridad !== undefined) {
+  const cambios = cambiosDeOT(
+    { ...(antes as unknown as Record<string, unknown>), ...(prevAsignadosIds ? { asignados_ids: prevAsignadosIds } : {}) },
+    patch,
+  );
+  if (cambios.prioridad && payload.prioridad) {
     const PRIORIDAD_LABELS: Record<Prioridad, string> = {
       ninguna: "Sin prioridad", baja: "Baja", media: "Media", alta: "Alta", urgente: "Urgente",
     };
     await insertActividad(id, userId, "prioridad_cambiada", PRIORIDAD_LABELS[payload.prioridad]);
   }
-  if (payload.ubicacion_id !== undefined || payload.lugar_id !== undefined) {
+  if (cambios.ubicacion) {
     await insertActividad(id, userId, "ubicacion_cambiada");
   }
-  if (payload.asignados_ids !== undefined) {
-    const prev = new Set(prevAsignadosIds ?? []);
-    const next = new Set(payload.asignados_ids ?? []);
-    const added = [...next].filter((uid) => !prev.has(uid));
-    if (added.length > 0) {
-      await insertActividad(id, userId, "asignado", added.join(","));
-    }
+  if (cambios.asignadosNuevos.length > 0) {
+    await insertActividad(id, userId, "asignado", cambios.asignadosNuevos.join(","));
   }
-  if (payload.titulo !== undefined || payload.descripcion !== undefined || payload.tipo_trabajo !== undefined) {
+  if (cambios.editado) {
     await insertActividad(id, userId, "editado");
   }
   return data as unknown as OrdenTrabajo;

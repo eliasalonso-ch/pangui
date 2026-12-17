@@ -7,6 +7,7 @@ import {
   fetchOrden,
   createOrden,
   createSubOrden,
+  updateOrden,
   updateOrdenEstado,
   updateOrdenPrioridad,
   deleteOrden,
@@ -319,6 +320,25 @@ describe("createSubOrden", () => {
     expect(args.p_command.payload.procedimiento_ids).toEqual(["p1"]);
     // sin descripción ni prioridad: hereda de la principal
     expect(args.p_command.payload).not.toHaveProperty("descripcion");
+  });
+});
+
+// ── updateOrden: historial ────────────────────────────────────────────────────
+
+describe("updateOrden", () => {
+  const fila = { titulo: "T", descripcion: "D", prioridad: "alta", ubicacion_id: "u1", asignados_ids: ["a"] };
+
+  it("guardar el formulario sin cambios no deja líneas en el historial", async () => {
+    mockFrom.mockReturnValue(chain(() => ({ data: fila, error: null })));
+    await updateOrden("ot-1", "user-1", { ...fila, prioridad: "alta" }, ["a"]);
+    expect(mockUpdate).toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("anota solo la prioridad si fue lo único que cambió", async () => {
+    mockFrom.mockReturnValue(chain(() => ({ data: fila, error: null })));
+    await updateOrden("ot-1", "user-1", { ...fila, prioridad: "baja" }, ["a"]);
+    expect(mockInsert.mock.calls.map((c) => [c[0].tipo, c[0].comentario])).toEqual([["prioridad_cambiada", "Baja"]]);
   });
 });
 
