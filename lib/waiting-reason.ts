@@ -32,6 +32,20 @@ export function classifyWaitingReason(comment: string | null | undefined): Waiti
   return { key: "otro", label: "Otro motivo" };
 }
 
+/**
+ * Filtro PostgREST (`.or`) de las filas de actividad que dejan una OT "En espera".
+ * Mirar solo `pausado` mostraba el motivo de una pausa anterior cuando la OT
+ * volvía a En espera sin el cronómetro corriendo (queda como `estado_cambiado`).
+ */
+export const FILTRO_ENTRADA_ESPERA =
+  "tipo.eq.pausado,and(tipo.eq.estado_cambiado,or(comentario.eq.En espera,comentario.like.Observada*))";
+
+/** Motivo escrito en la última entrada a En espera; null si no se dio ninguno. */
+export function motivoDeEspera(fila: { tipo: string; comentario: string | null } | null | undefined): string | null {
+  if (!fila || (fila.tipo === "estado_cambiado" && fila.comentario === "En espera")) return null;
+  return fila.comentario;
+}
+
 /** Color de la etiqueta según qué tan accionable es el motivo. */
 export function waitingReasonColor(key: WaitingReasonKey): string {
   switch (key) {

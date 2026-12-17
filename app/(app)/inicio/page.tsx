@@ -26,7 +26,7 @@ import type { Estado, Prioridad } from "@/types/ordenes";
 import { aplicarRaiz, getSoloAsignadasUserId } from "@/lib/ordenes-api";
 import { esAdmin } from "@/lib/roles";
 import { backlogPorAntiguedad, buildFlowSeries, planificadoVsNo } from "@/lib/ot-flow";
-import { classifyWaitingReason, waitingReasonColor } from "@/lib/waiting-reason";
+import { classifyWaitingReason, FILTRO_ENTRADA_ESPERA, motivoDeEspera, waitingReasonColor } from "@/lib/waiting-reason";
 import { WelcomeToast } from "@/components/WelcomeToast";
 import {
   isUnassigned,
@@ -490,13 +490,13 @@ export default function InicioDashboard() {
         if (enEsperaIds.length > 0) {
           const { data: pausas } = await sb
             .from("actividad_ot")
-            .select("orden_id, comentario, created_at")
-            .eq("tipo", "pausado")
+            .select("orden_id, tipo, comentario, created_at")
+            .or(FILTRO_ENTRADA_ESPERA)
             .in("orden_id", enEsperaIds)
             .order("created_at", { ascending: false });
           const ultimo = new Map<string, string | null>();
           for (const row of (pausas ?? []) as any[]) {
-            if (!ultimo.has(row.orden_id)) ultimo.set(row.orden_id, row.comentario);
+            if (!ultimo.has(row.orden_id)) ultimo.set(row.orden_id, motivoDeEspera(row));
           }
           setMotivosPausa(ultimo);
         }

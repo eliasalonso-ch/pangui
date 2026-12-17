@@ -35,7 +35,7 @@ vi.mock("@/lib/cuotas-client", () => ({
   ensureOtCategoria: vi.fn(),
 }));
 
-import { completarOrden, iniciarOrden, updateOrden } from "@/lib/ordenes-api";
+import { completarOrden, iniciarOrden, pausarOrden, updateOrden } from "@/lib/ordenes-api";
 
 function currentOrderQuery() {
   const query = {
@@ -121,5 +121,15 @@ describe("updateOrden canonical routing", () => {
       },
     }));
     expect(mocks.from).toHaveBeenCalledTimes(2);
+  });
+
+  it("pausar va como wait: la OT puede no tener el cronómetro corriendo", async () => {
+    mocks.from.mockImplementation(() => currentOrderQuery());
+
+    await pausarOrden("ot-1", "user-1", "Sin llaves", 0);
+
+    expect(mocks.transition).toHaveBeenCalledWith(expect.objectContaining({
+      payload: expect.objectContaining({ action: "wait", comment: "Sin llaves" }),
+    }));
   });
 });

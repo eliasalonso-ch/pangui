@@ -44,7 +44,7 @@ import type {
   Usuario, Ubicacion, LugarEspecifico, Sociedad, Activo, CategoriaOT,
   Estado, FiltrosState, SortOption, TipoTrabajo,
 } from "@/types/ordenes";
-import { classifyWaitingReason, type WaitingReasonKey } from "@/lib/waiting-reason";
+import { classifyWaitingReason, FILTRO_ENTRADA_ESPERA, motivoDeEspera, type WaitingReasonKey } from "@/lib/waiting-reason";
 import { COLORES_BANDERA, useOTBanderaActions, useOTBanderas } from "@/lib/ot-banderas";
 import { imprimirPdf, useMarcarImpresa, useOTImpresiones } from "@/lib/ot-impresiones";
 import { calcularHoja, celdasConResultados } from "@/lib/hoja-formulas";
@@ -452,8 +452,8 @@ export default function OrdenesBandeja({
       const sb = createClient();
       const { data } = await sb
         .from("actividad_ot")
-        .select("orden_id, comentario, created_at")
-        .eq("tipo", "pausado")
+        .select("orden_id, tipo, comentario, created_at")
+        .or(FILTRO_ENTRADA_ESPERA)
         .in("orden_id", ids)
         .order("created_at", { ascending: false });
 
@@ -485,8 +485,8 @@ export default function OrdenesBandeja({
       }
 
       const latest = new Map<string, { comentario: string | null; created_at: string | null }>();
-      for (const row of (data ?? []) as { orden_id: string; comentario: string | null; created_at: string | null }[]) {
-        if (!latest.has(row.orden_id)) latest.set(row.orden_id, { comentario: row.comentario, created_at: row.created_at });
+      for (const row of (data ?? []) as { orden_id: string; tipo: string; comentario: string | null; created_at: string | null }[]) {
+        if (!latest.has(row.orden_id)) latest.set(row.orden_id, { comentario: motivoDeEspera(row), created_at: row.created_at });
       }
 
       setWaitingAlerts(waiting.map((o) => {

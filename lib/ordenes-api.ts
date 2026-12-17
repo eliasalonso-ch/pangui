@@ -1257,7 +1257,9 @@ export async function pausarOrden(
   segundosAcumulados: number,
 ): Promise<void> {
   const sb = createClient();
-  if (await runCanonicalTransition(id, userId, "pause", comentario)) return;
+  // "wait" y no "pause": hace lo mismo con el cronómetro corriendo, y además
+  // acepta una OT que no está corriendo ("pause" la rechaza).
+  if (await runCanonicalTransition(id, userId, "wait", comentario)) return;
   const { error } = await sb
     .from("ordenes_trabajo")
     .update({

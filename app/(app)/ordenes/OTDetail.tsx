@@ -7,7 +7,8 @@ import { uploadToR2 } from "@/lib/r2";
 import { encuadrarFirma } from "@/lib/firma-encuadre";
 import HojaSpreadsheet from "@/components/HojaSpreadsheet";
 import { createHoja, fetchHojasCalculadas, hojasParaInforme } from "@/lib/hojas-api";
-import { notifySolicitudMateriales } from "@/lib/notificar";
+import { notifyOTEstadoCambiado, notifySolicitudMateriales } from "@/lib/notificar";
+import { FILTRO_ENTRADA_ESPERA, motivoDeEspera } from "@/lib/waiting-reason";
 import { tieneItos } from "@/lib/itos-gate";
 import {
   X, Pencil, Trash2, Check, Copy, MapPin, Settings2, User, Flag, Calendar, Send, AlertTriangle, Loader2, CircleDot, PauseCircle, PlayCircle, CheckCircle2, XCircle, ChevronDown, ChevronLeft, ChevronRight, Plus, Image, Building2, Play, Pause, RotateCcw, FileText, Sheet, FileDown, MoreVertical, Upload, Download, Package, Search, ClipboardCheck, Info, Hash as HashIcon, Camera, PenLine, CheckSquare, Type, DollarSign, List, ListChecks, Mic, MicOff,  Link as LinkIcon, Paperclip, Phone, Mail, Circle, MessageSquare, Minus, ArrowUp, ArrowDown, RotateCw, UserRoundX, UserRoundCheck, Zap, Locate, Contact, Clock, SmilePlus, Share2, Power, CalendarClock,
@@ -613,7 +614,7 @@ export default function OTDetail({
   // Latest "pausado" actividad row, fetched eagerly when the OT is in espera so
   // the detail tab can show the pause reason (incl. "Reprogramar: <date>"
   // emitted by the mobile PauseSheet) without waiting for the Actividad tab.
-  const [latestPause, setLatestPause] = useState<{ comentario: string | null; created_at: string } | null>(null);
+  const [latestPause, setLatestPause] = useState<{ tipo: string; comentario: string | null; created_at: string } | null>(null);
   const [commentText, setCommentText] = useState("");
   const [sending, setSending] = useState(false);
   // Comentario propio abierto en edicion en el hilo: id de la fila + el texto
@@ -1059,7 +1060,7 @@ export default function OTDetail({
   }, [orden.id]);
   const subsVivas = useSubOTsVivas({ parent: orden, actorId: myId, subs: subOrdenes, recargar: recargarSubs });
 
-  // Fetch the most recent pausado row whenever the OT is in espera. Cheap
+  // Fetch the row of the latest entry to "En espera" whenever the OT is in espera. Cheap
   // single-row query, runs once per estado change. We don't poll — the next
   // pausa will trigger a refresh when the user pauses/resumes locally.
   useEffect(() => {
@@ -1067,9 +1068,9 @@ export default function OTDetail({
     let cancelled = false;
     const sb = createClient();
     sb.from("actividad_ot")
-      .select("comentario, created_at")
+      .select("tipo, comentario, created_at")
       .eq("orden_id", orden.id)
-      .eq("tipo", "pausado")
+      .or(FILTRO_ENTRADA_ESPERA)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle()
@@ -2422,10 +2423,6 @@ export default function OTDetail({
 
     setTimerBusy(true);
     try {
-      if (pauseReason === "reprogramar") {
-        await updateOrden(orden.id, myId, { fecha_inicio: pauseDate, fecha_termino: pauseDate });
-        onOrdenUpdated({ fecha_inicio: pauseDate, fecha_termino: pauseDate });
-      }
       if (pauseReason === "materiales") {
         const hoja = await createHoja(wsId, "materiales_solicitados", myId, orden.id);
         setPendingMaterialRequestSheetId(hoja.id);
@@ -2443,6 +2440,18 @@ export default function OTDetail({
         tiempo_total_segundos: elapsed,
         estado: "en_espera",
       });
+      // Sin cronómetro corriendo es un cambio de estado: se sigue avisando como tal.
+      if (!orden.en_ejecucion && orden.estado !== "en_espera" && wsId && orden.titulo) {
+        notifyOTEstadoCambiado({
+          asignadosIds: orden.asignados_ids ?? [], workspaceId: wsId, ordenId: orden.id,
+          titulo: orden.titulo, estado: "en_espera", changedByUserId: myId,
+        });
+      }
+      // Después de la pausa: una OT completada no acepta cambios de fecha hasta salir de ese estado.
+      if (pauseReason === "reprogramar") {
+        await updateOrden(orden.id, myId, { fecha_inicio: pauseDate, fecha_termino: pauseDate });
+        onOrdenUpdated({ fecha_inicio: pauseDate, fecha_termino: pauseDate });
+      }
       setPauseOpen(false);
       setPauseReason(null);
       setPauseComment("");
@@ -3139,7 +3148,8 @@ export default function OTDetail({
                         if (estadoEnCurso !== null) return;
                         setEstadoEnCurso(e.value);
                         try {
-                          if (e.value === "en_espera" && orden.en_ejecucion) {
+                          // Siempre pide el motivo, corra o no el cronómetro (igual que el móvil).
+                          if (e.value === "en_espera") {
                             setPauseOpen(true);
                             return;
                           }
@@ -3162,15 +3172,11 @@ export default function OTDetail({
                                 });
                                 return;
                               }
-                              // Pausing already transitions the OT to en_espera.
-                              // Do not issue a second status command for that same state.
                               setTimerBusy(true);
                               try {
                                 await pausarOrden(orden.id, myId, "", elapsed);
                                 onOrdenUpdated({ en_ejecucion: false, pausado_at: new Date().toISOString(), estado: "en_espera" });
-                                if (e.value !== "en_espera") {
-                                  await changeStatus(e.value);
-                                }
+                                await changeStatus(e.value);
                               } catch (err) {
                                 alert(err instanceof Error ? err.message : "No se pudo cambiar el estado de la OT.");
                               } finally {
@@ -3288,7 +3294,7 @@ export default function OTDetail({
             {/* Pause-reason banner (en_espera). Highlights "Reprogramar" because
                 it carries a user-coordinated date the supervisor should see. */}
             {orden.estado === "en_espera" && latestPause && (() => {
-              const c = (latestPause.comentario ?? "").trim();
+              const c = (motivoDeEspera(latestPause) ?? "").trim();
               const isReprogramar = /^reprogramar/i.test(c);
               // Mobile format: "Reprogramar: <localized date>[ - <comment>]"
               const reprogramarMatch = isReprogramar
