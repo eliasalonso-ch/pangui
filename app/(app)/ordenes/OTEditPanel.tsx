@@ -521,6 +521,9 @@ export default function OTEditPanel({
 }: Props) {
   const _meta = parseDescMeta(orden.descripcion ?? null);
   const cerrada = orden.estado === "completado";
+  // OT cerrada: owner/admin la editan entera (el trigger on_orden_editada_detalle deja
+  // cada cambio en la actividad); el resto solo corrige el N° de OT.
+  const soloNOT = cerrada && !esAdmin(usuarios.find((u) => u.id === myId)?.rol);
   const [form, setForm] = useState<FormState>({
     titulo:        orden.titulo ?? "",
     n_ot:          _meta.nOT          ?? "",
@@ -636,9 +639,8 @@ export default function OTEditPanel({
     if (!form.titulo.trim()) { setError("El título es obligatorio."); return; }
     setSaving(true);
     setError(null);
-    // OT cerrada: la base solo acepta corregir el N° de OT (owner/admin), así que
-    // se manda eso y nada más. Mandar el formulario completo era el 400.
-    if (cerrada) {
+    // OT cerrada sin ser owner/admin: solo el N° de OT.
+    if (soloNOT) {
       try {
         const n = form.n_ot.trim();
         onSaved(await updateOrden(orden.id, myId, {
@@ -762,7 +764,9 @@ export default function OTEditPanel({
               marginBottom: 16, padding: "10px 14px", borderRadius: 8,
               background: "var(--st-wait-bg)", color: "var(--st-wait-fg)", fontSize: 14,
             }}>
-              Esta OT está cerrada: solo se guarda el N° de OT (owner o admin). Los demás cambios no se guardan.
+              {soloNOT
+                ? "Esta OT está cerrada: solo se guarda el N° de OT. Para cambiar lo demás, pídeselo a un owner o admin."
+                : "Esta OT está cerrada. Los cambios que guardes quedan registrados en la actividad."}
             </div>
           )}
 
