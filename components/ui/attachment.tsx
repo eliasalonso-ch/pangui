@@ -103,7 +103,11 @@ export function Attachment({ nombre, mime, descripcion, state = "done", href, on
       background: "var(--surface-1)",
     }}>
       {href && !subiendo
-        ? <a href={href} target="_blank" rel="noreferrer" aria-label={`Abrir ${nombre}`} style={marco}>{contenido}</a>
+        // Con href y onOpen, el clic abre el visor y Ctrl/Cmd+clic la pestaña. Un
+        // enlace sigue andando dentro de un <fieldset disabled> (pasos en lectura),
+        // un botón no.
+        ? <a href={href} target="_blank" rel="noreferrer" aria-label={`Abrir ${nombre}`} style={{ ...marco, cursor: onOpen ? "zoom-in" : undefined }}
+            onClick={onOpen ? e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onOpen() } : undefined}>{contenido}</a>
         : onOpen && !subiendo
           ? (
             <button type="button" onClick={onOpen} aria-label={`Ver ${nombre}`}

@@ -1448,3 +1448,8 @@ input, select, textarea { color-scheme: inherit; }
   justify-content: center;
   margin: 0;
 }
+
+/* Pasos de procedimiento en modo lectura (OT completada): los controles van
+   deshabilitados por el fieldset, pero su estilo inline dice cursor: pointer
+   y los de shadcn se apagan con disabled:opacity-50. Se leen como respuesta. */
+.paso-solo-lectura :disabled { cursor: default !important; opacity: 1 !important; }

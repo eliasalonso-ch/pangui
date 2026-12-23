@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase";
 import { uploadToR2 } from "@/lib/r2";
@@ -5194,6 +5194,17 @@ const TIPO_FALLBACK_LABEL: Partial<Record<ProcedimientoPaso["tipo"], string>> = 
   estado_activo: "Estado del activo",
 };
 
+/**
+ * Una OT completada (o sin permiso) muestra los pasos con los mismos controles
+ * de PasoInput, deshabilitados, en vez de un render aparte: antes había dos
+ * formatos y al completar la OT el procedimiento "volvía" al antiguo. Con esto
+ * las piezas de fotos y notas esconden subir, agregar y borrar.
+ */
+const PasoSoloLectura = createContext(false);
+/** Tipos que se leen mejor en el formato de lectura: la firma en grande, la foto y el archivo con su visor. */
+const LECTURA_PROPIA = new Set<ProcedimientoPaso["tipo"]>(["firma", "imagen", "archivo"]);
+const noop = () => {};
+
 function ProcedimientoEjecutado({
   otp, onPhotoClick, nombrePorUsuario,
   editable = false, ordenId, pendingResps, savingResp, onUpdateResp, onSaveResp, onPreviewImage,
@@ -5316,18 +5327,35 @@ function ProcedimientoEjecutado({
                     onPreviewImage={(urls, idx) => onPreviewImage?.(urls, idx)}
                     activo={activo ?? null}
                   />
-                ) : paso.tipo === "si_no_na"
-                  ? <EstadoSegmento valor={resp?.valor_texto ?? null} variante="si_no_na" />
-                  : resp
+                ) : LECTURA_PROPIA.has(paso.tipo) ? (
+                  resp
                     ? <ReadonlyAnswer paso={paso} resp={resp} onPhotoClick={onPhotoClick} />
-                    : <div style={{ fontSize: 14, color: "var(--fg-4)" }}>Sin respuesta</div>}
+                    : <div style={{ fontSize: 14, color: "var(--fg-4)" }}>Sin respuesta</div>
+                ) : (
+                  <PasoSoloLectura.Provider value={true}>
+                    <fieldset disabled className="paso-solo-lectura" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+                      <PasoInput
+                        paso={paso}
+                        resp={{}}
+                        existingResp={resp}
+                        isSaving={false}
+                        onUpdate={noop}
+                        onSave={noop}
+                        ordenId={ordenId ?? ""}
+                        ejecucionId={ejec?.id ?? ""}
+                        onPreviewImage={(urls, idx) => onPreviewImage?.(urls, idx)}
+                        // Sin "(ACTUAL)": el estado de hoy del activo no es el de cuando se cerró la OT.
+                        activo={activo ? { ...activo, estado: null } : null}
+                      />
+                    </fieldset>
+                  </PasoSoloLectura.Provider>
+                )}
 
                 {/* La evidencia va aparte de la respuesta: cualquier tipo de
                     paso puede llevar fotos, no solo los de tipo imagen.
-                    "imagen" ya las dibuja en ReadonlyAnswer. Solo en lectura:
-                    editable, PasoInput ya las muestra con su papelera y salían
-                    dos veces. */}
-                {!(editable && onUpdateResp && onSaveResp && ordenId && ejec) && resp && paso.tipo !== "imagen" && (
+                    Solo en lectura, y no en los tipos cuyo PasoInput ya las
+                    dibuja (imagen, sí/no/N-A, medidor): salían dos veces. */}
+                {!(editable && onUpdateResp && onSaveResp && ordenId && ejec) && resp && !["imagen", "si_no_na", "medidor"].includes(paso.tipo) && (
                   <EvidenciaFotos resp={resp} onPhotoClick={onPhotoClick} />
                 )}
               </div>
@@ -6643,6 +6671,7 @@ function PasoExtras({
   // hidden behind a link the user has to rediscover.
   const [showNota, setShowNota] = useState(!!nota);
   const [showFotos, setShowFotos] = useState(fotoUrls.length > 0);
+  const soloLectura = useContext(PasoSoloLectura);
 
   const linkStyle: React.CSSProperties = {
     background: "none", border: "none", padding: 0, cursor: "pointer",
@@ -6651,7 +6680,7 @@ function PasoExtras({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      {(!showNota || !showFotos) && (
+      {!soloLectura && (!showNota || !showFotos) && (
         <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
           {!showNota && <button type="button" onClick={() => setShowNota(true)} style={linkStyle}>+ Añadir notas</button>}
           {!showFotos && <button type="button" onClick={() => setShowFotos(true)} style={linkStyle}>+ Agregar Imágenes/Archivos</button>}
@@ -6797,6 +6826,9 @@ function PasoImagenField({
 
   const busy = !!subiendo || isSaving;
   const urls = fotoUrls ?? (fotoUrl ? [fotoUrl] : []);
+  // Dentro del <fieldset disabled> de lectura los botones no responden: la foto
+  // va como enlace (que igual abre el visor) y no hay papelera ni zona de carga.
+  const soloLectura = useContext(PasoSoloLectura);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: 8, width: "100%" }}>
@@ -6808,20 +6840,23 @@ function PasoImagenField({
           descripcion={(url.split("?")[0].split(".").pop() ?? "img").slice(0, 4).toUpperCase()}
           imagen={optimizedProcedureImageUrl(url, 160)}
           imagenRespaldo={url}
+          href={soloLectura ? url : undefined}
           onOpen={() => onPreview(urls, index)}
-          onRemove={busy ? undefined : () => setConfirmDelete(url)}
+          onRemove={busy || soloLectura ? undefined : () => setConfirmDelete(url)}
         />
       ))}
       {subiendo && <Attachment nombre={subiendo.name} mime={subiendo.type} state="uploading" descripcion="Subiendo…" />}
       {err && !subiendo && <Attachment nombre={err.nombre} mime="image/" state="error" descripcion={err.msg} onRemove={() => setErr(null)} />}
       {/* Una sola zona de carga: el selector del sistema ya ofrece cámara en móvil. */}
-      <AttachmentDropzone
-        label={urls.length > 0 ? "Agregar otra imagen" : "Agregar imagen"}
-        accept="image/*"
-        icono={<Camera size={18} />}
-        onFile={handleFile}
-        disabled={busy}
-      />
+      {!soloLectura && (
+        <AttachmentDropzone
+          label={urls.length > 0 ? "Agregar otra imagen" : "Agregar imagen"}
+          accept="image/*"
+          icono={<Camera size={18} />}
+          onFile={handleFile}
+          disabled={busy}
+        />
+      )}
 
       <AlertDialog open={confirmDelete !== null} onOpenChange={o => { if (!o) setConfirmDelete(null); }}>
         <AlertDialogContent style={ALERTA_CAJA}>
