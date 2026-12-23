@@ -20,7 +20,7 @@ const ESTADO_LABEL: Record<string, string> = {
   en_curso: "En curso", completado: "Completado",
 };
 const PRIORIDAD_LABEL: Record<string, string> = {
-  urgente: "Urgente", alta: "Alta", media: "Media", baja: "Baja", ninguna: "—",
+  urgente: "Emergencia", alta: "Alta", media: "Media", baja: "Baja", ninguna: "—",
 };
 const TIPO_LABEL: Record<string, string> = {
   reactiva: "Reactiva", preventiva: "Preventiva",

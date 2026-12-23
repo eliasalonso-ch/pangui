@@ -164,7 +164,7 @@ function StatCard({
 
 function PriorityBadge({ p }: { p: string }) {
   const map: Record<string, { bg: string; color: string; label: string }> = {
-    urgente: { bg: C.dangerBg, color: C.danger, label: "Urgente" },
+    urgente: { bg: C.dangerBg, color: C.danger, label: "Emergencia" },
     alta: { bg: C.warningBg, color: C.warning, label: "Alta" },
     media: { bg: C.infoBg, color: C.info, label: "Media" },
     baja: { bg: C.bg, color: C.text3, label: "Baja" },
@@ -296,7 +296,7 @@ function isRepetitiva(o: OTRow) {
 const TIPO_SERIES: Array<{ key: string; label: string; color: string }> = [
   { key: "reactiva",      label: "Reactiva",      color: "var(--brand)" },
   { key: "preventiva",    label: "Preventiva",    color: "var(--success)" },
-  { key: "emergencia",    label: "Emergencia",    color: "var(--danger)" },
+  { key: "emergencia",    label: "Emergencia (tipo antiguo)", color: "var(--danger)" },
   { key: "levantamiento", label: "Levantamiento", color: "var(--info)" },
   { key: "presupuesto",   label: "Presupuesto",   color: "var(--warning)" },
 ];

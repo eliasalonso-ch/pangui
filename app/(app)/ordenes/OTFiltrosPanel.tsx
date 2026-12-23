@@ -32,7 +32,7 @@ const ESTADOS: { value: Estado; label: string; icon: LucideIcon; color: string }
 ];
 
 const PRIORIDADES: { value: Prioridad; label: string; icon: LucideIcon; color: string }[] = [
-  { value: "urgente", label: "Urgente",       icon: AlertTriangle, color: "var(--pr-urgent)" },
+  { value: "urgente", label: "Emergencia",       icon: AlertTriangle, color: "var(--pr-urgent)" },
   { value: "alta",    label: "Alta",          icon: ArrowUp,       color: "var(--pr-high)"   },
   { value: "media",   label: "Media",         icon: Minus,         color: "var(--pr-medium)" },
   { value: "baja",    label: "Baja",          icon: ArrowDown,     color: "var(--pr-low)"    },
@@ -62,7 +62,7 @@ const ESTRUCTURA: { value: NonNullable<FiltrosState["estructura"]>[number]; labe
 const TIPOS: { value: TipoTrabajo; label: string }[] = [
   { value: "reactiva",   label: "Reactiva" },
   { value: "preventiva", label: "Preventiva" },
-  { value: "emergencia", label: "Emergencia" },
+  { value: "emergencia", label: "Emergencia (tipo antiguo)" },
   { value: "presupuesto", label: "Presupuesto" },
 ];
 

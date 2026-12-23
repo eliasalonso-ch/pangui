@@ -36,7 +36,7 @@ const PRIO_BTNS: { value: Prioridad; label: string; color: string }[] = [
   { value: "baja",    label: "Baja",    color: "#9CA3AF" },
   { value: "media",   label: "Media",   color: "#3B82F6" },
   { value: "alta",    label: "Alta",    color: "#F97316" },
-  { value: "urgente", label: "Urgente", color: "#EF4444" },
+  { value: "urgente", label: "Emergencia", color: "#EF4444" },
 ];
 
 function initials(nombre: string) {

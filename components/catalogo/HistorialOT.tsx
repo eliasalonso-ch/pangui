@@ -61,7 +61,7 @@ const PRIORIDAD: Record<Prioridad, { label: string; icon: LucideIcon; color: str
   baja:    { label: "Baja",    icon: ArrowDown,     color: "var(--pr-low)" },
   media:   { label: "Media",   icon: Minus,         color: "var(--pr-medium)" },
   alta:    { label: "Alta",    icon: ArrowUp,       color: "var(--pr-high)" },
-  urgente: { label: "Urgente", icon: AlertTriangle, color: "var(--pr-urgent)" },
+  urgente: { label: "Emergencia", icon: AlertTriangle, color: "var(--pr-urgent)" },
 };
 
 const RANGO_INICIAL: RangoHistorial = {

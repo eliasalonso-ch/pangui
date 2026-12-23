@@ -36,7 +36,7 @@ export function notifyOTCreada(opts: {
 }) {
   const urgente = opts.urgente ?? false;
   notificar({
-    titulo: urgente ? "⚡ OT urgente creada" : "Nueva orden de trabajo",
+    titulo: urgente ? "⚡ OT de emergencia creada" : "Nueva orden de trabajo",
     mensaje: opts.titulo,
     url: `/ordenes?id=${opts.ordenId}`,
     urgente,
@@ -44,7 +44,7 @@ export function notifyOTCreada(opts: {
   });
   // Also notify jefe
   notificar({
-    titulo: urgente ? "⚡ OT urgente creada" : "Nueva orden de trabajo",
+    titulo: urgente ? "⚡ OT de emergencia creada" : "Nueva orden de trabajo",
     mensaje: opts.titulo,
     url: `/ordenes?id=${opts.ordenId}`,
     urgente,

@@ -106,7 +106,7 @@ const PRIORIDADES: { value: Prioridad; label: string; color: string }[] = [
   { value: "baja",    label: "Baja",          color: "text-zinc-500" },
   { value: "media",   label: "Media",         color: "text-blue-600" },
   { value: "alta",    label: "Alta",          color: "text-orange-500" },
-  { value: "urgente", label: "Urgente",       color: "text-red-600" },
+  { value: "urgente", label: "Emergencia",       color: "text-red-600" },
 ];
 
 // La dirección de la flecha comunica la intensidad y el color la refuerza:

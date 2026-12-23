@@ -73,7 +73,7 @@ const PRIORIDAD_CONFIG: Record<
   baja:     { label: "Baja",          icon: ArrowDownCircle, color: "var(--pr-low)" },
   media:    { label: "Media",         icon: MinusCircle, color: "var(--pr-medium)" },
   alta:     { label: "Alta",          icon: ArrowUpCircle, color: "var(--pr-high)" },
-  urgente:  { label: "Urgente",       icon: AlertCircle, color: "var(--pr-urgent)" },
+  urgente:  { label: "Emergencia",       icon: AlertCircle, color: "var(--pr-urgent)" },
 };
 
 // ─── Badge ────────────────────────────────────────────────────────────────────

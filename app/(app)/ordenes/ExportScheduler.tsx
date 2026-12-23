@@ -53,7 +53,7 @@ const PRESETS: { key: Preset; label: string }[] = [
   { key: "pendientes",     label: "Pendientes y en espera" },
   { key: "sin_asignar",    label: "Sin asignar" },
   { key: "en_curso",       label: "En curso" },
-  { key: "urgentes",       label: "Urgentes" },
+  { key: "urgentes",       label: "Emergencias" },
   { key: "completadas",    label: "Completadas" },
   { key: "levantamientos", label: "Levantamientos" },
 ];

@@ -41,7 +41,7 @@ const PRIORIDADES = [
   { value: "baja",    label: "Baja",          activeColor: "var(--fg-3)" },
   { value: "media",   label: "Media",         activeColor: "var(--brand)" },
   { value: "alta",    label: "Alta",          activeColor: "var(--warning)" },
-  { value: "urgente", label: "Urgente",       activeColor: "var(--danger)" },
+  { value: "urgente", label: "Emergencia",       activeColor: "var(--danger)" },
 ];
 
 /** Filas por consulta en los selectores de esta pantalla. */
