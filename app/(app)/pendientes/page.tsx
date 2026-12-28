@@ -18,6 +18,7 @@
  * "use no memo": TanStack Table no es compatible con el React Compiler.
  */
 
+import { numeroOT } from "@/lib/sub-ots";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -192,7 +193,7 @@ export default function PendientesPage() {
         <Link href={`/ordenes?id=${encodeURIComponent(row.original.orden_id)}`} prefetch={false}
           title={nombreOT(row.original)}
           style={{ fontFamily: "var(--font-mono)", fontSize: 13, color: "var(--brand)", whiteSpace: "nowrap" }}>
-          {row.original.ordenes_trabajo?.numero ? `OT-${row.original.ordenes_trabajo.numero}` : "OT"}
+          {(row.original.ordenes_trabajo && numeroOT(row.original.ordenes_trabajo)) || "OT"}
         </Link>
       ),
     },

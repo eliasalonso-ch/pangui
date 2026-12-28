@@ -1,5 +1,6 @@
 "use client";
 
+import { numeroOT } from "@/lib/sub-ots";
 import { useCallback, useEffect, useState } from "react";
 import { Trash2, RotateCcw, Loader2, AlertTriangle } from "lucide-react";
 import { fetchTrashedOrdenes, restoreOrden, purgeOrden } from "@/lib/ordenes-api";
@@ -105,7 +106,7 @@ export default function PapeleraView({ workspaceId }: { workspaceId: string }) {
               >
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14, fontWeight: 400, color: "var(--fg-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {o.numero ? `#${o.numero} · ` : ""}{o.titulo || "Sin título"}
+                    {numeroOT(o) ? `${numeroOT(o)} · ` : ""}{o.titulo || "Sin título"}
                   </div>
                   <div style={{ fontSize: 14, color: "var(--fg-4)", marginTop: 2 }}>
                     Eliminada {deletedAgo((o as OrdenListItem & { deleted_at?: string }).deleted_at)}

@@ -1420,7 +1420,7 @@ export async function fetchTrashedOrdenes(wsId: string): Promise<OrdenListItem[]
 export async function searchPapelera(
   wsId: string,
   rawQuery: string,
-): Promise<Pick<OrdenListItem, "id" | "numero" | "titulo">[]> {
+): Promise<Pick<OrdenListItem, "id" | "numero" | "sub_ot_codigo" | "titulo">[]> {
   const q = rawQuery.trim();
   if (!q) return [];
   // Comillas dobles: la sintaxis de .or() de PostgREST se rompe con comas o
@@ -1432,14 +1432,14 @@ export async function searchPapelera(
   const sb = createClient();
   const { data, error } = await sb
     .from("ordenes_trabajo")
-    .select("id, numero, titulo")
+    .select("id, numero, sub_ot_codigo, titulo")
     .eq("workspace_id", wsId)
     .not("deleted_at", "is", null)
     .or(numero !== null && q.startsWith("#") ? `numero.eq.${numero}` : filtros.join(","))
     .order("deleted_at", { ascending: false })
     .limit(5);
   if (error) throw error;
-  return (data ?? []) as Pick<OrdenListItem, "id" | "numero" | "titulo">[];
+  return (data ?? []) as Pick<OrdenListItem, "id" | "numero" | "sub_ot_codigo" | "titulo">[];
 }
 
 // ── Photos ────────────────────────────────────────────────────────────────────

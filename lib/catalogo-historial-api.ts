@@ -19,7 +19,7 @@ export const HISTORIAL_PAGE_SIZE = 20;
 
 /** Columnas que la lista dibuja. Nada más — cada columna extra es egress. */
 const LISTA_SELECT = `
-  id, titulo, estado, prioridad, numero, created_at, completado_en, solicitante
+  id, titulo, estado, prioridad, numero, sub_ot_codigo, created_at, completado_en, solicitante
 `;
 
 /** Solo lo que consume la serie temporal. */

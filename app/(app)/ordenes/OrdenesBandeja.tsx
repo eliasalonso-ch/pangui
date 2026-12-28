@@ -1,5 +1,6 @@
 "use client";
 
+import { numeroOT } from "@/lib/sub-ots";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search, X, ChevronDown, Loader2, ClipboardCheck, ArrowUp, ArrowUpDown, Download, AlertTriangle, Calendar, Check, Copy, DatabaseArrowDown, Eye, EyeOff, ShoppingCart } from "lucide-react";
@@ -623,7 +624,7 @@ export default function OrdenesBandeja({
 
   const confirmCopyTo = useCallback(async (target: OrdenListItem) => {
     if (!pendingCopy || copyInFlightRef.current) return;
-    const label = `${target.numero != null ? `OT-${target.numero} · ` : ""}${target.titulo ?? "Orden sin título"}`;
+    const label = `${numeroOT(target) ? `OT ${numeroOT(target)} · ` : ""}${target.titulo ?? "Orden sin título"}`;
     const { hoja } = pendingCopy;
     if (!confirm(
       `¿Copiar “${hoja.nombre}” con sus ${hoja.columnas.length} columna${hoja.columnas.length !== 1 ? "s" : ""} y todas sus filas a ${label}?`
@@ -666,7 +667,7 @@ export default function OrdenesBandeja({
 
   const confirmOCDestino = useCallback(async (target: OrdenListItem) => {
     if (!pendingOC || savingOC) return;
-    const label = `${target.numero != null ? `OT-${target.numero} · ` : ""}${target.titulo ?? "Orden sin título"}`;
+    const label = `${numeroOT(target) ? `OT ${numeroOT(target)} · ` : ""}${target.titulo ?? "Orden sin título"}`;
     if (!confirm(`¿Los materiales de la OC ${pendingOC.numero} van a ${label}?`)) return;
     setSavingOC(true);
     try {
@@ -1656,7 +1657,7 @@ export default function OrdenesBandeja({
       // Anything the builder doesn't need (joins for the bandeja UI) is dropped.
       const ordenesForBuild: OrdenInput[] = allFiltered.map(o => ({
         id: o.id,
-        numero: o.numero ?? null,
+        numero: o.sub_ot_codigo?.replace(/^#/, "") || (o.numero ?? null),
         titulo: o.titulo ?? null,
         descripcion: o.descripcion ?? null,
         estado: o.estado,
@@ -2178,7 +2179,7 @@ export default function OrdenesBandeja({
                 {enPapelera.map(o => (
                   <div key={o.id} style={{ display:"flex", alignItems:"center", gap:10, padding:"10px 12px", background:"var(--surface-1)", border:"1px solid var(--border)", borderRadius:"var(--r-md)" }}>
                     <span style={{ flex:1, minWidth:0, fontSize:14, color:"var(--fg-1)", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
-                      {o.numero ? `#${o.numero} · ` : ""}{o.titulo || "Sin título"}
+                      {numeroOT(o) ? `${numeroOT(o)} · ` : ""}{o.titulo || "Sin título"}
                     </span>
                     <button
                       onClick={() => restaurarDePapelera(o.id)}

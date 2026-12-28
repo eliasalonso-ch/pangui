@@ -32,7 +32,7 @@ const OC_SELECT = `
   creado_por, actualizado_por, created_at, updated_at,
   proveedor:proveedores!proveedor_id(id, nombre, rut, email, contacto, telefono),
   contacto:proveedor_contactos!contacto_id(id, nombre, cargo, email, telefono),
-  orden_trabajo:ordenes_trabajo!orden_trabajo_id(id, numero, titulo, presupuesto),
+  orden_trabajo:ordenes_trabajo!orden_trabajo_id(id, numero, sub_ot_codigo, titulo, presupuesto),
   creador:usuarios!creado_por(id, nombre),
   actualizador:usuarios!actualizado_por(id, nombre),
   aprobador:usuarios!aprobada_por(id, nombre),
@@ -191,7 +191,7 @@ export async function listOrdenesCompra(
       fecha_emision, fecha_entrega_esperada, created_at,
       proveedor_id, cotizar_con, orden_trabajo_id,
       proveedores ( nombre ),
-      orden_trabajo:ordenes_trabajo!orden_trabajo_id ( id, numero, titulo, presupuesto ),
+      orden_trabajo:ordenes_trabajo!orden_trabajo_id ( id, numero, sub_ot_codigo, titulo, presupuesto ),
       cotizacion:cotizacion_id ( numero_cotizacion )
     `);
   // `cotizacion_id ( … )` y no `ordenes_compra!cotizacion_id`: en una FK a la misma
@@ -262,7 +262,7 @@ export async function listOrdenesCompra(
 export async function listOTsConOC(): Promise<Record<VistaOC, OTDestino[]>> {
   const { data, error } = await createClient()
     .from("ordenes_compra")
-    .select("estado, orden_trabajo:ordenes_trabajo!orden_trabajo_id(id, numero, titulo, presupuesto)")
+    .select("estado, orden_trabajo:ordenes_trabajo!orden_trabajo_id(id, numero, sub_ot_codigo, titulo, presupuesto)")
     .not("orden_trabajo_id", "is", null);
   if (error) throw error;
   // Por pestaña: ofrecer en Cotizaciones una OT que solo tiene órdenes deja la lista vacía.

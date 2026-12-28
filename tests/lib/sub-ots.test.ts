@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { etapaBase, segundosVivos, subotsAbiertas, tiempoFamilia } from "@/lib/sub-ots";
+import { etapaBase, numeroOT, segundosVivos, subotsAbiertas, tiempoFamilia } from "@/lib/sub-ots";
 
 const AHORA = Date.parse("2026-12-11T15:00:00Z");
 
@@ -108,5 +108,13 @@ describe("filas de sub-OTs", () => {
     expect(textoSaltados(0)).toBeNull();
     expect(textoSaltados(1)).toBe("1 procedimiento no se quitó porque ya tiene una ejecución.");
     expect(textoSaltados(3)).toBe("3 procedimientos no se quitaron porque ya tienen una ejecución.");
+  });
+});
+
+describe("numeroOT", () => {
+  it("una sub-OT muestra su N° de etapa, nunca el correlativo interno", () => {
+    expect(numeroOT({ numero: 1702, sub_ot_codigo: "P1245-1" })).toBe("P1245-1");
+    expect(numeroOT({ numero: 548, sub_ot_codigo: null })).toBe("#548");
+    expect(numeroOT({ numero: null })).toBeNull();
   });
 });

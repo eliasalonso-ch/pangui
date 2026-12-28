@@ -1,5 +1,6 @@
 "use client";
 
+import { numeroOT } from "@/lib/sub-ots";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
@@ -1327,7 +1328,7 @@ function ActivoOTRow({ ot, last, onOpen }: { ot: ActivoOTHistoryRow; last: boole
   return (
     <button onClick={onOpen} style={{ width: "100%", display: "flex", flexDirection: "column", gap: 6, textAlign: "left", padding: "13px 16px", border: "none", borderBottom: last ? "none" : "1px solid var(--border)", background: "transparent", cursor: "pointer", fontFamily: "inherit" }}>
       <span style={{ fontSize: 14, fontWeight: 400, color: "var(--fg-1)" }}>{ot.titulo || "Sin título"}</span>
-      {ot.numero != null && <span style={{ fontSize: 14, color: "var(--fg-4)" }}>N° {ot.numero}</span>}
+      {numeroOT(ot) && <span style={{ fontSize: 14, color: "var(--fg-4)" }}>{numeroOT(ot)}</span>}
       <span style={{ alignSelf: "flex-start", padding: "2px 8px", borderRadius: "var(--r-xs)", fontSize: 14, fontWeight: 400, background: color + "22", color }}>{label}</span>
       {ot.creador?.nombre && <span style={{ fontSize: 14, color: "var(--fg-4)" }}>Creada por {ot.creador.nombre}</span>}
       {ot.estado === "completado" && ot.completador?.nombre && <span style={{ fontSize: 14, color: "var(--fg-4)" }}>Completada por {ot.completador.nombre}</span>}

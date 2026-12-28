@@ -81,7 +81,7 @@ export interface Pendiente extends DatosPendiente {
 }
 
 export interface MiPendiente extends Pendiente {
-  ordenes_trabajo: { numero: number | null; titulo: string | null; descripcion: string | null; deleted_at: string | null } | null;
+  ordenes_trabajo: { numero: number | null; sub_ot_codigo?: string | null; titulo: string | null; descripcion: string | null; deleted_at: string | null } | null;
 }
 
 const COLS = "id, orden_id, fecha, hora, nota, recurrencia, recurrencia_config, push, correo, estado, prioridad, aviso_minutos, gcal_destino, hecho_at, created_at, usuario:usuarios(nombre)";
@@ -303,7 +303,7 @@ export interface ConsultaPendientes {
 export async function fetchMisPendientesPagina(c: ConsultaPendientes, hoy: string): Promise<{ filas: MiPendiente[]; total: number }> {
   let q = createClient()
     .from("ot_pendientes")
-    .select(`${COLS}, ordenes_trabajo(numero, titulo, descripcion, deleted_at)`, { count: "exact" })
+    .select(`${COLS}, ordenes_trabajo(numero, sub_ot_codigo, titulo, descripcion, deleted_at)`, { count: "exact" })
     .is("ordenes_trabajo.deleted_at", null)
     .or("orden_id.is.null,ordenes_trabajo.not.is.null");
 

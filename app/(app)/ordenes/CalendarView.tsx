@@ -1,5 +1,6 @@
 "use client";
 
+import { numeroOT } from "@/lib/sub-ots";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -609,7 +610,7 @@ export default function CalendarView({ ordenes, loadingExtras, reprogramadaIds, 
                           <Clock size={15} style={{ color:"var(--danger)", flexShrink:0 }} />
                           <span style={{ minWidth:0, flex:1 }}>
                             <span style={{ display:"block", fontSize: 14, fontWeight: 400, color:"var(--fg-1)", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
-                              {orden.numero ? `#${orden.numero} · ` : ""}{orden.titulo || "Sin titulo"}
+                              {numeroOT(orden) ? `${numeroOT(orden)} · ` : ""}{orden.titulo || "Sin titulo"}
                             </span>
                             <span style={{ display:"block", marginTop:2, fontSize: 14, fontWeight: 400, color:"var(--fg-3)" }}>
                               {date ? `Coordinada para ${format(date, "dd MMM yyyy", { locale: es })}` : "Sin fecha coordinada"}
@@ -1064,7 +1065,7 @@ function DayOrdersModal({ date, ordenes, usuarios, selectedId, draggingId, repro
                   </div>
                 </div>
                 <div style={{ fontSize: 14, color:"var(--fg-2)", flexShrink:0 }}>
-                  {orden.numero ? `#${orden.numero}` : ""}
+                  {numeroOT(orden)}
                 </div>
               </div>
             );

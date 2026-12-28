@@ -33,7 +33,7 @@ import type { ForceClose, SubOTConProcs } from "@/lib/ordenes-api";
 import { SubOTsCard, SubOTsBloqueoModal, SubOTEncabezado } from "./SubOTs";
 import SubOTsTabla from "./SubOTsTabla";
 import { useSubOTsVivas } from "./useSubOTs";
-import { tiempoFamilia, subotsAbiertas } from "@/lib/sub-ots";
+import { numeroOT, tiempoFamilia, subotsAbiertas } from "@/lib/sub-ots";
 import { useCategorias, useActividad, useWorkspaceConfig, usePartesCatalogo } from "@/lib/queries";
 import { iniciales, avatarStyle } from "@/lib/avatar";
 import { REACCIONES, TIPOS_REACCIONABLES, agruparReacciones, miReaccion, siguienteReaccion } from "@/lib/reacciones";
@@ -2026,9 +2026,10 @@ export default function OTDetail({
   // `orden.numero` primero: es el correlativo que la gente usa para hablar de
   // la OT ("la 548"). `meta.nOT` sale del texto de la descripción y suele traer
   // el folio largo del cliente, que en la cabecera del PDF no dice nada.
-  const nOT  = orden.numero != null
-    ? String(orden.numero)
-    : (meta.nOT ?? `OT-${orden.id.slice(-8).toUpperCase()}`);
+  // En una sub-OT manda el N° de etapa ("P1245-1").
+  const nOT  = numeroOT(orden)?.replace(/^#/, "")
+    ?? (meta.nOT ?? `OT-${orden.id.slice(-8).toUpperCase()}`);
+  const codigoEtapa = orden.sub_ot_codigo || null;
 
   function handleExportPDF() {
     setExportMenuOpen(false);
@@ -2090,7 +2091,8 @@ export default function OTDetail({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          orden,
+          // El servicio de PDF titula con orden.numero: en una sub-OT va el N° de etapa.
+          orden: codigoEtapa ? { ...orden, numero: nOT } : orden,
           activo: parentActivo,
           activos: activosCatalog,
           actividad: act, usuarios,
@@ -2207,7 +2209,7 @@ export default function OTDetail({
 
       // ── Sheet 1: Resumen (one row, selected fields as columns) ───────────────
       const resCols: { header: string; value: string | number; width: number }[] = [];
-      if (f.n_ot)            resCols.push({ header: "N° OT",            value: (orden as any).numero ?? "—",      width: 10 });
+      if (f.n_ot)            resCols.push({ header: "N° OT",            value: codigoEtapa ? nOT : orden.numero ?? "—", width: 10 });
       if (f.n_serie)         resCols.push({ header: "N° de serie / folio", value: meta.nOT ?? "—",                width: 20 });
       if (f.id)              resCols.push({ header: "ID",               value: orden.id,                          width: 34 });
       if (f.titulo)          resCols.push({ header: "Título",           value: orden.titulo ?? "—",               width: 36 });
@@ -2358,7 +2360,7 @@ export default function OTDetail({
     const lines = [
       `ORDEN DE TRABAJO`,
       `${"─".repeat(48)}`,
-      `N° OT:           ${meta.nOT ?? "—"}`,
+      `N° OT:           ${codigoEtapa ?? meta.nOT ?? "—"}`,
       `ID:              ${orden.id}`,
       `Título:          ${orden.titulo ?? "Sin título"}`,
       `Estado:          ${orden.estado}`,
@@ -2469,14 +2471,14 @@ export default function OTDetail({
     try {
       await pausarOrden(orden.id, myId, "Faltan materiales", elapsed);
       onOrdenUpdated({ en_ejecucion: false, pausado_at: new Date().toISOString(), tiempo_total_segundos: elapsed, estado: "en_espera" });
-      notifySolicitudMateriales({ workspaceId: wsId, ordenId: orden.id, titulo: orden.titulo ?? `OT ${orden.numero ?? orden.id}` });
+      notifySolicitudMateriales({ workspaceId: wsId, ordenId: orden.id, titulo: orden.titulo ?? `OT ${numeroOT(orden) ?? orden.id}` });
       setPendingMaterialRequestSheetId(null);
     } catch (err) {
       alert(err instanceof Error ? err.message : "No se pudo registrar la solicitud de materiales.");
     } finally {
       materialRequestPauseBusyRef.current = false;
     }
-  }, [elapsed, myId, onOrdenUpdated, orden.id, orden.numero, orden.titulo, pendingMaterialRequestSheetId, wsId]);
+  }, [elapsed, myId, onOrdenUpdated, orden.id, orden.numero, orden.sub_ot_codigo, orden.titulo, pendingMaterialRequestSheetId, wsId]);
 
   const handleReanudar = async () => {
     setTimerBusy(true);
@@ -3073,7 +3075,7 @@ export default function OTDetail({
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
                   {orden.numero != null ? (
                     <div style={{ display: "inline-flex", alignItems: "center", minHeight: 24, padding: "0 9px", border: "1px solid var(--border)", borderRadius: "var(--r-sm)", background: "var(--surface-1)", color: "var(--fg-1)", fontSize: 14, fontWeight: 400 }}>
-                      OT #{orden.numero}
+                      {codigoEtapa ? `Sub-OT ${codigoEtapa}` : `OT #${orden.numero}`}
                     </div>
                   ) : <span />}
                   {puedeCompartir && (
@@ -3275,8 +3277,8 @@ export default function OTDetail({
             </div>
             {orden.parent_id && <SubOTEncabezado ctx={subCtx} codigo={orden.sub_ot_codigo ?? null} onOpen={openOrden} />}
 
-            {/* N° OT badge */}
-            {meta.nOT && (
+            {/* N° OT badge. En una sub-OT es el heredado de la principal: no va. */}
+            {meta.nOT && !codigoEtapa && (
               <div style={{ paddingTop: 16 }}>
                 <p style={{ fontSize: 14, fontWeight: 400, color: "var(--fg-1)", letterSpacing: "0.01em", margin: "0 0 8px" }}>N° de OT</p>
                 <NOTBadge nOT={meta.nOT} />

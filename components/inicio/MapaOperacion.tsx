@@ -1,5 +1,6 @@
 "use client";
 
+import { numeroOT } from "@/lib/sub-ots";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, AlertTriangle, UserRoundX, UserRoundCheck, Pause, RotateCw, Check } from "lucide-react";
 import type { UbicacionRef } from "@/lib/queries";
@@ -12,6 +13,7 @@ export type OTMapa = {
   titulo: string | null;
   estado: string;
   numero?: number | null;
+  sub_ot_codigo?: string | null;
   fecha_termino: string | null;
   ubicacion_id: string | null;
   lugar: string | null;
@@ -400,7 +402,7 @@ export default function MapaOperacion({
                 }}
               >
                 <span style={{ display: "block", fontSize: 14, color: "var(--fg-1)" }}>
-                  {o.numero != null ? `#${o.numero} · ` : ""}{o.titulo || "Sin título"}
+                  {numeroOT(o) ? `${numeroOT(o)} · ` : ""}{o.titulo || "Sin título"}
                 </span>
                 {/* El lugar es texto: no tiene coordenada propia a propósito. */}
                 <span style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "wrap" }}>

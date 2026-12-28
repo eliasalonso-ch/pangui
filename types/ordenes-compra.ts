@@ -1,3 +1,4 @@
+import { numeroOT } from "@/lib/sub-ots";
 import type { Proveedor } from "@/types/proveedores";
 
 /**
@@ -344,6 +345,7 @@ export function esCotizacion(estado: EstadoOrdenCompra): boolean {
 export interface OTDestino {
   id: string;
   numero: number | null;
+  sub_ot_codigo?: string | null;
   titulo: string | null;
   /** N° de presupuesto ("P123"), si la OT lo tiene. */
   presupuesto: string | null;
@@ -351,7 +353,7 @@ export interface OTDestino {
 
 /** "OT #123 · Tablero" (con "P123" si es de presupuesto). */
 export function etiquetaOTDestino(ot: OTDestino): string {
-  const n = ot.numero != null ? `OT #${ot.numero}` : "OT";
+  const n = ["OT", numeroOT(ot)].filter(Boolean).join(" ");
   return [n, ot.presupuesto, ot.titulo].filter(Boolean).join(" · ");
 }
 

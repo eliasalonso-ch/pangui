@@ -167,7 +167,7 @@ export async function deleteActivo(id: string): Promise<void> {
 // ── OT history (all OTs linked to an asset) ────────────────────────────────────
 
 const HISTORY_SELECT = `
-  id, titulo, numero, estado, tipo_trabajo,
+  id, titulo, numero, sub_ot_codigo, estado, tipo_trabajo,
   fecha_inicio, fecha_termino, iniciado_at, completado_en,
   tiempo_total_segundos, parent_id, costo_total, asignados_ids,
   creado_por, completado_por,
@@ -179,6 +179,7 @@ export interface ActivoOTHistoryRow {
   id: string;
   titulo: string | null;
   numero: number | null;
+  sub_ot_codigo?: string | null;
   estado: string;
   tipo_trabajo: string | null;
   fecha_inicio: string | null;

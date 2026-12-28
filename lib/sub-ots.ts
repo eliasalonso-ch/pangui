@@ -8,6 +8,12 @@ export function etapaBase(codigo: string): string {
   return codigo.replace(/-\d+$/, "");
 }
 
+/** N° visible de una OT: el de la etapa ("P1245-1") si es sub-OT; si no, su correlativo ("#548").
+ *  Una sub-OT también tiene `numero` propio, pero es interno: nunca se muestra. */
+export function numeroOT(o: { numero?: number | null; sub_ot_codigo?: string | null }): string | null {
+  return o.sub_ot_codigo || (o.numero != null ? `#${o.numero}` : null);
+}
+
 /** Segundos trabajados, incluido el tramo que está corriendo ahora. Igual que useTimer de OTDetail. */
 export function segundosVivos(o: Cronometro, ahoraMs: number): number {
   const base = o.tiempo_total_segundos ?? 0;

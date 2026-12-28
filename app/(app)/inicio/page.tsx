@@ -1,5 +1,6 @@
 "use client";
 
+import { numeroOT } from "@/lib/sub-ots";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -102,6 +103,7 @@ interface OTDashboard {
   fecha_termino: string | null;
   asignados_ids: string[] | null;
   numero?: number | null;
+  sub_ot_codigo?: string | null;
   iniciado_at: string | null;
   pausado_at: string | null;
   tiempo_total_segundos: number | null;
@@ -438,7 +440,7 @@ export default function InicioDashboard() {
           for (let desde = 0; desde < DASHBOARD_MAX_OTS; desde += OT_PAGE_SIZE) {
             const hasta = Math.min(desde + OT_PAGE_SIZE, DASHBOARD_MAX_OTS) - 1;
             const { data, error } = await soloMias(aplicarRaiz(sb.from("ordenes_trabajo")
-              .select(`id, titulo, estado, prioridad, created_at, updated_at, completado_en, tipo_trabajo, fecha_termino, asignados_ids, numero, iniciado_at, pausado_at, tiempo_total_segundos, clasificacion, ubicacion_id, lugar`)
+              .select(`id, titulo, estado, prioridad, created_at, updated_at, completado_en, tipo_trabajo, fecha_termino, asignados_ids, numero, sub_ot_codigo, iniciado_at, pausado_at, tiempo_total_segundos, clasificacion, ubicacion_id, lugar`)
               .eq("workspace_id", workspaceId)
               .is("deleted_at", null)
               .neq("estado", "cancelado"), soloAsignadas))
@@ -555,7 +557,7 @@ export default function InicioDashboard() {
         filas.push({
           otId: o.id,
           uid,
-          numero: o.numero ?? null,
+          numero: numeroOT(o),
           titulo: o.titulo || o.descripcion?.slice(0, 50) || "Sin título",
           nombre,
           iniciales: (partes.length === 1
@@ -657,7 +659,7 @@ export default function InicioDashboard() {
    */
   const requierenAtencion = useMemo(() => {
     const hoy = new Date().toISOString().slice(0, 10);
-    type Fila = { id: string; titulo: string; numero: number | null; motivo: string; color: string; detalle: string | null; orden: number; clave: AtencionFiltro; diasAtraso: number; creada: string };
+    type Fila = { id: string; titulo: string; numero: string | null; motivo: string; color: string; detalle: string | null; orden: number; clave: AtencionFiltro; diasAtraso: number; creada: string };
     const filas: Fila[] = [];
 
     for (const o of allOTs) {
@@ -668,7 +670,7 @@ export default function InicioDashboard() {
         const comentario = motivosPausa.get(o.id) ?? null;
         const r = classifyWaitingReason(comentario);
         filas.push({
-          id: o.id, titulo, numero: o.numero ?? null,
+          id: o.id, titulo, numero: numeroOT(o),
           motivo: r.label, color: waitingReasonColor(r.key),
           detalle: comentario,
           orden: r.key === "materiales" ? 0 : r.key === "acceso" ? 1 : 3,
@@ -680,7 +682,7 @@ export default function InicioDashboard() {
       if (o.fecha_termino && o.fecha_termino.slice(0, 10) < hoy) {
         const dias = Math.max(1, Math.round((Date.parse(hoy) - Date.parse(o.fecha_termino.slice(0, 10))) / 86400000));
         filas.push({
-          id: o.id, titulo, numero: o.numero ?? null,
+          id: o.id, titulo, numero: numeroOT(o),
           motivo: "Vencida", color: "var(--danger)",
           detalle: `${dias} ${dias === 1 ? "día" : "días"} de atraso`,
           orden: 2, clave: "vencidas", diasAtraso: dias, creada: o.created_at,
@@ -689,7 +691,7 @@ export default function InicioDashboard() {
       }
       if (!o.asignados_ids || o.asignados_ids.length === 0) {
         filas.push({
-          id: o.id, titulo, numero: o.numero ?? null,
+          id: o.id, titulo, numero: numeroOT(o),
           motivo: "Sin asignar", color: "var(--fg-4)",
           detalle: null, orden: 4, clave: "sin_asignar",
           diasAtraso: 0, creada: o.created_at,
@@ -1069,7 +1071,7 @@ export default function InicioDashboard() {
                     {t.nombre}
                   </span>
                   <span style={{ display: "block", fontSize: 14, fontWeight: 400, color: "var(--fg-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {t.numero != null ? `#${t.numero} · ` : ""}{t.titulo}
+                    {t.numero ? `${t.numero} · ` : ""}{t.titulo}
                   </span>
                 </span>
                 <span style={{
@@ -1155,7 +1157,7 @@ export default function InicioDashboard() {
                   <span style={{ width: 8, height: 8, borderRadius: "50%", background: r.color, flexShrink: 0 }} />
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: "block", fontSize: 14, fontWeight: 400, color: "var(--fg-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {r.numero != null ? `#${r.numero} · ` : ""}{r.titulo}
+                      {r.numero ? `${r.numero} · ` : ""}{r.titulo}
                       {r.detalle && <span style={{ color: "var(--fg-4)" }}> · {r.detalle}</span>}
                     </span>
                   </span>

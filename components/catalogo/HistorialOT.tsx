@@ -1,5 +1,6 @@
 "use client";
 
+import { numeroOT } from "@/lib/sub-ots";
 import { useMemo, useState, useRef, useEffect, useCallback } from "react";
 import {
   CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -42,6 +43,7 @@ export interface OrdenHistorialItem {
   estado: Estado;
   prioridad: Prioridad;
   numero: number | null;
+  sub_ot_codigo?: string | null;
   created_at: string;
   completado_en?: string | null;
   solicitante: string | null;
@@ -514,8 +516,8 @@ export default function HistorialOT({ workspaceId, target }: {
                 </div>
 
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
-                  {o.numero != null && (
-                    <span style={{ fontSize: 14, color: "var(--fg-4)" }}>#{o.numero}</span>
+                  {numeroOT(o) && (
+                    <span style={{ fontSize: 14, color: "var(--fg-4)" }}>{numeroOT(o)}</span>
                   )}
                   {pri.label && (
                     <span style={{

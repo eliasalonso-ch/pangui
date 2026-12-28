@@ -33,7 +33,7 @@ import { ajustarLibro, celdaExcel, type AjustePestana, type CeldaExcel, type Col
 
 export interface OrdenInput {
   id: string;
-  numero: number | null;
+  numero: number | string | null; // texto en las sub-OTs ("P1245-1")
   titulo: string | null;
   descripcion: string | null;
   estado: string;
