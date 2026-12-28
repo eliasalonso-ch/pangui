@@ -14,7 +14,7 @@ import { cuponClienteFundador } from "@/lib/flow-cupon";
 import { estadoDesdeFlow } from "@/lib/flow-status";
 
 export async function POST(req: Request) {
-  const auth = await requireAdminOfWorkspace();
+  const auth = await requireAdminOfWorkspace({ correoVerificado: true });
   if (auth.error) return auth.error;
   const { workspaceId } = auth.ctx;
 

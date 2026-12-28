@@ -21,7 +21,7 @@ beforeEach(() => {
   resetVisibilidadCache();
   perfil.mockReset();
   perfil.mockResolvedValue({
-    id: "u1", nombre: "Ana", rol: "member", workspace_id: "w1", solo_asignadas: true,
+    id: "u1", nombre: "Ana", rol: "member", workspace_id: "w1", solo_asignadas: true, correo_verificado_at: null,
   });
 });
 
@@ -48,21 +48,21 @@ describe("getSoloAsignadasUserId", () => {
     // del argumento manda: asi el llamador que ya lo tiene no depende de que
     // la fila traiga el suyo.
     perfil.mockResolvedValue({
-      id: "otro", nombre: "Ana", rol: "member", workspace_id: "w1", solo_asignadas: true,
+      id: "otro", nombre: "Ana", rol: "member", workspace_id: "w1", solo_asignadas: true, correo_verificado_at: null,
     });
     expect(await getSoloAsignadasUserId("u1")).toBe("u1");
   });
 
   it("devuelve null para un owner (nunca restringido)", async () => {
     perfil.mockResolvedValue({
-      id: "u1", nombre: "Ana", rol: "owner", workspace_id: "w1", solo_asignadas: true,
+      id: "u1", nombre: "Ana", rol: "owner", workspace_id: "w1", solo_asignadas: true, correo_verificado_at: null,
     });
     expect(await getSoloAsignadasUserId("u1")).toBeNull();
   });
 
   it("devuelve null para un member sin la marca puesta", async () => {
     perfil.mockResolvedValue({
-      id: "u1", nombre: "Ana", rol: "member", workspace_id: "w1", solo_asignadas: false,
+      id: "u1", nombre: "Ana", rol: "member", workspace_id: "w1", solo_asignadas: false, correo_verificado_at: null,
     });
     expect(await getSoloAsignadasUserId("u1")).toBeNull();
   });
@@ -80,7 +80,7 @@ describe("getSoloAsignadasUserId", () => {
     await expect(getSoloAsignadasUserId("u1")).rejects.toThrow("red caida");
 
     perfil.mockResolvedValue({
-      id: "u1", nombre: "Ana", rol: "member", workspace_id: "w1", solo_asignadas: true,
+      id: "u1", nombre: "Ana", rol: "member", workspace_id: "w1", solo_asignadas: true, correo_verificado_at: null,
     });
     expect(await getSoloAsignadasUserId("u1")).toBe("u1");
   });

@@ -8,6 +8,11 @@ import { ArrowRight, Check, Eye, EyeOff, Loader2, Lock, Mail, Sparkles, User } f
 import { PLANS } from "@/lib/flow-plans";
 import PublicPageTheme from "@/components/PublicPageTheme";
 import { ONBOARDING_FLAG } from "@/components/OnboardingObligatorio";
+import SugerenciaCorreo from "@/components/SugerenciaCorreo";
+import VerificarCorreo from "@/components/VerificarCorreo";
+import { sugerirCorreo } from "@/lib/correo-sugerencia";
+import { isPlausibleEmail, normalizeEmail } from "@/lib/magic-link";
+import { TEMA_CLARO } from "@/lib/tema-claro";
 import "../landing.css";
 
 // Layout after MaintainX's signup: logo + login link on top, one centered card
@@ -55,10 +60,21 @@ function RegistroPageInner() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [aceptaTerminos, setAceptaTerminos] = useState(false);
+  // Correo con dominio dudoso que ya se avisó: insistir con el mismo lo da por bueno.
+  const [revisado, setRevisado] = useState(null);
+  // Cuenta creada: se pide el código acá y no en el dashboard, porque en el
+  // celular el dashboard queda tapado por el muro de "descarga la app".
+  const [creada, setCreada] = useState(false);
+
+  // From /precios with a plan in mind → subscription page, to activate the card
+  // right away. Otherwise /inicio with a welcome=trial toast.
+  function entrar() {
+    router.push(requestedPlanDef ? `/suscripcion?intent=${requestedPlanDef.key}` : "/inicio?welcome=trial");
+  }
 
   function validate() {
     if (!nombre.trim()) return "Ingresa tu nombre completo.";
-    if (!email.trim() || !email.includes("@")) return "Ingresa un correo válido.";
+    if (!isPlausibleEmail(email)) return "Ingresa un correo válido.";
     if (password.length < 8) return "La contraseña debe tener al menos 8 caracteres.";
     if (!aceptaTerminos) return "Debes aceptar los Términos y la Política de Privacidad.";
     return null;
@@ -68,6 +84,12 @@ function RegistroPageInner() {
     e.preventDefault();
     const err = validate();
     if (err) { setError(err); return; }
+    const correo = normalizeEmail(email);
+    if (sugerirCorreo(correo) && revisado !== correo) {
+      setRevisado(correo);
+      setError(`Revisa tu correo: ${correo} parece mal escrito. Si está bien, toca "Crear cuenta" otra vez.`);
+      return;
+    }
     setError(null);
     setLoading(true);
 
@@ -77,7 +99,7 @@ function RegistroPageInner() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nombre: nombre.trim(),
-          email: email.trim().toLowerCase(),
+          email: correo,
           password,
           terms_accepted: true,
           // Surface the intent so the API can use it for routing post-signup
@@ -94,7 +116,7 @@ function RegistroPageInner() {
 
       const supabase = createClient();
       const { error: loginErr } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
+        email: correo,
         password,
       });
 
@@ -108,14 +130,7 @@ function RegistroPageInner() {
       // of showing it until the onboarding check comes back.
       try { localStorage.setItem(ONBOARDING_FLAG, "1"); } catch { /* storage blocked */ }
 
-      // If the user came from /precios with a specific plan in mind, drop them
-      // on the subscription page so they can activate the card right away.
-      // Otherwise go to /inicio with a welcome=trial toast.
-      if (requestedPlanDef) {
-        router.push(`/suscripcion?intent=${requestedPlanDef.key}`);
-      } else {
-        router.push("/inicio?welcome=trial");
-      }
+      setCreada(true);
     } catch {
       setError("Error de red. Intenta de nuevo.");
       setLoading(false);
@@ -125,7 +140,7 @@ function RegistroPageInner() {
   const fuerza = password.length >= 12 ? 2 : password.length >= 8 ? 1 : 0;
 
   return (
-    <div className="landing-root relative flex min-h-dvh flex-col overflow-hidden bg-[#F6F8FB] font-sans text-[#0A0B0D]">
+    <div style={TEMA_CLARO} className="landing-root relative flex min-h-dvh flex-col overflow-hidden bg-[#F6F8FB] font-sans text-[#0A0B0D]">
       <PublicPageTheme />
       {/* Diagonal brand band behind the lower half of the card. */}
       <div
@@ -138,18 +153,34 @@ function RegistroPageInner() {
           <img src="/logo2.svg" alt="Pangui" width={120} height={32} className="h-7 w-auto md:h-8" />
         </a>
         <div className="flex items-center gap-4 text-[14px]">
-          <span className="hidden text-[#475569] sm:inline">¿Ya tienes cuenta?</span>
+          {!creada && <><span className="hidden text-[#475569] sm:inline">¿Ya tienes cuenta?</span>
           <Link
             href="/login"
             className="inline-flex h-10 items-center rounded-full border-2 border-[#273D88] px-5 font-semibold text-[#273D88] transition-colors hover:bg-[#273D88] hover:text-white"
           >
             Iniciar sesión
-          </Link>
+          </Link></>}
         </div>
       </header>
 
       <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 pb-10 pt-4 md:pb-16">
         <div className="w-full max-w-[560px] rounded-2xl bg-white p-6 shadow-[0_20px_60px_rgba(15,23,42,0.14)] md:p-10">
+          {creada ? (
+            <>
+              <h1 className="font-display text-[30px] font-bold leading-[1.1] tracking-[-0.03em] md:text-[34px]">
+                Confirma tu correo
+              </h1>
+              <p className="mb-6 mt-2 text-[14px] text-[#475569]">Tu cuenta ya está creada.</p>
+              <VerificarCorreo email={normalizeEmail(email)} enviado onVerificado={entrar} />
+              <button
+                type="button"
+                onClick={entrar}
+                className="mt-4 h-11 w-full cursor-pointer rounded-lg border border-[#D6DCE5] text-[14px] font-semibold text-[#475569] transition-colors hover:bg-[#F6F8FB]"
+              >
+                Hacerlo después
+              </button>
+            </>
+          ) : (<>
           <h1 className="font-display text-[30px] font-bold leading-[1.1] tracking-[-0.03em] md:text-[34px]">
             Crea tu cuenta
           </h1>
@@ -174,6 +205,7 @@ function RegistroPageInner() {
             <Field icon={Mail} label="Email de trabajo">
               <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="juan@empresa.cl" required autoComplete="email" autoCapitalize="none" className={inputClass} />
             </Field>
+            <div className="-mt-5 empty:hidden"><SugerenciaCorreo email={email} onUsar={setEmail} /></div>
 
             <div>
               <Field icon={Lock} label="Contraseña">
@@ -230,6 +262,7 @@ function RegistroPageInner() {
               {loading ? <><Loader2 size={17} className="animate-spin" /> Creando cuenta...</> : <>Crear cuenta <ArrowRight size={17} /></>}
             </button>
           </form>
+          </>)}
         </div>
 
         <ul className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[14px] font-medium text-white">

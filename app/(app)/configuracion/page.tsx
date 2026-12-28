@@ -5,6 +5,7 @@ import { SECTORES } from "@/lib/sectores";
 import { LOGO_MAX_BYTES, subirLogoWorkspace } from "@/lib/workspace-logo";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase";
+import { errorContrasena } from "@/lib/auth-errores";
 import { ROL_LABEL, esAdmin } from "@/lib/roles";
 import { resetPerfilUsuarioCache } from "@/lib/perfil-usuario";
 import { useQueryClient } from "@tanstack/react-query";
@@ -272,7 +273,7 @@ export default function ConfiguracionPage({ section }: { section?: Configuracion
     try {
       const sb = createClient();
       const { error } = await sb.auth.updateUser({ password: pwNueva });
-      if (error) { setPwError(error.message); return; }
+      if (error) { setPwError(errorContrasena(error)); return; }
       setPwOk(true);
       setPwNueva(""); setPwConfirm("");
       setTimeout(() => { setPwOk(false); setPwOpen(false); }, 2000);
@@ -284,7 +285,7 @@ export default function ConfiguracionPage({ section }: { section?: Configuracion
   async function handleSignOut() {
     setSigningOut(true);
     const sb = createClient();
-    await sb.auth.signOut();
+    await sb.auth.signOut({ scope: "local" });
     router.replace("/login");
   }
 

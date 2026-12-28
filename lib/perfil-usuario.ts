@@ -26,11 +26,12 @@ export interface PerfilUsuario {
   rol: string | null;
   workspace_id: string | null;
   solo_asignadas: boolean | null;
+  correo_verificado_at: string | null;
 }
 
 /** Superconjunto de lo que piden los llamadores. Al agregar una columna aqui,
  *  revisar que siga siendo una sola consulta y no varias. */
-const PERFIL_SELECT = "id, nombre, rol, workspace_id, solo_asignadas";
+const PERFIL_SELECT = "id, nombre, rol, workspace_id, solo_asignadas, correo_verificado_at";
 
 let perfilCache: { perfil: PerfilUsuario | null } | null = null;
 let perfilEnVuelo: Promise<PerfilUsuario | null> | null = null;

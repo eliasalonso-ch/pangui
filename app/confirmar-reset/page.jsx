@@ -1,16 +1,16 @@
 "use client";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 const BRAND = "#1E3A8A";
 
 function ConfirmarResetContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   function handleConfirm() {
-    // Forward all query params (code, etc.) to the actual reset page
-    router.push(`/reset-contrasena?${searchParams.toString()}`);
+    // Forward the query (?code=) and the fragment (#access_token=…): the token
+    // travels in either one depending on the auth flow.
+    window.location.assign(`/reset-contrasena?${searchParams.toString()}${window.location.hash}`);
   }
 
   return (

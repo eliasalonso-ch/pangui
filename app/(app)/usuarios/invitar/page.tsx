@@ -23,6 +23,9 @@ import {
   ArrowLeft, ChevronRight, Loader2, Plus, X, Check, AlertCircle, Send, UserPlus,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
+import { pedirVerificarCorreo } from "@/components/AvisoCorreo";
+import SugerenciaCorreo from "@/components/SugerenciaCorreo";
+import { sugerirCorreo } from "@/lib/correo-sugerencia";
 import { callEdge } from "@/lib/edge";
 import { ROL_LABEL, esAdmin } from "@/lib/roles";
 
@@ -101,6 +104,8 @@ export default function InvitarUsuariosPage() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [formErr, setFormErr] = useState<string | null>(null);
+  // Dudosos que ya se avisaron: insistir con el mismo correo lo da por bueno.
+  const [revisados, setRevisados] = useState<string[]>([]);
 
   useEffect(() => {
     async function load() {
@@ -172,6 +177,15 @@ export default function InvitarUsuariosPage() {
     const dup = emails.find((e, i) => emails.indexOf(e) !== i);
     if (dup) { setFormErr(`El correo ${dup} está repetido.`); return; }
 
+    // Un dominio mal escrito es una invitación que nunca llega y un cupo que
+    // igual se cobra: se avisa una vez antes de mandar nada.
+    const dudosos = emails.filter(e => sugerirCorreo(e) && !revisados.includes(e));
+    if (dudosos.length) {
+      setRevisados(prev => [...prev, ...dudosos]);
+      setFormErr(`Revisa ${dudosos.join(", ")}: el dominio parece mal escrito. Si está bien, envía otra vez.`);
+      return;
+    }
+
     setSending(true);
     for (const r of targets) {
       patchRow(r.key, { status: "sending", error: null });
@@ -192,9 +206,11 @@ export default function InvitarUsuariosPage() {
         patchRow(r.key, { status: "sent", error: null });
       } else {
         patchRow(r.key, { status: "error", error: inviteError(res.status, body) });
-        // 402 is a hard billing stop: every remaining row fails the same way,
-        // so stop instead of burning through the rest of the list.
-        if (res.status === 402) {
+        // 402 (billing) and 428 (the caller's own email is unconfirmed) fail
+        // every remaining row the same way, so stop instead of burning through
+        // the rest of the list.
+        if (res.status === 428) pedirVerificarCorreo();
+        if (res.status === 402 || res.status === 428) {
           setFormErr(inviteError(res.status, body));
           break;
         }
@@ -269,6 +285,7 @@ export default function InvitarUsuariosPage() {
                       disabled={locked}
                       onChange={e => patchRow(r.key, { email: e.target.value })}
                     />
+                    {!locked && <SugerenciaCorreo email={r.email} onUsar={email => patchRow(r.key, { email })} />}
                   </div>
 
                   <div style={{ flex: "0 1 190px", minWidth: 170 }}>

@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase";
 import posthog from "posthog-js";
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, Mail, KeyRound } from "lucide-react";
 import { LandingNav } from "../Landing";
+import SugerenciaCorreo from "@/components/SugerenciaCorreo";
+import { TEMA_CLARO } from "@/lib/tema-claro";
 import {
   resendCooldownSeconds,
   normalizeEmail,
@@ -234,9 +236,13 @@ export default function LoginForm() {
         setError("Demasiados intentos. Espera un momento antes de pedir otro código.");
         return;
       }
-      // Any other failure stays deliberately vague: the response looks the same
-      // for an unknown address, so a specific message would leak which emails
-      // have accounts.
+      // Unknown address. Supabase already answers 422 only in this case (and
+      // /registro says so too), so a vague message protected nothing and left
+      // people retrying a mistyped email.
+      if (otpError.code === "otp_disabled") {
+        setError("No encontramos una cuenta con ese correo. Revísalo o pide que te inviten.");
+        return;
+      }
       setError("No pudimos enviar el código. Revisa el correo e intenta de nuevo.");
       return;
     }
@@ -285,6 +291,7 @@ export default function LoginForm() {
 
   return (
     <div style={{
+      ...TEMA_CLARO,
       display: "flex",
       minHeight: "100vh",
       fontFamily: 'var(--font-sans, "Geist"), system-ui, sans-serif',
@@ -457,6 +464,7 @@ export default function LoginForm() {
                     onFocus={focusIn}
                     onBlur={focusOut}
                   />
+                  <SugerenciaCorreo email={email} onUsar={setEmail} />
                 </div>
               )}
 

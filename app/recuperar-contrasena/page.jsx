@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
-import { createClient } from "@/lib/supabase";
+import { pedirEnlaceContrasena } from "@/lib/recuperar-contrasena";
+import SugerenciaCorreo from "@/components/SugerenciaCorreo";
+import { TEMA_CLARO } from "@/lib/tema-claro";
 import Link from "next/link";
 
 const BRAND = "#1E3A8A";
@@ -16,13 +18,14 @@ export default function RecuperarContrasenaPage() {
     setErrorMsg("");
     setLoading(true);
 
-    const supabase = createClient();
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-      redirectTo: `${window.location.origin}/confirmar-reset`,
-    });
+    const { error } = await pedirEnlaceContrasena(email.trim().toLowerCase());
 
     setLoading(false);
 
+    if (error?.status === 429) {
+      setErrorMsg("Demasiados intentos. Espera un minuto antes de pedir otro enlace.");
+      return;
+    }
     if (error) {
       setErrorMsg("No se pudo enviar el correo. Verifica la dirección e intenta de nuevo.");
       return;
@@ -76,6 +79,7 @@ export default function RecuperarContrasenaPage() {
               onFocus={e => { e.currentTarget.style.borderColor = BRAND; e.currentTarget.style.boxShadow = "0 0 0 3px rgba(37,99,235,0.12)"; }}
               onBlur={e => { e.currentTarget.style.borderColor = "#E2E8F0"; e.currentTarget.style.boxShadow = "none"; }}
             />
+            <SugerenciaCorreo email={email} onUsar={setEmail} />
           </div>
 
           {errorMsg && (
@@ -112,6 +116,7 @@ export default function RecuperarContrasenaPage() {
 
 const styles = {
   page: {
+    ...TEMA_CLARO,
     minHeight: "100vh",
     display: "flex",
     alignItems: "center",

@@ -81,7 +81,7 @@ function SidebarUserFooter({ user }: { user: UserData | null }) {
 
   async function handleLogout() {
     const sb = createClient();
-    await sb.auth.signOut();
+    await sb.auth.signOut({ scope: "local" });
     window.location.href = "/login";
   }
 

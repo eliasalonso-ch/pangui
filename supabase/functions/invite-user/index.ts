@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
 
     const { data: callerProfile, error: profileError } = await supabaseAdmin
       .from("usuarios")
-      .select("id, rol, workspace_id")
+      .select("id, rol, workspace_id, correo_verificado_at")
       .eq("id", callerId)
       .single();
 
@@ -76,6 +76,16 @@ Deno.serve(async (req) => {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    // ── 3a. Correo verificado ───────────────────────────────────────────────
+    // 428 y no 403: las apps ya instaladas traducen 403 como "No tienes
+    // permisos"; con 428 muestran este texto tal cual.
+    if (!callerProfile.correo_verificado_at) {
+      return new Response(
+        JSON.stringify({ error: "Confirma tu correo antes de invitar a tu equipo. Entra a app.getpangui.com para hacerlo." }),
+        { status: 428, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
     }
 
     // ── 3b. Plan gate ───────────────────────────────────────────────────────
@@ -218,7 +228,8 @@ Deno.serve(async (req) => {
 
     // ── 6. Invite via Supabase Auth ─────────────────────────────────────────
     // This sends an email invite. The user sets their password on first login.
-    // We store workspace_id + rol in user_metadata so the trigger can use them.
+    // The metadata is informative only: handle_new_user ignores workspace_id and
+    // rol (anyone can send metadata through the public signup); step 7 sets them.
     const { data: inviteData, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(
       email,
       {
@@ -267,8 +278,14 @@ Deno.serve(async (req) => {
     }, { onConflict: "id" });
 
     if (insertError) {
-      // Non-fatal — the trigger on signup will also create the row
+      // Fatal: nothing else assigns workspace and rol. Undo the auth user so the
+      // invite can be retried — but only if this call created it.
       console.error("Failed to pre-create usuarios row:", insertError.message);
+      if (!existingAuthUser) await supabaseAdmin.auth.admin.deleteUser(newUserId);
+      return new Response(JSON.stringify({ error: "No se pudo agregar a la persona al equipo. Inténtalo nuevamente." }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     return new Response(

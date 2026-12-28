@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase";
+import { errorContrasena } from "@/lib/auth-errores";
 import Link from "next/link";
 
 const BRAND = "#1E3A8A";
@@ -83,7 +84,7 @@ export default function ResetContrasenaPage() {
     setLoading(false);
 
     if (error) {
-      setErrorMsg(error.message);
+      setErrorMsg(errorContrasena(error));
       return;
     }
 

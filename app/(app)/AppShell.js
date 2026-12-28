@@ -10,6 +10,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { StoreBadges } from "@/components/StoreBadges";
 import PushActivationPrompt from "@/components/PushActivationPrompt";
 import { OnboardingObligatorio } from "@/components/OnboardingObligatorio";
+import AvisoCorreo from "@/components/AvisoCorreo";
 import InvitacionesContratista from "@/components/InvitacionesContratista";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -68,6 +69,8 @@ function MobileWall() {
           Para una mejor experiencia, accede desde un computador o descarga la app móvil.
         </p>
       </div>
+
+      <AvisoCorreo muro />
 
       <div style={{ width: "100%", maxWidth: 300 }}>
         <StoreBadges height={40} style={{ justifyContent: "center", gap: 12 }} />
@@ -155,6 +158,7 @@ export default function AppShell({ children }) {
               icon buttons (e.g. Órdenes' Excel export) into the bar above them. */}
           <TopBarActionsProvider>
             <GlobalTopBar />
+            <AvisoCorreo />
             {/* Toasts info: no renderizan nada propio. El de push solo aparece si
                 este navegador acepta push, no se le preguntó antes y no está
                 suscrito. */}

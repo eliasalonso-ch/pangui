@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase";
+import { errorContrasena } from "@/lib/auth-errores";
 
 const BRAND = "#273D88";
 const BRAND_DARK = "#1F316E";
@@ -79,7 +80,7 @@ export default function InvitePage() {
     // 1. Set password
     const { data: userData, error: pwError } = await supabase.auth.updateUser({ password });
     if (pwError) {
-      setErrorMsg(pwError.message);
+      setErrorMsg(errorContrasena(pwError));
       setLoading(false);
       return;
     }

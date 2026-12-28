@@ -1,5 +1,6 @@
 "use client";
 
+import { pedirVerificarCorreo } from "@/components/AvisoCorreo";
 import Link from "next/link";
 import Image from "next/image";
 import { Suspense, useState, useEffect, useCallback } from "react";
@@ -170,6 +171,7 @@ function SuscripcionPageInner() {
         body: JSON.stringify({ plan_key: planKey }),
       });
       const json = await res.json();
+      if (res.status === 428) pedirVerificarCorreo();
       if (!res.ok) throw new Error(json.error ?? "No se pudo crear la suscripción.");
 
       // /register siempre devuelve la URL del formulario de tarjeta de Flow;
@@ -197,6 +199,7 @@ function SuscripcionPageInner() {
       });
       const json = await res.json();
       if (res.status === 402) return startCheckout(planKey);
+      if (res.status === 428) pedirVerificarCorreo();
       if (!res.ok) throw new Error(json.error ?? "No se pudo cambiar el plan.");
       setFlash({ kind: "ok", msg: "Plan actualizado." });
       await reload();
@@ -231,6 +234,7 @@ function SuscripcionPageInner() {
     try {
       const res = await fetch("/api/suscripcion/card/change", { method: "POST" });
       const json = await res.json();
+      if (res.status === 428) pedirVerificarCorreo();
       if (!res.ok || !json.url) throw new Error(json.error ?? "No se pudo iniciar el cambio de tarjeta.");
       setTimeout(() => window.location.assign(json.url), 600);
     } catch (e) {

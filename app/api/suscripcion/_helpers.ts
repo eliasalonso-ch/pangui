@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { MSG_SIN_VERIFICAR, STATUS_SIN_VERIFICAR } from "@/lib/correo-verificacion";
 
 export async function serverSupabase() {
   const cookieStore = await cookies();
@@ -36,8 +37,13 @@ export interface CallerContext {
  *
  * Function name kept for back-compat with existing call sites; the gate is
  * now stricter than "admin".
+ *
+ * `correoVerificado`: para lo que inicia un cobro (contratar, cambiar de plan,
+ * registrar tarjeta). Cancelar, quitar la tarjeta y ver boletas no lo piden.
  */
-export async function requireAdminOfWorkspace(): Promise<
+export async function requireAdminOfWorkspace(
+  { correoVerificado = false }: { correoVerificado?: boolean } = {},
+): Promise<
   { ctx: CallerContext; error: null } | { ctx: null; error: Response }
 > {
   const sb = await serverSupabase();
@@ -47,7 +53,7 @@ export async function requireAdminOfWorkspace(): Promise<
   }
   const { data: perfil } = await sb
     .from("usuarios")
-    .select("rol, workspace_id")
+    .select("rol, workspace_id, correo_verificado_at")
     .eq("id", user.id)
     .maybeSingle();
   if (!perfil?.workspace_id) {
@@ -55,6 +61,9 @@ export async function requireAdminOfWorkspace(): Promise<
   }
   if (perfil.rol !== "owner") {
     return { ctx: null, error: Response.json({ error: "Solo el owner puede gestionar la suscripción." }, { status: 403 }) };
+  }
+  if (correoVerificado && !perfil.correo_verificado_at) {
+    return { ctx: null, error: Response.json({ error: MSG_SIN_VERIFICAR }, { status: STATUS_SIN_VERIFICAR }) };
   }
   return {
     ctx: {

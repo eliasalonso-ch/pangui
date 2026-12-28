@@ -11,9 +11,11 @@
  *  - App móvil: manda además empresa_nombre, cargo, etc. Se mantiene tal cual
  *    porque hay versiones instaladas que lo usan.
  */
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { TRIAL_DAYS } from "@/lib/flow-plans";
+import { enviarCodigo } from "@/lib/correo-verificacion";
+import { isPlausibleEmail, normalizeEmail } from "@/lib/magic-link";
 
 const admin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -23,7 +25,7 @@ const admin = createClient(
 export async function POST(req) {
   const {
     nombre,
-    email,
+    email: emailCrudo,
     password,
     empresa_nombre,
     cargo,        // human-readable name (back-compat for legacy text column)
@@ -37,10 +39,14 @@ export async function POST(req) {
   } = await req.json();
 
   const registroMinimo = !empresa_nombre;
+  const email = typeof emailCrudo === "string" ? normalizeEmail(emailCrudo) : "";
 
   // Validación básica
   if (!nombre?.trim() || !email || !password) {
     return NextResponse.json({ error: "Faltan campos obligatorios." }, { status: 400 });
+  }
+  if (!isPlausibleEmail(email)) {
+    return NextResponse.json({ error: "Ingresa un correo válido." }, { status: 400 });
   }
   if (registroMinimo && terms_accepted !== true) {
     return NextResponse.json({ error: "Debes aceptar los Términos y la Política de Privacidad." }, { status: 400 });
@@ -49,9 +55,10 @@ export async function POST(req) {
     return NextResponse.json({ error: "La contraseña debe tener al menos 8 caracteres." }, { status: 400 });
   }
 
-  // 1. Crear usuario en Auth
+  // 1. Crear usuario en Auth. email_confirm: true solo deja entrar al tiro; que
+  //    el correo sea suyo se prueba con el código (usuarios.correo_verificado_at).
   const { data: authData, error: authError } = await admin.auth.admin.createUser({
-    email: email.trim().toLowerCase(),
+    email,
     password,
     email_confirm: true,
     user_metadata: {
@@ -61,7 +68,7 @@ export async function POST(req) {
   });
 
   if (authError) {
-    const msg = authError.message.includes("already registered")
+    const msg = authError.code === "email_exists"
       ? "Ya existe una cuenta con ese correo."
       : authError.message;
     return NextResponse.json({ error: msg }, { status: 400 });
@@ -131,6 +138,10 @@ export async function POST(req) {
     // Not fatal — user can still use the app. Log and continue.
     console.error("[registro] subscription insert failed:", subError);
   }
+
+  // 5. Código para confirmar el correo. Después de responder: si Resend está
+  //    lento o falla, la cuenta queda creada igual y el código se puede reenviar.
+  after(() => enviarCodigo(admin, userId, email));
 
   return NextResponse.json({ ok: true });
 }

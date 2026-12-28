@@ -164,7 +164,7 @@ export default function GlobalTopBar() {
   }, [open]);
 
   async function signOut() {
-    await createClient().auth.signOut();
+    await createClient().auth.signOut({ scope: "local" });
     window.location.href = "/login";
   }
 
