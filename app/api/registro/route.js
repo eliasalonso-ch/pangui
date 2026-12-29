@@ -1,21 +1,21 @@
 /**
  * POST /api/registro
- * Crea usuario en Supabase Auth + planta + perfil en un solo request.
+ * Dos pasos. La cuenta no existe en ninguna parte hasta el segundo:
+ *  1. { paso: "codigo", email }: manda un código de 6 dígitos al correo.
+ *  2. { nombre, email, password, terms_accepted, codigo }: con el código correcto
+ *     crea usuario en Supabase Auth + planta + perfil.
+ *
  * Usa service role para evitar exponer credenciales admin al cliente.
  *
- * Dos formas de llamarlo:
- *  - Web (/registro): solo nombre, email, password y terms_accepted. El
- *    workspace nace como "Mi empresa" con onboarding_pendiente = true y el
- *    dueño completa empresa, industria y logo dentro del dashboard
- *    (components/OnboardingObligatorio.tsx).
- *  - App móvil: manda además empresa_nombre, cargo, etc. Se mantiene tal cual
- *    porque hay versiones instaladas que lo usan.
+ * Sin empresa_nombre (web y app actuales) el workspace nace como "Mi empresa" con
+ * onboarding_pendiente = true y el dueño completa empresa, industria y logo
+ * adentro (components/OnboardingObligatorio.tsx).
  */
-import { NextResponse, after } from "next/server";
+import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { TRIAL_DAYS } from "@/lib/flow-plans";
-import { enviarCodigo } from "@/lib/correo-verificacion";
-import { isPlausibleEmail, normalizeEmail } from "@/lib/magic-link";
+import { confirmarCodigoRegistro, enviarCodigoRegistro } from "@/lib/correo-verificacion";
+import { isCompleteOtpCode, isPlausibleEmail, normalizeEmail, normalizeOtpCode } from "@/lib/magic-link";
 
 const admin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -23,6 +23,9 @@ const admin = createClient(
 );
 
 export async function POST(req) {
+  const body = await req.json().catch(() => ({}));
+  if (body?.paso === "codigo") return pedirCodigo(req, body.email);
+
   const {
     nombre,
     email: emailCrudo,
@@ -36,7 +39,8 @@ export async function POST(req) {
     tamaño_equipo,
     region,
     terms_accepted,
-  } = await req.json();
+    codigo: codigoCrudo,
+  } = body ?? {};
 
   const registroMinimo = !empresa_nombre;
   const email = typeof emailCrudo === "string" ? normalizeEmail(emailCrudo) : "";
@@ -55,8 +59,19 @@ export async function POST(req) {
     return NextResponse.json({ error: "La contraseña debe tener al menos 8 caracteres." }, { status: 400 });
   }
 
-  // 1. Crear usuario en Auth. email_confirm: true solo deja entrar al tiro; que
-  //    el correo sea suyo se prueba con el código (usuarios.correo_verificado_at).
+  // Apps y pestañas de antes del código: muestran `error` tal cual.
+  if (codigoCrudo == null) {
+    return NextResponse.json({ error: "Actualiza Pangui para crear tu cuenta: cierra la app y ábrela de nuevo, o recarga la página." }, { status: 426 });
+  }
+  const codigo = normalizeOtpCode(String(codigoCrudo));
+  if (!isCompleteOtpCode(codigo)) {
+    return NextResponse.json({ error: "El código son 6 dígitos." }, { status: 400 });
+  }
+  // Al final de las validaciones: un código correcto se gasta.
+  const malo = await confirmarCodigoRegistro(admin, email, codigo);
+  if (malo) return NextResponse.json({ error: malo }, { status: 400 });
+
+  // 1. Crear usuario en Auth. El correo ya se probó con el código.
   const { data: authData, error: authError } = await admin.auth.admin.createUser({
     email,
     password,
@@ -118,6 +133,7 @@ export async function POST(req) {
     plan:         "pro",
     plan_status:  "trial",
     trial_end:    trialEnd.toISOString(),
+    correo_verificado_at: new Date().toISOString(),
   }).eq("id", userId);
 
   if (perfilError) {
@@ -139,9 +155,21 @@ export async function POST(req) {
     console.error("[registro] subscription insert failed:", subError);
   }
 
-  // 5. Código para confirmar el correo. Después de responder: si Resend está
-  //    lento o falla, la cuenta queda creada igual y el código se puede reenviar.
-  after(() => enviarCodigo(admin, userId, email));
+  return NextResponse.json({ ok: true, verificado: true });
+}
 
-  return NextResponse.json({ ok: true });
+async function pedirCodigo(req, emailCrudo) {
+  const email = typeof emailCrudo === "string" ? normalizeEmail(emailCrudo) : "";
+  if (!isPlausibleEmail(email)) {
+    return NextResponse.json({ error: "Ingresa un correo válido." }, { status: 400 });
+  }
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "sin-ip";
+  const r = await enviarCodigoRegistro(admin, email, ip);
+  switch (r.estado) {
+    case "ok":     return NextResponse.json({ ok: true, email });
+    case "existe": return NextResponse.json({ error: "Ya existe una cuenta con ese correo." }, { status: 409 });
+    case "espera": return NextResponse.json({ error: `Espera ${r.segundos} segundos para pedir otro código.`, segundos: r.segundos }, { status: 429 });
+    case "tope":   return NextResponse.json({ error: "Llegaste al máximo de envíos. Intenta más tarde o escríbenos a contacto@getpangui.com." }, { status: 429 });
+    default:       return NextResponse.json({ error: "No pudimos enviar el código. Intenta de nuevo en unos minutos." }, { status: 502 });
+  }
 }

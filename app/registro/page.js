@@ -62,13 +62,20 @@ function RegistroPageInner() {
   const [aceptaTerminos, setAceptaTerminos] = useState(false);
   // Correo con dominio dudoso que ya se avisó: insistir con el mismo lo da por bueno.
   const [revisado, setRevisado] = useState(null);
-  // Cuenta creada: se pide el código acá y no en el dashboard, porque en el
-  // celular el dashboard queda tapado por el muro de "descarga la app".
-  const [creada, setCreada] = useState(false);
+  // La cuenta no existe hasta que el código es correcto: "datos" → "codigo" → "entrando".
+  const [paso, setPaso] = useState("datos");
+  // Volver al formulario sin cambiar el correo no pide otro código.
+  const [enviadoA, setEnviadoA] = useState(null);
 
   // From /precios with a plan in mind → subscription page, to activate the card
   // right away. Otherwise /inicio with a welcome=trial toast.
-  function entrar() {
+  async function entrar() {
+    setPaso("entrando");
+    const { error: loginErr } = await createClient().auth.signInWithPassword({ email: normalizeEmail(email), password });
+    if (loginErr) { router.push("/login"); return; }
+    // Lets the setup screen cover the dashboard from its first paint instead
+    // of showing it until the onboarding check comes back.
+    try { localStorage.setItem(ONBOARDING_FLAG, "1"); } catch { /* storage blocked */ }
     router.push(requestedPlanDef ? `/suscripcion?intent=${requestedPlanDef.key}` : "/inicio?welcome=trial");
   }
 
@@ -87,52 +94,26 @@ function RegistroPageInner() {
     const correo = normalizeEmail(email);
     if (sugerirCorreo(correo) && revisado !== correo) {
       setRevisado(correo);
-      setError(`Revisa tu correo: ${correo} parece mal escrito. Si está bien, toca "Crear cuenta" otra vez.`);
+      setError(`Revisa tu correo: ${correo} parece mal escrito. Si está bien, toca "Continuar" otra vez.`);
       return;
     }
     setError(null);
+    if (enviadoA === correo) { setPaso("codigo"); return; }
     setLoading(true);
 
     try {
       const res = await fetch("/api/registro", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          nombre: nombre.trim(),
-          email: correo,
-          password,
-          terms_accepted: true,
-          // Surface the intent so the API can use it for routing post-signup
-          requested_plan: requestedPlanDef?.key ?? null,
-        }),
+        body: JSON.stringify({ paso: "codigo", email: correo }),
       });
 
       const data = await res.json();
-      if (!data.ok) {
-        setError(data.error ?? "Error al crear la cuenta.");
-        setLoading(false);
-        return;
-      }
-
-      const supabase = createClient();
-      const { error: loginErr } = await supabase.auth.signInWithPassword({
-        email: correo,
-        password,
-      });
-
-      if (loginErr) {
-        setError("Cuenta creada. Inicia sesión manualmente.");
-        router.push("/login");
-        return;
-      }
-
-      // Lets the setup screen cover the dashboard from its first paint instead
-      // of showing it until the onboarding check comes back.
-      try { localStorage.setItem(ONBOARDING_FLAG, "1"); } catch { /* storage blocked */ }
-
-      setCreada(true);
+      if (!data.ok) setError(data.error ?? "No pudimos enviar el código.");
+      else { setEnviadoA(correo); setPaso("codigo"); }
     } catch {
       setError("Error de red. Intenta de nuevo.");
+    } finally {
       setLoading(false);
     }
   }
@@ -153,32 +134,33 @@ function RegistroPageInner() {
           <img src="/logo2.svg" alt="Pangui" width={120} height={32} className="h-7 w-auto md:h-8" />
         </a>
         <div className="flex items-center gap-4 text-[14px]">
-          {!creada && <><span className="hidden text-[#475569] sm:inline">¿Ya tienes cuenta?</span>
+          <span className="hidden text-[#475569] sm:inline">¿Ya tienes cuenta?</span>
           <Link
             href="/login"
             className="inline-flex h-10 items-center rounded-full border-2 border-[#273D88] px-5 font-semibold text-[#273D88] transition-colors hover:bg-[#273D88] hover:text-white"
           >
             Iniciar sesión
-          </Link></>}
+          </Link>
         </div>
       </header>
 
       <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 pb-10 pt-4 md:pb-16">
         <div className="w-full max-w-[560px] rounded-2xl bg-white p-6 shadow-[0_20px_60px_rgba(15,23,42,0.14)] md:p-10">
-          {creada ? (
+          {paso === "entrando" ? (
+            <p role="status" className="flex items-center justify-center gap-2 py-10 text-[14px] text-[#475569]">
+              <Loader2 size={17} className="animate-spin" /> Correo confirmado. Entrando a Pangui...
+            </p>
+          ) : paso === "codigo" ? (
             <>
-              <h1 className="font-display text-[30px] font-bold leading-[1.1] tracking-[-0.03em] md:text-[34px]">
+              <h1 className="mb-6 font-display text-[30px] font-bold leading-[1.1] tracking-[-0.03em] md:text-[34px]">
                 Confirma tu correo
               </h1>
-              <p className="mb-6 mt-2 text-[14px] text-[#475569]">Tu cuenta ya está creada.</p>
-              <VerificarCorreo email={normalizeEmail(email)} enviado onVerificado={entrar} />
-              <button
-                type="button"
-                onClick={entrar}
-                className="mt-4 h-11 w-full cursor-pointer rounded-lg border border-[#D6DCE5] text-[14px] font-semibold text-[#475569] transition-colors hover:bg-[#F6F8FB]"
-              >
-                Hacerlo después
-              </button>
+              <VerificarCorreo
+                email={normalizeEmail(email)}
+                enviado
+                registro={{ nombre: nombre.trim(), password, onCorregir: () => setPaso("datos") }}
+                onVerificado={entrar}
+              />
             </>
           ) : (<>
           <h1 className="font-display text-[30px] font-bold leading-[1.1] tracking-[-0.03em] md:text-[34px]">
@@ -259,7 +241,7 @@ function RegistroPageInner() {
               disabled={loading}
               className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#273D88] text-[14px] font-semibold text-white transition-colors hover:bg-[#1F316E] disabled:cursor-not-allowed disabled:bg-[#64748B]"
             >
-              {loading ? <><Loader2 size={17} className="animate-spin" /> Creando cuenta...</> : <>Crear cuenta <ArrowRight size={17} /></>}
+              {loading ? <><Loader2 size={17} className="animate-spin" /> Enviando código...</> : <>Continuar <ArrowRight size={17} /></>}
             </button>
           </form>
           </>)}

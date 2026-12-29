@@ -7,7 +7,7 @@
  */
 import { NextResponse } from "next/server";
 import { adminSupabase, serverSupabase } from "../suscripcion/_helpers";
-import { enviarCodigo, hashCodigo, type ResultadoEnvio } from "@/lib/correo-verificacion";
+import { enviarCodigo, hashCodigo, mensajeCodigo, type ResultadoEnvio } from "@/lib/correo-verificacion";
 import { isCompleteOtpCode, isPlausibleEmail, normalizeEmail, normalizeOtpCode } from "@/lib/magic-link";
 
 const error = (msg: string, status: number, extra = {}) =>
@@ -52,9 +52,7 @@ export async function POST(req: Request) {
       return error("No pudimos revisar el código. Intenta de nuevo.", 500);
     }
     if (data.estado === "ok") return NextResponse.json({ ok: true, verificado: true });
-    if (data.estado === "agotado") return error("Demasiados intentos. Pide un código nuevo.", 400);
-    if (data.estado === "vencido") return error("El código venció. Pide uno nuevo.", 400);
-    return error(`Código incorrecto. Te ${data.restantes === 1 ? "queda 1 intento" : `quedan ${data.restantes} intentos`}.`, 400);
+    return error(mensajeCodigo(data), 400);
   }
 
   if (body?.accion === "corregir") {

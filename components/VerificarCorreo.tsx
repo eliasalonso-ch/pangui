@@ -21,13 +21,16 @@ const enlace: React.CSSProperties = {
 };
 
 /**
- * Confirmar, reenviar y corregir el correo. Lo usan /registro (recién creada la
- * cuenta, también en el celular) y el aviso del dashboard.
+ * Confirmar, reenviar y corregir el correo. Lo usan /registro y el aviso del
+ * dashboard (cuentas de antes de que el registro exigiera el código).
  *
  * `enviado`: el registro ya mandó un código, así que parte con la espera corriendo.
+ * `registro`: todavía no hay cuenta ni sesión; confirmar la crea, y corregir el
+ * correo es volver al formulario.
  */
-export default function VerificarCorreo({ email: inicial, enviado = false, onVerificado }: {
+export default function VerificarCorreo({ email: inicial, enviado = false, registro, onVerificado }: {
   email: string; enviado?: boolean; onVerificado: () => void;
+  registro?: { nombre: string; password: string; onCorregir: () => void };
 }) {
   const [email, setEmail] = useState(inicial);
   const [codigo, setCodigo] = useState("");
@@ -52,8 +55,11 @@ export default function VerificarCorreo({ email: inicial, enviado = false, onVer
     setError(null);
     setAviso(null);
     try {
-      const res = await fetch("/api/correo-verificacion", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      const res = await fetch(registro ? "/api/registro" : "/api/correo-verificacion", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(!registro ? body : body.codigo
+          ? { nombre: registro.nombre, password: registro.password, email, terms_accepted: true, codigo: body.codigo }
+          : { paso: "codigo", email }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -155,7 +161,7 @@ export default function VerificarCorreo({ email: inicial, enviado = false, onVer
       )}
       {mensajes}
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", columnGap: 16, marginTop: 8 }}>
-        <button type="button" onClick={() => { setNuevo(email); setCorrigiendo(true); setError(null); setAviso(null); }} style={enlace}>Corregir correo</button>
+        <button type="button" onClick={registro?.onCorregir ?? (() => { setNuevo(email); setCorrigiendo(true); setError(null); setAviso(null); })} style={enlace}>Corregir correo</button>
         {enviadoEn != null && (
           <button type="button" onClick={enviar} disabled={ocupado || espera > 0} style={{ ...enlace, opacity: ocupado || espera > 0 ? 0.55 : 1 }}>
             {espera > 0 ? `Reenviar en ${espera} s` : "Reenviar código"}
