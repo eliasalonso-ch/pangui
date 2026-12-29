@@ -117,31 +117,6 @@ Deno.serve(async (req) => {
       );
     }
 
-    // ── 3b. Plan gate ───────────────────────────────────────────────────────
-    // Billing is per active user, so every invite adds to the monthly charge.
-    // A workspace on `basic_free` (trial over, no paid plan) must pick a plan
-    // before growing the team — otherwise it keeps adding billable people at
-    // $0/user. `trialing` and `active` invite freely.
-    //
-    // This mirrors the identical check in the web `invitar` function. Until it
-    // existed here, mobile could add users a plan did not cover, and the web
-    // app inherited the bypass once it moved onto this function.
-    const { data: subscription } = await supabaseAdmin
-      .from("subscriptions")
-      .select("status")
-      .eq("workspace_id", workspaceId)
-      .neq("status", "canceled")
-      .maybeSingle();
-
-    if (subscription?.status === "basic_free") {
-      return new Response(
-        JSON.stringify({
-          error: "Tu prueba terminó. Elige un plan en Suscripción para invitar usuarios.",
-        }),
-        { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
-
     // ── 4. Parse request body ───────────────────────────────────────────────
     const { email: rawEmail, nombre: rawNombre, rol, cargo: rawCargo, cargo_id, oficio: rawOficio, oficio_id } = cuerpo as {
       email: string;
@@ -229,6 +204,7 @@ Deno.serve(async (req) => {
     // invitación y el alta falla después en el trigger trg_basic_tope_usuarios
     // con un error genérico. Mismo criterio que ese trigger y que
     // usuariosCobrables (lib/flow-sync.ts). Los solicitantes no cuentan.
+    // Con la prueba vencida (basic_free) rige este mismo tope, no un bloqueo total.
     if (rol !== "requester") {
       const { data: conPlan } = await supabaseAdmin
         .from("subscriptions")
