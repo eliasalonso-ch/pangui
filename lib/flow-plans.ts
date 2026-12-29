@@ -383,3 +383,20 @@ export function usuariosAdicionales(plan: PlanDef, usuarios: number): number {
 export function costoMensual(plan: PlanDef, usuarios: number): number {
   return plan.basePrice + usuariosAdicionales(plan, usuarios) * plan.extraUserPrice;
 }
+
+/**
+ * Cuánto sube la mensualidad (neto) al sumar `nuevos` usuarios cobrables a los
+ * `actuales`. Misma regla que extrasDelCobro (lib/flow-sync.ts, solo servidor).
+ * 0 en prueba, Basic y Empresa: ahí invitar no agrega un cobro.
+ */
+export function costoDeInvitar(
+  sub: { plan_key: string; status: string; is_early_customer?: boolean | null; price_per_user_clp?: number | null } | null | undefined,
+  actuales: number,
+  nuevos: number,
+): number {
+  if (!sub || !["active", "past_due"].includes(sub.status) || sub.plan_key === "enterprise") return 0;
+  const fundador = sub.is_early_customer ? sub.price_per_user_clp ?? 0 : 0;
+  if (fundador > 0) return (Math.max(0, actuales + nuevos - 1) - Math.max(0, actuales - 1)) * fundador;
+  const plan = planByKey(sub.plan_key);
+  return costoMensual(plan, actuales + nuevos) - costoMensual(plan, actuales);
+}

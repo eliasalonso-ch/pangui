@@ -28,6 +28,7 @@ import SugerenciaCorreo from "@/components/SugerenciaCorreo";
 import { sugerirCorreo } from "@/lib/correo-sugerencia";
 import { callEdge } from "@/lib/edge";
 import { ROL_LABEL, esAdmin } from "@/lib/roles";
+import { costoDeInvitar, planByKey } from "@/lib/flow-plans";
 
 interface CatalogRow { id: string; nombre: string }
 
@@ -106,6 +107,9 @@ export default function InvitarUsuariosPage() {
   const [formErr, setFormErr] = useState<string | null>(null);
   // Dudosos que ya se avisaron: insistir con el mismo correo lo da por bueno.
   const [revisados, setRevisados] = useState<string[]>([]);
+  // Cobro al abrir la pantalla. No usa useSuscripcion: su caché de 5 minutos
+  // podría traer una cuenta de usuarios vieja. Si falla, no hay aviso.
+  const [cobro, setCobro] = useState<{ subscription: Parameters<typeof costoDeInvitar>[0]; active_users: number } | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -120,6 +124,8 @@ export default function InvitarUsuariosPage() {
       // server-side; this check just avoids showing a form that would 403.
       if (!perfil || !esAdmin(perfil.rol)) { router.replace("/usuarios"); return; }
       setMyRol(perfil.rol);
+      void fetch("/api/suscripcion/status", { cache: "no-store" })
+        .then(r => (r.ok ? r.json() : null)).then(setCobro).catch(() => {});
 
       // Catalogs are the global rows plus this workspace's own — the same
       // scoping the edge function validates cargo_id/oficio_id against.
@@ -138,6 +144,11 @@ export default function InvitarUsuariosPage() {
   const pendingCount = useMemo(() => rows.filter(r => r.status !== "sent").length, [rows]);
   const sentCount    = useMemo(() => rows.filter(r => r.status === "sent").length, [rows]);
   const allSent      = rows.length > 0 && pendingCount === 0;
+
+  // Los solicitantes no se cobran; los ya enviados en esta pantalla sí cuentan.
+  const cobrables = rows.filter(r => r.rol !== "requester");
+  const nuevos    = cobrables.filter(r => r.status !== "sent").length;
+  const costo     = cobro ? costoDeInvitar(cobro.subscription, cobro.active_users + cobrables.length - nuevos, nuevos) : 0;
 
   function patchRow(key: number, patch: Partial<InviteRow>) {
     setRows(prev => prev.map(r => (r.key === key ? { ...r, ...patch } : r)));
@@ -392,6 +403,16 @@ export default function InvitarUsuariosPage() {
         {formErr && (
           <p style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: "var(--danger)", margin: "16px 0 0" }}>
             <AlertCircle size={14} /> {formErr}
+          </p>
+        )}
+
+        {costo > 0 && (
+          <p role="status" style={{ fontSize: 14, color: "var(--fg-2)", margin: "20px 0 0" }}>
+            {nuevos === 1 ? "Esta invitación suma" : `Estas ${nuevos} invitaciones suman`}{" "}
+            <strong style={{ fontWeight: 600, color: "var(--fg-1)" }}>${costo.toLocaleString("es-CL")} + IVA al mes</strong>
+            {cobro?.subscription?.is_early_customer
+              ? "."
+              : `. Tu plan ${planByKey(cobro?.subscription?.plan_key).name} incluye ${planByKey(cobro?.subscription?.plan_key).includedUsers} usuarios.`}
           </p>
         )}
 
