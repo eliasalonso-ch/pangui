@@ -133,7 +133,7 @@ export default function MaterialesPage() {
   const subscription = useSuscripcion();
   if (subscription.loading) return <Loading />;
   if (subscription.data?.plan_features && !subscription.data.plan_features.inventario) {
-    return <UpgradePrompt variant="card" title="Inventario está disponible en Pro" description="Sube tu plan para gestionar materiales, stock disponible y reservas por ubicación." upgradeTo="Pro" />;
+    return <UpgradePrompt feature="inventario" />;
   }
   return <MaterialesPageInner />;
 }

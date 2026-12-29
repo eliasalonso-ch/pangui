@@ -32,7 +32,7 @@ import { createClient } from "@/lib/supabase";
 import { getSoloAsignadasUserId } from "@/lib/ordenes-api";
 import { esAdmin } from "@/lib/roles";
 import { useSuscripcion } from "@/hooks/useSuscripcion";
-import { UpgradePrompt } from "@/components/UpgradePrompt";
+import { PLANS } from "@/lib/flow-plans";
 import type { Estado, Prioridad, TipoTrabajo } from "@/types/ordenes";
 
 const C = {
@@ -380,7 +380,7 @@ export default function AnaliticaPage() {
   const [allOTs, setAllOTs] = useState<OTRow[]>([]);
   const [usuarios, setUsuarios] = useState<UsuarioRow[]>([]);
   const [activos, setActivos] = useState<ActiveRow[]>([]);
-  const [rangeMonths, setRangeMonths] = useState(3);
+  const [rangoElegido, setRangoElegido] = useState(3);
   const [ubicacionFilter, setUbicacionFilter] = useState("all");
   const [usuarioFilter, setUsuarioFilter] = useState("all");
   const [scope, setScope] = useState<"root" | "all">("root");
@@ -388,7 +388,11 @@ export default function AnaliticaPage() {
 
   const suscripcion = useSuscripcion();
   const maxRange = suscripcion.data?.plan_limits?.historial_meses ?? Infinity;
-  const setRangeSafe = (n: number) => setRangeMonths(Number.isFinite(maxRange) && n > maxRange ? maxRange : n);
+  // El tope se aplica al leer y no al elegir: el rango inicial también lo respeta.
+  const rangeMonths = Math.min(rangoElegido, maxRange);
+  /** Etiqueta del rango; si el plan no llega, dice cuál sí. */
+  const etiquetaRango = (texto: string, meses: number) =>
+    maxRange < meses ? `${texto} · plan ${PLANS.find(p => p.limits.historial_meses >= meses)?.name}` : texto;
 
   useEffect(() => {
     async function load() {
@@ -620,19 +624,6 @@ export default function AnaliticaPage() {
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [allOTs]);
 
-  // El `data?.plan_features &&` es fail-open a proposito: sin el, un cliente que
-  // paga ve el paywall en cada carga fria mientras la suscripcion resuelve.
-  if (suscripcion.data?.plan_features && !suscripcion.data.plan_features.analytics_pro) {
-    return (
-      <UpgradePrompt
-        variant="card"
-        title="Analitica de ordenes"
-        description="Los indicadores MTTR y MTBF, con el historial completo de tus ordenes, estan disponibles en el plan Empresa."
-        upgradeTo="Empresa"
-      />
-    );
-  }
-
   if (loading) {
     return <div style={{ padding: 40, color: C.text3, fontSize: 14 }}>Cargando analitica...</div>;
   }
@@ -650,11 +641,11 @@ export default function AnaliticaPage() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <select value={rangeMonths} onChange={e => setRangeSafe(Number(e.target.value))} style={selectStyle}>
+          <select value={rangeMonths} onChange={e => setRangoElegido(Number(e.target.value))} style={selectStyle}>
             <option value={1}>Ultimo mes</option>
-            <option value={3} disabled={maxRange < 3}>Ultimos 3 meses</option>
-            <option value={6} disabled={maxRange < 6}>Ultimos 6 meses</option>
-            <option value={12} disabled={maxRange < 12}>Ultimos 12 meses</option>
+            <option value={3} disabled={maxRange < 3}>{etiquetaRango("Ultimos 3 meses", 3)}</option>
+            <option value={6} disabled={maxRange < 6}>{etiquetaRango("Ultimos 6 meses", 6)}</option>
+            <option value={12} disabled={maxRange < 12}>{etiquetaRango("Ultimos 12 meses", 12)}</option>
           </select>
           <select value={scope} onChange={e => setScope(e.target.value as "root" | "all")} style={selectStyle}>
             <option value="root">Solo OTs principales</option>

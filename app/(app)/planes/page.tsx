@@ -42,12 +42,7 @@ export default function PlanesPage() {
   }
   if (suscripcion.data?.plan_features && !suscripcion.data.plan_features.planes_mantencion) {
     return (
-      <UpgradePrompt
-        variant="card"
-        title="Los planes de mantención están disponibles en Pro"
-        description="Sube tu plan para programar mantenciones con meses de anticipación y prepararlas antes de que venzan."
-        upgradeTo="Pro"
-      />
+      <UpgradePrompt feature="planes_mantencion" />
     );
   }
   return <PlanesPageInner />;

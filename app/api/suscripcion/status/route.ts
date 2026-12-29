@@ -4,7 +4,7 @@
  */
 import { NextResponse } from "next/server";
 import { adminSupabase, serverSupabase } from "../_helpers";
-import { planByKey, costoMensual } from "@/lib/flow-plans";
+import { planByKey, costoMensual, effectivePlan as planEfectivo } from "@/lib/flow-plans";
 import { usuariosCobrables } from "@/lib/flow-sync";
 import { expireTrialsIfNeeded } from "@/lib/trial-expiry";
 import { cuotasOtsWorkspace, cuotaProcedimientos, cuotaActivos } from "@/lib/cuotas-mensuales";
@@ -107,7 +107,7 @@ export async function GET(req: Request) {
   let monthlyCost = 0;
   let effectivePlan = "basic";
   if (subscription) {
-    effectivePlan = subscription.status === "trialing" ? "pro" : subscription.plan_key;
+    effectivePlan = planEfectivo(subscription.plan_key, subscription.status).key;
     if (subscription.status === "active" || subscription.status === "past_due") {
       // Un cliente fundador conserva su precio pactado por usuario; el resto
       // paga la base del plan más los usuarios sobre los incluidos.

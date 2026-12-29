@@ -21,6 +21,8 @@ import { CatalogoFiltro } from "@/components/ordenes/CatalogoMultiSelect";
 import { useQuery } from "@tanstack/react-query";
 import ArbolActivosFiltro from "./ArbolActivosFiltro";
 import SearchSelect from "@/components/activos/SearchSelect";
+import { useSuscripcion } from "@/hooks/useSuscripcion";
+import { UpgradePrompt } from "@/components/UpgradePrompt";
 import { EmptyState, EmptyDetail } from "@/components/EmptyState";
 import { cambiarEstadoActivo, fetchPeriodoVigente, type EstadoPeriodo } from "@/lib/activo-estado-api";
 import {
@@ -687,6 +689,8 @@ function ActivoForm({
   onModeloCreado: (m: Modelo) => void;
   onProveedorCreado: (p: Proveedor) => void;
 }) {
+  const planFeatures = useSuscripcion().data?.plan_features;
+  const sinProveedores = !!planFeatures && !planFeatures.proveedores;
   const [form, setForm] = useState({
     nombre: activo?.nombre ?? "",
     descripcion: activo?.descripcion ?? "",
@@ -1181,6 +1185,7 @@ function ActivoForm({
           </FieldRow>
 
           <FieldRow icon={<Truck size={16} />} label="Proveedor">
+            {sinProveedores && !form.proveedor_id ? <UpgradePrompt feature="proveedores" variant="inline" /> : (
             <SearchSelect
               placeholder="Elegir proveedor…"
               value={form.proveedor_id}
@@ -1196,6 +1201,7 @@ function ActivoForm({
                 return nuevo.id;
               }}
             />
+            )}
           </FieldRow>
 
           <FieldRow icon={<GitBranch size={16} />} label="Activo padre">

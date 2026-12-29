@@ -105,12 +105,7 @@ export default function MedidoresPage() {
   }
   if (suscripcion.data?.plan_features && !suscripcion.data.plan_features.medidores) {
     return (
-      <UpgradePrompt
-        variant="card"
-        title="Los medidores están disponibles en Pro"
-        description="Sube tu plan para seguir la condición de tus activos —vibración, horómetro, consumo— y que una lectura fuera de rango abra la orden de trabajo sola."
-        upgradeTo="Pro"
-      />
+      <UpgradePrompt feature="medidores" />
     );
   }
   return <MedidoresPageInner />;

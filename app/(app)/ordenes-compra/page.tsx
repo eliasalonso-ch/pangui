@@ -46,12 +46,7 @@ export default function OrdenesCompraPage() {
   // la ruta se defiende sola.
   if (suscripcion.data?.plan_features && !suscripcion.data.plan_features.ordenes_compra) {
     return (
-      <UpgradePrompt
-        variant="card"
-        title="Las órdenes de compra están disponibles en Pro"
-        description="Sube tu plan para emitir órdenes de compra a tus proveedores y seguir su recepción."
-        upgradeTo="Pro"
-      />
+      <UpgradePrompt feature="ordenes_compra" />
     );
   }
   return <OrdenesCompraPageInner />;

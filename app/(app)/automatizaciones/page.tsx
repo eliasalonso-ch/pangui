@@ -59,12 +59,7 @@ export default function AutomatizacionesPage() {
   }
   if (suscripcion.data?.plan_features && !suscripcion.data.plan_features.automatizaciones) {
     return (
-      <UpgradePrompt
-        variant="card"
-        title="Las automatizaciones están disponibles en Empresa"
-        description="Deja escrita la regla una vez —si este medidor pasa de tal valor, abre esta orden de trabajo asignada a esta persona— y el sistema la aplica solo, con el registro de cada vez que actuó."
-        upgradeTo="Empresa"
-      />
+      <UpgradePrompt feature="automatizaciones" />
     );
   }
   return <AutomatizacionesPageInner />;

@@ -3,6 +3,7 @@
 import LegalLayout, { LegalSection, fadeUp } from "@/components/LegalLayout";
 import { motion } from "framer-motion";
 import Link from "next/link";
+import { PLANS } from "@/lib/flow-plans";
 import { useEffect, useState } from "react";
 import {
   BookOpen,
@@ -112,6 +113,15 @@ function DefItem({ term, definition }) {
       <span style={{ color: "var(--accent-5)", fontSize: 15 }}>{definition}</span>
     </div>
   );
+}
+
+// Sale del catálogo que cobra (lib/flow-plans.ts): escrito a mano quedó meses
+// publicando precios que ya no existían.
+const clp = (n) => `$${n.toLocaleString("es-CL")}`;
+function precioPlan(p) {
+  if (p.desdePrecio) return `Desde ${clp(p.desdePrecio)} + IVA / mes, según contrato`;
+  if (!p.basePrice) return `Gratis, hasta ${p.includedUsers} usuarios`;
+  return `${clp(p.basePrice)} + IVA / mes con ${p.includedUsers} usuarios; ${clp(p.extraUserPrice)} + IVA por cada adicional`;
 }
 
 // ── Tabla de planes (responsive) ───────────────────────────────
@@ -338,23 +348,18 @@ export default function TerminosPage() {
       {/* 4. Planes y precios */}
       <LegalSection icon={CreditCard} title="4. Planes y precios">
         <p>
-          Pangui ofrece planes de suscripción mensual en pesos chilenos (CLP),
-          calculados por cada usuario activo del espacio de trabajo. Antes de
-          activar o cambiar un plan, la pantalla de suscripción muestra el
-          precio por usuario, la cantidad de usuarios activos y el costo mensual
-          estimado:
+          Pangui ofrece planes de suscripción mensual en pesos chilenos (CLP).
+          Cada plan tiene una base mensual que incluye una cantidad de usuarios;
+          los que excedan esa cantidad se cobran aparte. Los solicitantes no se
+          cobran. Antes de activar o cambiar un plan, la pantalla de suscripción
+          muestra el costo mensual estimado:
         </p>
         <PlanesTable
-          rows={[
-            ["Basic", "$4.990 CLP / usuario activo / mes (IVA incl.)", "Funciones esenciales para comenzar."],
-            ["Esencial", "$6.990 CLP / usuario activo / mes (IVA incl.)", "Para equipos en operación con más capacidad y exportaciones."],
-            ["Pro", "$9.990 CLP / usuario activo / mes (IVA incl.)", "Funciones avanzadas, inventario, analítica y automatizaciones."],
-            ["Enterprise", "A convenir", "Para empresas con condiciones comerciales, SLA o integraciones específicas."],
-          ]}
+          rows={PLANS.map(p => [p.name, precioPlan(p), p.tagline])}
         />
         <p>
-          El monto puede cambiar si activas o desactivas usuarios, porque el
-          sistema sincroniza la cantidad de usuarios activos con la suscripción.
+          El monto puede cambiar si activas o desactivas usuarios por sobre los
+          incluidos en tu plan.
           La pantalla de facturación muestra el total estimado antes de enviar
           al checkout de Flow.cl.
         </p>
@@ -607,7 +612,7 @@ export default function TerminosPage() {
           lineHeight: 1.65,
         }}
       >
-        <strong>Última actualización: julio de 2026.</strong> Este documento
+        <strong>Última actualización: diciembre de 2026.</strong> Este documento
         tiene carácter informativo y no reemplaza asesoría legal profesional.
         Recomendamos consultar con un abogado especialista en derecho
         tecnológico y protección al consumidor para situaciones específicas de

@@ -45,12 +45,7 @@ export default function ProveedoresPage() {
   // la ruta se defiende sola.
   if (suscripcion.data?.plan_features && !suscripcion.data.plan_features.proveedores) {
     return (
-      <UpgradePrompt
-        variant="card"
-        title="Los proveedores están disponibles en Pro"
-        description="Sube tu plan para llevar el catálogo de proveedores y emitirles órdenes de compra."
-        upgradeTo="Pro"
-      />
+      <UpgradePrompt feature="proveedores" />
     );
   }
   return <ProveedoresPageInner />;

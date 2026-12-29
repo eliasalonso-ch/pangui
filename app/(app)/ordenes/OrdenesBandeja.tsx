@@ -18,6 +18,8 @@ import { initialFilterKeys, activeFilterKeys, filterKeysStorageKey, type FilterK
 import { mergeCalendarExtras } from "@/lib/orden-merge";
 import { buildOrdenesWorkbook, type ExportCols as SharedExportCols, type OrdenInput, type HojaInput, type FilaInput, type FotoItemInput, type MaterialUsadoInput } from "@/lib/excel-export-shared";
 import { ExportScheduler } from "./ExportScheduler";
+import { useSuscripcion } from "@/hooks/useSuscripcion";
+import { UpgradePrompt } from "@/components/UpgradePrompt";
 import MeconectaCheck from "./MeconectaCheck";
 import OTRow, { type HojaSolicitudResumen } from "./OTRow";
 import { EmptyState, EmptyDetail } from "@/components/EmptyState";
@@ -1565,6 +1567,8 @@ export default function OrdenesBandeja({
   // Sigue siendo solo admin/owner: el libro serializa las OTs del workspace
   // entero con sus hojas, fotos y materiales, que no es una capacidad de member.
   const puedeExportar = esAdmin(myRol);
+  const planFeatures = useSuscripcion().data?.plan_features;
+  const sinExportar = !!planFeatures && !planFeatures.exports;
 
   // ── Excel export (all OTs across tabs, respecting filters/search) ─────────
   //
@@ -2636,6 +2640,7 @@ export default function OrdenesBandeja({
                 onMouseEnter={e => { e.currentTarget.style.background = "var(--surface-hover)"; }}
                 onMouseLeave={e => { e.currentTarget.style.background = "var(--surface-1)"; }}
               >Cancelar</button>
+              {sinExportar ? <UpgradePrompt feature="exports" variant="inline" /> : (
               <button
                 type="button"
                 onClick={handleExportExcel}
@@ -2653,6 +2658,7 @@ export default function OrdenesBandeja({
                   : <><Download size={13} />Exportar Excel</>
                 }
               </button>
+              )}
             </div>
           </div>
         </div>

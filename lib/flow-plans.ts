@@ -5,13 +5,19 @@
  * Precio por equipo: cada plan trae una base mensual que incluye N usuarios, y
  * cada usuario sobre N se cobra aparte. Los solicitantes (rol requester) no
  * cuentan nunca: que el cliente pida trabajos no debe costarle al contratista.
- * Empresa se lleva abastecimiento, planificación y analítica avanzada; Pro es
- * el techo self-serve.
+ * La escalera acompaña al cliente: Esencial respalda el trabajo, Pro suma
+ * inventario y compras (materiales, proveedores, OC) y Empresa planifica,
+ * automatiza y mide.
+ *
+ * Todo lo que un plan no trae se ve igual en la app, con la invitación a subir
+ * (components/UpgradePrompt.tsx). El límite de verdad está en la base:
+ * supabase/migrations/20261229120000_limites_por_plan.sql repite estos valores
+ * y tests/lib/limites-plan.test.ts avisa si se separan.
  * Inspired by the MaintainX model: OTs are always unlimited; the limits live on
  * sub-categories of OTs (procedimientos adjuntos, fotos adjuntas, repetitivas)
  * counted over a rolling 30-day window.
  *
- * Trial: 30 days at Pro features. Auto-downgrade to Basic (paid) on expiry.
+ * Trial: 30 days at Pro features. Auto-downgrade to Basic (free) on expiry.
  * Billing model: one Flow plan per tier at `basePrice`; users above
  * `includedUsers` go as one subscription item with quantity (lib/flow-sync.ts).
  */
@@ -38,7 +44,8 @@ export interface PlanDef {
     ots_con_procedimientos_mes:     number;
     ots_con_fotos_mes:              number;
     ots_repetitivas_mes:            number;
-    // Analytics history window (months visible in dashboards)
+    // Meses de historial en la analítica de órdenes, que ven todos los planes.
+    // La de activos es aparte (`analytics_pro`, Empresa).
     historial_meses:                number;
     // Seats. Basic es gratis, así que el tope de usuarios es lo que impide que
     // una empresa entera se quede en el tier gratuito para siempre.
@@ -81,7 +88,7 @@ export interface PlanDef {
     // que el sistema actúe solo, y es la línea que separa Pro de Empresa.
     automatizaciones:         boolean;   // /automatizaciones route
     // Analytics & insights
-    analytics_pro:            boolean;   // advanced analytics dashboard (MTTR/MTBF)
+    analytics_pro:            boolean;   // /analitica/activos: disponibilidad, MTBF, costos
     scheduler:                boolean;   // export schedules
     // Notifications — disponibles en todos los planes; se mantiene la bandera
     // para no romper llamadas existentes, pero ya no diferencia planes.
@@ -163,7 +170,8 @@ export const PLANS: PlanDef[] = [
       "Hasta 50 procedimientos y 300 activos",
       "QR / códigos de barras",
       "Exportar PDF, Excel y CSV",
-      "3 meses de historial en analítica",
+      "20 escaneos de OT con IA / mes",
+      "Analítica de órdenes con 3 meses de historial",
     ],
     limits: {
       procedimientos:             50,
@@ -207,14 +215,15 @@ export const PLANS: PlanDef[] = [
     extraUserPrice: 10000,
     selfServe: true,
     envVar: "FLOW_PLAN_PRO",
-    tagline: "Para contratistas que además controlan inventario, equipos y costos.",
+    tagline: "Para contratistas que además compran, controlan inventario y miden sus equipos.",
     highlights: [
       "10 usuarios incluidos",
       "Procedimientos y activos ilimitados",
-      "Inventario completo (módulo Partes)",
+      "Inventario completo de materiales",
+      "Proveedores y órdenes de compra",
       "Medidores y seguimiento de condición",
       "Hojas de cálculo en OT",
-      "12 meses de historial en analítica",
+      "Analítica de órdenes con 12 meses de historial",
       "Exportes programados",
       "200 escaneos de OT con IA / mes",
       "Soporte prioritario",
@@ -237,10 +246,10 @@ export const PLANS: PlanDef[] = [
       jerarquias_activos:        true,
       preventivos:               true,
       inventario:                true,
-      // Abastecimiento (proveedores + OC), planificación y analítica avanzada
-      // son de Empresa: van juntos porque una OC sin proveedor no sirve.
-      proveedores:               false,
-      ordenes_compra:            false,
+      // Proveedores y OC van juntos (una OC sin proveedor no sirve) y con el
+      // inventario que reciben: comprar es el paso natural desde Esencial.
+      proveedores:               true,
+      ordenes_compra:            true,
       planes_mantencion:         false,
       // Medidores SÍ entra en Pro: es mantenimiento basado en condición, el
       // motivo por el que un cliente sube desde Esencial. No es abastecimiento.
@@ -262,14 +271,12 @@ export const PLANS: PlanDef[] = [
     includedUsers: Infinity,
     extraUserPrice: 0,
     selfServe: false,
-    tagline: "Para operaciones con varios contratos que planifican, compran y miden.",
+    tagline: "Para operaciones con varios contratos que planifican, automatizan y miden.",
     highlights: [
       "Usuarios según contrato",
       "Automatizaciones (medidor → orden de trabajo)",
-      "Analítica de órdenes (MTTR, MTBF)",
-      "Analítica de activos",
+      "Analítica de activos: disponibilidad, MTBF y costos",
       "Planes de mantención",
-      "Órdenes de compra y proveedores",
       "Onboarding, SLA y account manager",
     ],
     limits: {
@@ -335,6 +342,8 @@ export function flowPlanId(key: PlanKey): string {
  */
 export function effectivePlan(plan: PlanKey | string | null, planStatus: string | null): PlanDef {
   if (planStatus === "trial" || planStatus === "trialing") return planByKey("pro");
+  // Impaga: mismas funciones que Basic, como fn_plan_vigente en la base.
+  if (planStatus === "unpaid" || planStatus === "canceled") return planByKey("basic");
   return planByKey(plan);
 }
 
@@ -345,6 +354,11 @@ export function planTieneFeature(
   feature: keyof PlanDef["features"]
 ): boolean {
   return effectivePlan(plan, planStatus).features[feature];
+}
+
+/** Plan más chico que trae la función: el que hay que ofrecer. */
+export function planMinimoPara(feature: keyof PlanDef["features"]): PlanDef {
+  return PLANS.find(p => p.features[feature]) ?? planByKey("enterprise");
 }
 
 /** Limit lookup. Trial → Pro limits. */

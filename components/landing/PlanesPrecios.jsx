@@ -79,9 +79,8 @@ const MATRIX_ROWS = [
       { label: "Exportar OT a PDF",               all: true },
       { label: "Exportar a Excel / CSV",          feature: "exports" },
       { label: "Exportes programados",            feature: "scheduler" },
-      { label: "Historial de analítica",          value: (p) => (p.limits.historial_meses === Infinity ? "Ilimitado" : `Últimos ${p.limits.historial_meses} ${p.limits.historial_meses === 1 ? "mes" : "meses"}`) },
-      { label: "Analítica de órdenes (MTTR / MTBF)", feature: "analytics_pro" },
-      { label: "Analítica de activos",            feature: "analytics_pro" },
+      { label: "Historial en analítica de órdenes", value: (p) => (p.limits.historial_meses === Infinity ? "Ilimitado" : p.limits.historial_meses === 1 ? "Último mes" : `Últimos ${p.limits.historial_meses} meses`) },
+      { label: "Analítica de activos (disponibilidad, MTBF)", feature: "analytics_pro" },
     ],
   },
   {

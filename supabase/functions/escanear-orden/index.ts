@@ -8,6 +8,8 @@
 // uses a 3-tier UI (high auto-fill, medium suggest, low manual) instead of
 // hoping a regex catches every workspace's quirks.
 
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
 const GEMINI_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 const GEMINI_URL =
   "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
@@ -149,6 +151,27 @@ Deno.serve(async (req: Request) => {
     if (!catalog) {
       return new Response(JSON.stringify({ error: "catalog required" }), {
         status: 400, headers: { ...CORS, "Content-Type": "application/json" },
+      });
+    }
+
+    // Cupo mensual del plan, con la identidad de quien llama. Va antes de gastar
+    // en la IA. 200 y no 4xx: supabase-js esconde el cuerpo de los errores y el
+    // móvil no podría mostrar el motivo.
+    const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+      auth: { persistSession: false },
+    });
+    const { data: cupo, error: cupoError } = await sb.rpc("consumir_escaneo_ia");
+    if (cupoError) console.error("consumir_escaneo_ia:", cupoError.message);
+    // Si la cuenta falla no se deja al técnico sin la función; si dice que no, no.
+    if (cupo && !cupo.permitido) {
+      const error = !cupo.plan
+        ? "Inicia sesión para usar la IA."
+        : cupo.limite
+          ? `Ya se usaron los ${cupo.limite} escaneos con IA de este mes. Un plan más grande incluye más.`
+          : "Los escaneos con IA vienen desde el plan Esencial.";
+      return new Response(JSON.stringify({ error, codigo: "plan_tope" }), {
+        status: 200, headers: { ...CORS, "Content-Type": "application/json" },
       });
     }
 

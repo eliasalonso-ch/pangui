@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Boxes, Users, Settings, ClipboardList, LogOut, ChevronUp, ChevronDown, LayoutDashboard, MapPin, BarChart2, ClipboardCheck, ListChecks, Bell, BellDot, Trash2, CircleUserRound, Building2, CreditCard, Tag, Zap, Wrench, ShoppingCart, Truck, Gauge, Workflow, Plug,
+  Boxes, Users, Settings, ClipboardList, LogOut, ChevronUp, ChevronDown, LayoutDashboard, MapPin, BarChart2, ClipboardCheck, ListChecks, Bell, BellDot, Trash2, CircleUserRound, Building2, CreditCard, Tag, Zap, Lock, Wrench, ShoppingCart, Truck, Gauge, Workflow, Plug,
 } from "lucide-react";
 import { Engine } from "@/components/icons/Engine";
 import { useRouter } from "next/navigation";
@@ -17,6 +17,8 @@ import { ROL_LABEL } from "@/lib/roles";
 import { tieneItos } from "@/lib/itos-gate";
 import { puedeVerIntegraciones } from "@/lib/integraciones";
 import { useSuscripcion } from "@/hooks/useSuscripcion";
+import { planMinimoPara } from "@/lib/flow-plans";
+import type { FuncionPlan } from "@/lib/funciones-plan";
 import { useNotificacionesCount, useNotificacionesRealtime } from "@/hooks/useNotificaciones";
 
 import {
@@ -238,14 +240,19 @@ export default function AppSidebar() {
   useNotificacionesRealtime(notifUserId);
   const { hasUnread } = useNotificacionesCount(notifUserId);
   const planFeatures = suscripcion.data?.plan_features ?? null;
-  // While the plan is loading, show items optimistically; once loaded, hide ones the plan blocks.
-  const hasInventario   = !planFeatures || planFeatures.inventario;
-  const hasPlanes       = !planFeatures || planFeatures.planes_mantencion;
-  const hasProveedores  = !planFeatures || planFeatures.proveedores;
-  const hasOrdenesCompra = !planFeatures || planFeatures.ordenes_compra;
-  const hasAnalitica    = !planFeatures || planFeatures.analytics_pro;
-  const hasMedidores    = !planFeatures || planFeatures.medidores;
-  const hasAutomatizaciones = !planFeatures || planFeatures.automatizaciones;
+  // Lo que el plan no trae se muestra igual, con un candado: así se
+  // sabe que Pangui ya lo resuelve. La pantalla de cada función presenta de qué
+  // se trata y cómo tenerla. Solo a administradores: un técnico no puede subir
+  // de plan. Mientras el plan carga no se marca nada.
+  const sinPlan = (f: FuncionPlan) => !!planFeatures && !planFeatures[f];
+  const candado = (f: FuncionPlan) => sinPlan(f) && (
+    <Lock
+      size={14}
+      role="img"
+      aria-label={`Disponible en el plan ${planMinimoPara(f).name}`}
+      style={{ marginLeft: "auto", flexShrink: 0, color: "var(--fg-4)" }}
+    />
+  );
   const isAdmin = mounted && (effectiveRol === "jefe" || effectiveRol === "admin" || effectiveRol === "owner");
 
   // Entering the section from anywhere else opens the submenu. Leaving it does
@@ -442,12 +449,13 @@ export default function AppSidebar() {
                   del espacio (qué se mantiene, cada cuánto), no trabajo del
                   día a día — de ahí que sea admin, igual que Procedimientos.
                   Va pegado a Activos porque un plan siempre cuelga de uno. */}
-              {isAdmin && hasPlanes && (
+              {isAdmin && (
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={isActive("/planes")} tooltip="Planes de mantención">
                     <Link href="/planes" prefetch={false} style={{ display: "flex", alignItems: "center", gap: collapsed ? 0 : 10 }}>
                       <Wrench size={16} style={{ flexShrink: 0 }} />
                       {!collapsed && <span>Planes de mantención</span>}
+                      {!collapsed && candado("planes_mantencion")}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -456,7 +464,7 @@ export default function AppSidebar() {
                   workspace, so it is not a member-level view.
                   Two reports live under it (órdenes and activos), so the item
                   expands rather than linking straight to a page. */}
-              {isAdmin && hasAnalitica && (
+              {isAdmin && (
                 <SidebarMenuItem>
                   {collapsed ? (
                     // En el riel colapsado no cabe el submenú, pero navegar
@@ -560,6 +568,7 @@ export default function AppSidebar() {
                               >
                                 <Link href={sub.href} prefetch={false}>
                                   {sub.label}
+                                  {sub.href === "/analitica/activos" && candado("analytics_pro")}
                                 </Link>
                               </SidebarMenuButton>
                             );
@@ -580,12 +589,13 @@ export default function AppSidebar() {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )}
-              {puedeVer("inventario") && modoRegistro !== "hoja" && hasInventario && (
+              {puedeVer("inventario") && modoRegistro !== "hoja" && (isAdmin || !sinPlan("inventario")) && (
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={isActive("/partes")} tooltip="Materiales">
                     <Link href="/partes" prefetch={false} style={{ display: "flex", alignItems: "center", gap: collapsed ? 0 : 10 }}>
                       <Boxes size={16} style={{ flexShrink: 0 }} />
                       {!collapsed && <span>Materiales</span>}
+                      {!collapsed && candado("inventario")}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -607,9 +617,8 @@ export default function AppSidebar() {
         {/* Condición: mantenimiento basado en el estado real de la máquina.
             Medidores toma el número y Automatizaciones decide qué hacer con él
             —son las dos mitades de lo mismo, y separadas en "Operaciones" se
-            leían como dos utilidades sueltas. El grupo entero desaparece si el
-            plan no incluye ninguna de las dos. */}
-        {(hasMedidores || (isAdmin && hasAutomatizaciones)) && (
+            leían como dos utilidades sueltas. */}
+        {(isAdmin || !sinPlan("medidores")) && (
           <SidebarGroup>
             <SidebarGroupLabel>Condición</SidebarGroupLabel>
             <SidebarGroupContent>
@@ -617,24 +626,26 @@ export default function AppSidebar() {
                 {/* Sin gate de admin — la lectura la toma el técnico, igual que
                     en el móvil; el alta sí es admin y eso se resuelve dentro de
                     la pantalla. */}
-                {hasMedidores && (
+                {(isAdmin || !sinPlan("medidores")) && (
                   <SidebarMenuItem>
                     <SidebarMenuButton asChild isActive={isActive("/medidores")} tooltip="Medidores">
                       <Link href="/medidores" prefetch={false} style={{ display: "flex", alignItems: "center", gap: collapsed ? 0 : 10 }}>
                         <Gauge size={16} style={{ flexShrink: 0 }} />
                         {!collapsed && <span>Medidores</span>}
+                      {!collapsed && candado("medidores")}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 )}
                 {/* Con gate de admin —igual que Planes de mantención— porque es
                     configuración del espacio, no trabajo del día a día. */}
-                {isAdmin && hasAutomatizaciones && (
+                {isAdmin && (
                   <SidebarMenuItem>
                     <SidebarMenuButton asChild isActive={isActive("/automatizaciones")} tooltip="Automatizaciones">
                       <Link href="/automatizaciones" prefetch={false} style={{ display: "flex", alignItems: "center", gap: collapsed ? 0 : 10 }}>
                         <Workflow size={16} style={{ flexShrink: 0 }} />
                         {!collapsed && <span>Automatizaciones</span>}
+                      {!collapsed && candado("automatizaciones")}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -651,22 +662,24 @@ export default function AppSidebar() {
               {/* Compras: la orden nace del plan de mantención o a mano, y va
                   dirigida a un proveedor — de ahí que vayan juntos y antes que
                   el resto del grupo. Admin, porque comprometen plata. */}
-              {isAdmin && hasOrdenesCompra && (
+              {isAdmin && (
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={isActive("/ordenes-compra")} tooltip="Órdenes de compra">
                     <Link href="/ordenes-compra" prefetch={false} style={{ display: "flex", alignItems: "center", gap: collapsed ? 0 : 10 }}>
                       <ShoppingCart size={16} style={{ flexShrink: 0 }} />
                       {!collapsed && <span>Órdenes de compra</span>}
+                      {!collapsed && candado("ordenes_compra")}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )}
-              {isAdmin && hasProveedores && (
+              {isAdmin && (
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={isActive("/proveedores")} tooltip="Proveedores">
                     <Link href="/proveedores" prefetch={false} style={{ display: "flex", alignItems: "center", gap: collapsed ? 0 : 10 }}>
                       <Truck size={16} style={{ flexShrink: 0 }} />
                       {!collapsed && <span>Proveedores</span>}
+                      {!collapsed && candado("proveedores")}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

@@ -76,12 +76,7 @@ export function ExportScheduler(props: Props) {
   if (suscripcion.data && !schedulerEnabled) {
     return (
       <div style={{ marginTop: 12 }}>
-        <UpgradePrompt
-          variant="inline"
-          title="Exportes programados están en Pro"
-          description="Envía reportes automáticos por correo cada semana, mes o año."
-          upgradeTo="Pro"
-        />
+        <UpgradePrompt feature="scheduler" variant="inline" />
       </div>
     );
   }

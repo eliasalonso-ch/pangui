@@ -402,6 +402,13 @@ Deno.serve(async (_req) => {
   const results: { schedule_id: string; ok: boolean; error?: string }[] = [];
 
   for (const sched of (schedules ?? []) as ScheduleRow[]) {
+    // Programado durante la prueba o un plan mayor: queda guardado, pero no se
+    // envía mientras el plan no lo incluya. Si la consulta falla, se envía.
+    const { data: incluido } = await supabase.rpc("fn_plan_incluye", {
+      p_workspace_id: sched.workspace_id, p_funcion: "scheduler",
+    });
+    if (incluido === false) continue;
+
     const startedAt = new Date().toISOString();
     let result: Awaited<ReturnType<typeof runSchedule>>;
     let errorMessage: string | null = null;

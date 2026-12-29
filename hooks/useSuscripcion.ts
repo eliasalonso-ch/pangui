@@ -21,13 +21,6 @@ export interface SuscripcionStatus {
   };
 }
 
-const PLAN_NAME: Record<string, string> = {
-  basic: "Basic",
-  esencial: "Esencial",
-  pro: "Pro",
-  enterprise: "Enterprise",
-};
-
 /**
  * Fetch /api/suscripcion/status. Returns null while loading.
  * Cached for 5 minutes in the shared QueryClient, so the sidebar mounting on
@@ -70,22 +63,4 @@ export function useSuscripcion(full = false) {
     // point is to bypass the cache above.
     refetch: () => { void refetch(); },
   };
-}
-
-/** Smallest paid tier that covers the requested feature. */
-export function recommendedUpgradeFor(feature: string): string {
-  // Mirrors lib/flow-plans.ts feature tiers
-  const ESENCIAL = new Set(["exports", "preventivos", "qr_codes", "jerarquias_activos", "procedimiento_auto_attach"]);
-  if (ESENCIAL.has(feature)) return PLAN_NAME.esencial;
-  return PLAN_NAME.pro;
-}
-
-/** Smallest paid tier that raises the given limit beyond the current one. */
-export function recommendedUpgradeForLimit(limit: string): string {
-  const ESENCIAL_RAISES = new Set([
-    "ots_con_procedimientos_mes", "ots_con_fotos_mes", "ots_repetitivas_mes",
-    "procedimientos", "activos", "historial_meses",
-  ]);
-  if (ESENCIAL_RAISES.has(limit)) return PLAN_NAME.esencial;
-  return PLAN_NAME.pro;
 }

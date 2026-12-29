@@ -8,7 +8,7 @@
  * Categorías:
  *   - con_procedimientos: OTs with ≥1 row in ot_procedimientos
  *   - con_fotos:          OTs with ≥1 row in foto_grupo_items (via foto_grupos)
- *   - repetitivas:        OTs where tipo_trabajo = 'preventiva' OR recurrencia IS NOT NULL
+ *   - repetitivas:        OTs where tipo_trabajo = 'preventiva' OR recurrencia <> 'ninguna'
  */
 import { adminSupabase } from "@/app/api/suscripcion/_helpers";
 import { planLimite, type PlanKey } from "@/lib/flow-plans";
@@ -73,7 +73,7 @@ export async function contarOtsCategoria(
     .select("id", { count: "exact", head: true })
     .eq("workspace_id", workspaceId)
     .gte("created_at", since)
-    .or("tipo_trabajo.eq.preventiva,recurrencia.not.is.null");
+    .or("tipo_trabajo.eq.preventiva,recurrencia.neq.ninguna");
   return count ?? 0;
 }
 

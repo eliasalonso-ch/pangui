@@ -65,6 +65,8 @@ import EnvioContratista from "./EnvioContratista";
 import FichaPtsUdec from "./FichaPtsUdec";
 import PendientesOT from "@/components/ordenes/PendientesOT";
 import { resumenComprasOT, crearCotizacionDesdeOT } from "@/lib/ordenes-compra-api";
+import { useSuscripcion } from "@/hooks/useSuscripcion";
+import { UpgradePrompt } from "@/components/UpgradePrompt";
 import { formatearCLP } from "@/lib/tributario";
 import { fetchPendientes } from "@/lib/pendientes-api";
 import { armarFichaPts, PTS_PROCEDIMIENTO_ID, type FilaPts, type RespuestaPts } from "@/lib/pts-udec";
@@ -885,6 +887,10 @@ export default function OTDetail({
     staleTime: 2 * 60 * 1000,
   });
   const [creandoCotizacion, setCreandoCotizacion] = useState(false);
+  // Mientras el plan carga no se bloquea nada.
+  const planFeatures = useSuscripcion().data?.plan_features;
+  const sinExportar = !!planFeatures && !planFeatures.exports;
+  const sinCompras  = !!planFeatures && !planFeatures.ordenes_compra;
 
   // El stock lo mueve la base (trg_orden_partes_stock): descuenta al completar
   // la OT y devuelve al quitar. Tras un cambio sólo se refresca el catálogo.
@@ -4429,7 +4435,10 @@ export default function OTDetail({
 
             {/* Compras de la OT: cuánto va comprado y recibido, y armar la
                 cotización con estos materiales sin pasar por /ordenes-compra. */}
-            {esAdmin(myRol) && ((compras?.ocs ?? 0) > 0 || ordenPartes.some(op => !op.withdrawal_id)) && (
+            {esAdmin(myRol) && sinCompras && ordenPartes.length > 0 && (
+              <div style={{ marginBottom: 14 }}><UpgradePrompt feature="ordenes_compra" variant="inline" /></div>
+            )}
+            {esAdmin(myRol) && !sinCompras && ((compras?.ocs ?? 0) > 0 || ordenPartes.some(op => !op.withdrawal_id)) && (
               <div style={{
                 display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14,
                 padding: "10px 12px", border: "1px solid var(--border)", borderRadius: "var(--r-md)",
@@ -4911,6 +4920,7 @@ export default function OTDetail({
                 onMouseEnter={e => { e.currentTarget.style.background = "var(--surface-hover)"; }}
                 onMouseLeave={e => { e.currentTarget.style.background = "var(--surface-1)"; }}
               >Cancelar</button>
+              {sinExportar ? <UpgradePrompt feature="exports" variant="inline" /> : (
               <button
                 type="button"
                 onClick={handleExportExcel}
@@ -4925,6 +4935,7 @@ export default function OTDetail({
               >
                 {exporting === "csv" ? <><Loader2 size={13} className="animate-spin" />Exportando…</> : <><Sheet size={13} />Exportar Excel</>}
               </button>
+              )}
             </div>
           </div>
         </div>

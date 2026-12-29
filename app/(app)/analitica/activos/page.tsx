@@ -553,12 +553,7 @@ export default function AnaliticaActivosPage() {
   // Fail-open mientras carga la suscripcion (ver analitica/ordenes).
   if (suscripcion.data?.plan_features && !suscripcion.data.plan_features.analytics_pro) {
     return (
-      <UpgradePrompt
-        variant="card"
-        title="Analítica de activos"
-        description="La disponibilidad, el MTBF y el costo por activo están disponibles en el plan Empresa."
-        upgradeTo="Empresa"
-      />
+      <UpgradePrompt feature="analytics_pro" />
     );
   }
 
