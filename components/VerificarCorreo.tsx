@@ -20,6 +20,8 @@ const enlace: React.CSSProperties = {
   fontWeight: 600, color: "var(--brand, #273D88)", cursor: "pointer",
 };
 
+type Respuesta = { email?: string; aviso?: string; error?: string; segundos?: number; verificado?: boolean };
+
 /**
  * Confirmar, reenviar y corregir el correo. Lo usan /registro y el aviso del
  * dashboard (cuentas de antes de que el registro exigiera el código).
@@ -27,10 +29,13 @@ const enlace: React.CSSProperties = {
  * `enviado`: el registro ya mandó un código, así que parte con la espera corriendo.
  * `registro`: todavía no hay cuenta ni sesión; confirmar la crea, y corregir el
  * correo es volver al formulario.
+ * `invitacion`: la persona invitada, sin sesión; el correo lo eligió quien invitó.
  */
-export default function VerificarCorreo({ email: inicial, enviado = false, registro, onVerificado }: {
+export default function VerificarCorreo({ email: inicial, enviado = false, registro, invitacion, onVerificado }: {
   email: string; enviado?: boolean; onVerificado: () => void;
   registro?: { nombre: string; password: string; onCorregir: () => void };
+  /** Sin código, pide uno nuevo; con código, activa la cuenta. */
+  invitacion?: { llamar: (codigo?: string) => Promise<Respuesta>; onVolver: () => void };
 }) {
   const [email, setEmail] = useState(inicial);
   const [codigo, setCodigo] = useState("");
@@ -55,14 +60,14 @@ export default function VerificarCorreo({ email: inicial, enviado = false, regis
     setError(null);
     setAviso(null);
     try {
-      const res = await fetch(registro ? "/api/registro" : "/api/correo-verificacion", {
+      const res = invitacion ? null : await fetch(registro ? "/api/registro" : "/api/correo-verificacion", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(!registro ? body : body.codigo
           ? { nombre: registro.nombre, password: registro.password, email, terms_accepted: true, codigo: body.codigo }
           : { paso: "codigo", email }),
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      const json: Respuesta = res ? await res.json().catch(() => ({})) : await invitacion!.llamar(body.codigo);
+      if (res ? !res.ok : json.error) {
         setError(json.error ?? "Algo falló. Intenta de nuevo.");
         // El servidor manda cuánto falta: el botón sigue su cuenta, no la nuestra.
         if (json.segundos) setEnviadoEn(Date.now() - (60 - json.segundos) * 1000);
@@ -161,7 +166,7 @@ export default function VerificarCorreo({ email: inicial, enviado = false, regis
       )}
       {mensajes}
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", columnGap: 16, marginTop: 8 }}>
-        <button type="button" onClick={registro?.onCorregir ?? (() => { setNuevo(email); setCorrigiendo(true); setError(null); setAviso(null); })} style={enlace}>Corregir correo</button>
+        <button type="button" onClick={invitacion?.onVolver ?? registro?.onCorregir ?? (() => { setNuevo(email); setCorrigiendo(true); setError(null); setAviso(null); })} style={enlace}>{invitacion ? "Volver" : "Corregir correo"}</button>
         {enviadoEn != null && (
           <button type="button" onClick={enviar} disabled={ocupado || espera > 0} style={{ ...enlace, opacity: ocupado || espera > 0 ? 0.55 : 1 }}>
             {espera > 0 ? `Reenviar en ${espera} s` : "Reenviar código"}

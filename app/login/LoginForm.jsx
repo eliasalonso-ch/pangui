@@ -196,7 +196,9 @@ export default function LoginForm() {
       password,
     });
     if (authError) {
-      setError("Correo o contraseña incorrectos.");
+      setError(authError.code === "email_not_confirmed"
+        ? "Tu cuenta todavía no está activa. Abre la invitación que llegó a tu correo."
+        : "Correo o contraseña incorrectos.");
       setLoading(false);
       return;
     }
@@ -275,7 +277,11 @@ export default function LoginForm() {
         setLoading(false);
         return;
       }
-      setError("Código incorrecto o vencido.");
+      // 5xx con el código bueno: la base no deja entrar a un invitado sin activar
+      // (trigger on_invitado_exigir_activacion).
+      setError(verifyError.status >= 500
+        ? "No pudimos entrar. Si te invitaron, primero activa tu cuenta desde la invitación que llegó a tu correo."
+        : "Código incorrecto o vencido.");
       setCode("");
       setLoading(false);
       return;

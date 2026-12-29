@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { FotoOIniciales } from "@/components/FotoPerfil";
 import { useTopBarVista } from "@/components/TopBarActions";
+import { callEdge } from "@/lib/edge";
+import { toast } from "sonner";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 interface Usuario {
@@ -29,6 +31,8 @@ interface Usuario {
   last_active?: string;
   /** Baja definitiva: la fila queda para no romper el historial. */
   deleted_at?: string | null;
+  /** null = invitación sin aceptar: todavía no crea su contraseña. */
+  correo_verificado_at?: string | null;
 }
 
 interface Cuadrilla {
@@ -273,7 +277,7 @@ export default function UsuariosPage() {
       setMyRol(perfil.rol);
 
       const { data: u1 } = await sb.from("usuarios")
-        .select("id,nombre,rol,activo,oficio,cargo,solo_asignadas,created_at,last_active,deleted_at")
+        .select("id,nombre,rol,activo,oficio,cargo,solo_asignadas,created_at,last_active,deleted_at,correo_verificado_at")
         .eq("workspace_id", pId).is("deleted_at", null).order("nombre");
       setUsuarios(u1 ?? []);
 
@@ -374,6 +378,13 @@ export default function UsuariosPage() {
     setTimeout(() => setPermMsg(null), 2500);
   }
 
+  async function reenviarInvitacion(u: Usuario) {
+    const res = await callEdge("invite-user", { reenviar: u.id }).catch(() => null);
+    const body = await res?.json().catch(() => null);
+    if (res?.ok) toast.success(`Reenviamos la invitación a ${body?.email ?? u.nombre}.`);
+    else toast.error(body?.error ?? "No se pudo reenviar la invitación.");
+  }
+
   async function darDeBaja() {
     if (!bajaUser || !myId) return;
     setBajaBusy(true);
@@ -435,7 +446,7 @@ export default function UsuariosPage() {
         case "rol":    return (ROL_LABEL as Record<string, string>)[u.rol] ?? u.rol ?? "";
         case "cargo":  return u.cargo ?? "";
         case "oficio": return u.oficio ?? "";
-        case "estado": return u.activo === false ? "Inactivo" : "Activo";
+        case "estado": return u.activo === false ? "Inactivo" : u.correo_verificado_at ? "Activo" : "Invitación pendiente";
         default:       return u.nombre ?? "";
       }
     };
@@ -580,6 +591,7 @@ export default function UsuariosPage() {
                       <tbody>
                         {filteredUsers.map(u => {
                           const isActive = u.activo !== false;
+                          const pendiente = isActive && !u.correo_verificado_at;
                           const puedeGestionar = puedeGestionarUsuario({ id: myId ?? "", rol: myRol ?? "" }, { id: u.id, rol: u.rol });
                           return (
                             <tr
@@ -624,9 +636,9 @@ export default function UsuariosPage() {
                                 }}>
                                   <span style={{
                                     width: 6, height: 6, borderRadius: "50%",
-                                    background: isActive ? "var(--brand)" : "var(--fg-4)",
+                                    background: pendiente ? "var(--warning)" : isActive ? "var(--brand)" : "var(--fg-4)",
                                   }} />
-                                  {isActive ? "Activo" : "Inactivo"}
+                                  {pendiente ? "Invitación pendiente" : isActive ? "Activo" : "Inactivo"}
                                 </span>
                               </td>
                               <td style={{ padding: "12px 16px", textAlign: "right", position: "relative" }}>
@@ -667,6 +679,15 @@ export default function UsuariosPage() {
                                       >
                                         Ver y editar miembro
                                       </button>
+                                      {pendiente && esAdmin(myRol) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => { setRowMenu(null); void reenviarInvitacion(u); }}
+                                          style={rowMenuItemStyle}
+                                        >
+                                          Reenviar invitación
+                                        </button>
+                                      )}
                                       {puedeGestionar && (
                                         <button
                                           type="button"

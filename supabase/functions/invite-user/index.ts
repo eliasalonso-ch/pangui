@@ -1,10 +1,18 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { abrirInvitacion, enviarInvitacion, type Respuesta } from "../_shared/invitacion.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const responder = ({ status, body }: Respuesta) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+// Tres usos:
+//   { email, nombre, rol, … }        invitar (admin). Repetir un correo pendiente reenvía.
+//   { reenviar: <id de usuario> }    reenviar desde Equipo (admin).
+//   { token, accion, … }             la persona invitada abre su enlace, sin sesión.
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -25,6 +33,9 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
+
+    const cuerpo = await req.json().catch(() => ({}));
+    if (cuerpo?.token !== undefined) return responder(await abrirInvitacion(supabaseAdmin, cuerpo));
 
     // ── 2. Extract caller ID from JWT (already verified by Supabase gateway) ─
     // Calling auth.getUser() from inside an edge function can fail intermittently;
@@ -49,7 +60,7 @@ Deno.serve(async (req) => {
 
     const { data: callerProfile, error: profileError } = await supabaseAdmin
       .from("usuarios")
-      .select("id, rol, workspace_id, correo_verificado_at")
+      .select("id, rol, workspace_id, correo_verificado_at, workspaces(nombre)")
       .eq("id", callerId)
       .single();
 
@@ -88,6 +99,24 @@ Deno.serve(async (req) => {
       );
     }
 
+    // deno-lint-ignore no-explicit-any
+    const empresa = (callerProfile as any).workspaces?.nombre ?? "Tu empresa";
+
+    // ── Reenviar ────────────────────────────────────────────────────────────
+    // Sin el tope del plan: la persona ya está en el equipo.
+    if (cuerpo?.reenviar) {
+      const { data: perfil } = await supabaseAdmin.from("usuarios")
+        .select("id, nombre").eq("id", String(cuerpo.reenviar)).eq("workspace_id", workspaceId)
+        .eq("activo", true).is("deleted_at", null).maybeSingle();
+      const { data: auth } = perfil ? await supabaseAdmin.auth.admin.getUserById(perfil.id) : { data: null };
+      if (!perfil || !auth?.user?.email) return responder({ status: 404, body: { error: "Esta persona ya no está en tu equipo." } });
+      if (auth.user.email_confirmed_at) return responder({ status: 400, body: { error: "Esta persona ya activó su cuenta." } });
+      return responder(
+        await enviarInvitacion(supabaseAdmin, { userId: perfil.id, email: auth.user.email, nombre: perfil.nombre, empresa })
+          ?? { status: 200, body: { success: true, email: auth.user.email } },
+      );
+    }
+
     // ── 3b. Plan gate ───────────────────────────────────────────────────────
     // Billing is per active user, so every invite adds to the monthly charge.
     // A workspace on `basic_free` (trial over, no paid plan) must pick a plan
@@ -114,7 +143,7 @@ Deno.serve(async (req) => {
     }
 
     // ── 4. Parse request body ───────────────────────────────────────────────
-    const { email: rawEmail, nombre: rawNombre, rol, cargo: rawCargo, cargo_id, oficio: rawOficio, oficio_id } = await req.json() as {
+    const { email: rawEmail, nombre: rawNombre, rol, cargo: rawCargo, cargo_id, oficio: rawOficio, oficio_id } = cuerpo as {
       email: string;
       nombre: string;
       rol: string;
@@ -166,7 +195,7 @@ Deno.serve(async (req) => {
 
     // ── 5. Check email isn't already in this workspace ──────────────────────
     // Look up auth users by email
-    let existingAuthUser: { id: string; email?: string } | undefined;
+    let existingAuthUser: { id: string; email?: string; email_confirmed_at?: string } | undefined;
     for (let page = 1; page <= 20 && !existingAuthUser; page += 1) {
       const { data: existingAuthUsers, error: listError } = await supabaseAdmin.auth.admin.listUsers({
         page,
@@ -185,7 +214,9 @@ Deno.serve(async (req) => {
         .eq("id", existingAuthUser.id)
         .maybeSingle();
 
-      if (existingProfile?.workspace_id) {
+      // Pendiente en este mismo equipo: invitar de nuevo reenvía el enlace.
+      const pendienteAqui = existingProfile?.workspace_id === workspaceId && !existingAuthUser.email_confirmed_at;
+      if (existingProfile?.workspace_id && !pendienteAqui) {
         return new Response(
           JSON.stringify({ error: "Este correo ya está registrado en un workspace" }),
           { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -215,6 +246,7 @@ Deno.serve(async (req) => {
           .eq("activo", true)
           .eq("excluir_de_facturacion", false)
           .neq("rol", "requester")
+          .neq("id", existingAuthUser?.id ?? "00000000-0000-0000-0000-000000000000")
           .is("deleted_at", null);
 
         if ((count ?? 0) >= 3) {
@@ -226,34 +258,20 @@ Deno.serve(async (req) => {
       }
     }
 
-    // ── 6. Invite via Supabase Auth ─────────────────────────────────────────
-    // This sends an email invite. The user sets their password on first login.
-    // The metadata is informative only: handle_new_user ignores workspace_id and
-    // rol (anyone can send metadata through the public signup); step 7 sets them.
-    const { data: inviteData, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(
+    // ── 6. Crear la cuenta sin confirmar ────────────────────────────────────
+    // generateLink la crea marcada como invitada, sin mandar correo; su enlace
+    // no se usa (ver _shared/invitacion.ts). The metadata is informative only:
+    // handle_new_user ignores workspace_id and rol; step 7 sets them.
+    const { data: inviteData, error: inviteError } = await supabaseAdmin.auth.admin.generateLink({
+      type: "invite",
       email,
-      {
-        data: {
-          nombre,
-          rol,
-          cargo,
-          cargo_id: cargo_id ?? null,
-          oficio,
-          oficio_id: oficio_id ?? null,
-          workspace_id: workspaceId,
-          invited_by: callerId,
-        },
-        // Always land on HTTPS first. Email clients and in-app browsers often
-        // block server redirects directly to custom app schemes, leaving a
-        // blank page. The web invite page creates the password and only then
-        // offers to open the installed app.
-        redirectTo: "https://getpangui.com/invite",
-      }
-    );
+      options: { data: { nombre, rol, cargo, oficio, workspace_id: workspaceId, invited_by: callerId } },
+    });
 
     if (inviteError) {
-      console.error("[invite] inviteUserByEmail failed:", inviteError.message, "email:", email);
-      return new Response(JSON.stringify({ error: inviteError.message }), {
+      console.error("[invite] generateLink failed:", inviteError.message);
+      const ocupado = inviteError.code === "email_exists";
+      return new Response(JSON.stringify({ error: ocupado ? "Este correo ya tiene una cuenta en Pangui." : "No se pudo crear la invitación. Inténtalo nuevamente." }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -274,6 +292,8 @@ Deno.serve(async (req) => {
       oficio_id: oficio_id ?? null,
       workspace_id: workspaceId,
       activo: true,
+      deleted_at: null,
+      deleted_by: null,
       onboarding_done: false,
     }, { onConflict: "id" });
 
@@ -287,6 +307,10 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    // ── 8. Mandar el enlace ─────────────────────────────────────────────────
+    const fallo = await enviarInvitacion(supabaseAdmin, { userId: newUserId, email, nombre, empresa });
+    if (fallo) return responder(fallo);
 
     return new Response(
       JSON.stringify({ success: true, userId: newUserId }),
