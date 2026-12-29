@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
 
     const { data: callerProfile, error: profileError } = await supabaseAdmin
       .from("usuarios")
-      .select("id, rol, workspace_id, correo_verificado_at, workspaces(nombre)")
+      .select("id, rol, workspace_id, correo_verificado_at, workspaces!usuarios_workspace_id_fkey(nombre)")
       .eq("id", callerId)
       .single();
 

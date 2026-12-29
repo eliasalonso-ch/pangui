@@ -96,7 +96,7 @@ export async function abrirInvitacion(admin: Admin, b: { accion?: unknown; token
 
   const [{ data: auth }, { data: perfil }] = await Promise.all([
     admin.auth.admin.getUserById(inv.user_id),
-    admin.from("usuarios").select("nombre, activo, deleted_at, workspaces(nombre)").eq("id", inv.user_id).maybeSingle(),
+    admin.from("usuarios").select("nombre, activo, deleted_at, workspaces!usuarios_workspace_id_fkey(nombre)").eq("id", inv.user_id).maybeSingle(),
   ]);
   const user = auth?.user;
   if (!user?.email || !perfil || perfil.activo === false || perfil.deleted_at) return r(404, { estado: "invalida" });
